@@ -25,9 +25,30 @@
 /* JSON 解析（cJSON 已通过CMake检测并定义 AGENTOS_HAS_CJSON=1） */
 #include <cjson/cJSON.h>
 
-/* 双思考系统模块 (DS-004集成) */
-#include "../../coreloopthree/src/cognition/thinking_chain.h"
-#include "../../coreloopthree/src/cognition/metacognition.h"
+/* 双思考系统模块 (DS-004集成)
+ * 注意：这些头文件来自 AgentOS coreloopthree 模块。
+ * CMake 构建时应通过 target_include_directories 设置正确的包含路径。
+ */
+#if defined(AGENTOS_HAS_THINKING_CHAIN)
+#include "thinking_chain.h"
+#endif
+#if defined(AGENTOS_HAS_METACOGNITION)
+#include "metacognition.h"
+#endif
+
+#ifndef AGENTOS_HAS_THINKING_CHAIN
+#define agentos_thinking_chain_t void
+#define AGENTOS_TC_PHASE_INITIAL 0
+#define AGENTOS_TC_PHASE_ANALYSIS 1
+#define AGENTOS_TC_PHASE_SYNTHESIS 2
+#endif
+
+#ifndef AGENTOS_HAS_METACOGNITION
+#define agentos_metacognition_t void
+#define AGENTOS_MC_LEVEL_NONE 0
+#define AGENTOS_MC_LEVEL_BASIC 1
+#define AGENTOS_MC_LEVEL_REFLECTIVE 2
+#endif
 
 /**
  * @brief 内存缓冲区（用于 HTTP 响应）

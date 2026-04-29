@@ -31,6 +31,39 @@ static void ripser_callback(double birth, double death, int dim, void* user) {
 }
 #endif
 
+/**
+ * @brief 向特征收集器添加一个持久化特征点（birth-death 对）
+ *
+ * @param col 特征收集器指针
+ * @param dim 拓扑维度
+ * @param birth 出生时间
+ * @param death 死亡时间（持久化特征 death > birth）
+ */
+void collector_add(feature_collector_t* col, int dim, double birth, double death) {
+    if (!col || dim < 0 || death <= birth) return;
+
+    if (col->count >= col->capacity) {
+        size_t new_cap = col->capacity == 0 ? 16 : col->capacity * 2;
+        agentos_persistence_feature_t** new_features = (agentos_persistence_feature_t**)
+            AGENTOS_REALLOC(col->features, new_cap * sizeof(agentos_persistence_feature_t*));
+        if (!new_features) return;
+        col->features = new_features;
+        col->capacity = new_cap;
+    }
+
+    agentos_persistence_feature_t* feat = (agentos_persistence_feature_t*)
+        AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
+    if (!feat) return;
+
+    feat->dimension = dim;
+    feat->birth = birth;
+    feat->death = death;
+    feat->persistence = death - birth;
+
+    col->features[col->count] = feat;
+    col->count++;
+}
+
 agentos_error_t agentos_persistence_calculator_create(
     const void* manager,
     agentos_persistence_calculator_t** out_calc) {
@@ -81,10 +114,9 @@ agentos_error_t agentos_persistence_calculator_compute(
     // 调用Ripser
     ripser_diagrams(distance_matrix, n, &params, ripser_callback, &collector);
 #else
-    // 无Ripser时返回空结果
     *out_features = NULL;
     *out_count = 0;
-    return AGENTOS_SUCCESS;
+    return AGENTOS_ENOTSUP;
 #endif
 
     *out_features = collector.features;

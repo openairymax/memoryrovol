@@ -1,6 +1,6 @@
 /**
  * @file layer4_pattern.h
- * @brief L4 模式层接口（简化版）
+ * @brief L4 模式层接口
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
@@ -26,20 +26,37 @@ typedef struct agentos_rule_generator agentos_rule_generator_t;
 typedef struct agentos_llm_service agentos_llm_service_t;
 
 /**
- * @brief 创建规则生成器
+ * @brief 模式匹配器句柄
  */
+typedef struct agentos_pattern_matcher agentos_pattern_matcher_t;
+
+/**
+ * @brief 持久化特征点
+ */
+typedef struct agentos_persistence_feature {
+    int dimension;
+    double birth;
+    double death;
+    double persistence;
+} agentos_persistence_feature_t;
+
+/**
+ * @brief 特征收集器
+ */
+typedef struct feature_collector {
+    agentos_persistence_feature_t** features;
+    size_t count;
+    size_t capacity;
+} feature_collector_t;
+
+/* ========== 规则生成器 API ========== */
+
 agentos_error_t agentos_rule_generator_create(
     void* llm_service,
     agentos_rule_generator_t** out_gen);
 
-/**
- * @brief 销毁规则生成器
- */
 void agentos_rule_generator_destroy(agentos_rule_generator_t* gen);
 
-/**
- * @brief 从聚类生成规则
- */
 agentos_error_t agentos_rule_generator_from_cluster(
     agentos_rule_generator_t* gen,
     const char** cluster_ids,
@@ -49,6 +66,49 @@ agentos_error_t agentos_rule_generator_from_cluster(
 agentos_error_t agentos_rule_generator_stats(
     agentos_rule_generator_t* gen,
     size_t* out_rule_count);
+
+/* ========== 模式匹配器 API ========== */
+
+agentos_error_t agentos_pattern_matcher_create(
+    uint32_t dimension,
+    float threshold,
+    agentos_pattern_matcher_t** out_matcher);
+
+void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t* matcher);
+
+agentos_error_t agentos_pattern_match(
+    agentos_pattern_matcher_t* matcher,
+    const float* query_vector,
+    uint32_t query_dim,
+    uint32_t* out_matches,
+    float* out_confidence);
+
+agentos_error_t agentos_pattern_analyze(
+    agentos_pattern_matcher_t* matcher,
+    const char** cluster_ids,
+    size_t count,
+    float* out_confidence);
+
+agentos_error_t agentos_pattern_validate(
+    const char* rule_text,
+    int* out_valid);
+
+/* ========== 持久化分析 API ========== */
+
+agentos_error_t agentos_persistence_calculator_create(
+    const void* manager,
+    agentos_persistence_calculator_t** out_calc);
+
+void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t* calc);
+
+agentos_error_t agentos_persistence_calculator_compute(
+    agentos_persistence_calculator_t* calc,
+    const char** memory_ids,
+    size_t count,
+    agentos_persistence_feature_t*** out_features,
+    size_t* out_count);
+
+void collector_add(feature_collector_t* col, int dim, double birth, double death);
 
 #ifdef __cplusplus
 }

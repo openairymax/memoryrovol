@@ -253,6 +253,7 @@ void agentos_memoryrov_destroy(agentos_memoryrov_handle_t* handle) {
         agentos_rule_generator_destroy(handle->l4_pattern);
     }
     if (handle->l3_struct) {
+        agentos_binder_cleanup();
         agentos_knowledge_graph_destroy(handle->l3_struct);
     }
     if (handle->l2_feature) {

@@ -1,10 +1,14 @@
 # Build outputs
 build/
+build-pro/
 cmake-build-*/
+MemoryRovol-build/
 *.o
 *.so
+*.so.*
 *.dylib
 *.dll
+*.dll.a
 *.exe
 *.lib
 *.a
@@ -15,6 +19,8 @@ cmake-build-*/
 *.swp
 *.swo
 *~
+.clangd/
+compile_commands.json
 
 # OS files
 .DS_Store
@@ -39,3 +45,19 @@ coverage/
 # Generated files
 *.pb-c.h
 *.pb-c.c
+
+# Release artifacts (local)
+release/
+
+# CMake cache
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+
+# Environment
+.env
+.env.local
+*.pem
+*.key

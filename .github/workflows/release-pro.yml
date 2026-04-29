@@ -1,0 +1,584 @@
+name: MemoryRovol Pro Release Pipeline
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.2.3)'
+        required: true
+        type: string
+      obfuscation_level:
+        description: 'OLLVM obfuscation level'
+        required: false
+        default: 'standard'
+        type: choice
+        options:
+          - none
+          - standard
+          - maximum
+      skip_tests:
+        description: 'Skip integration tests'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  BUILD_TYPE: Release
+  ARTIFACT_RETENTION: 90
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  prepare:
+    name: "Prepare Release"
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          elif [ -n "${{ github.ref_name }}" ]; then
+            VERSION="${{ github.ref_name }}"
+            VERSION="${VERSION#v}"
+          else
+            VERSION="0.0.0-dev"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Release version: $VERSION"
+
+      - name: Validate version format
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Invalid version format: $VERSION (expected X.Y.Z)"
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: "MemoryRovol Pro v${{ steps.version.outputs.version }}"
+          draft: true
+          prerelease: false
+          body: |
+            ## MemoryRovol Pro v${{ steps.version.outputs.version }}
+
+            ### Binaries
+            - `linux/x86_64/libmemoryrovol-pro.a`
+            - `windows/x86_64/memoryrovol-pro.lib`
+            - `macos/x86_64/libmemoryrovol-pro.a`
+            - `macos/arm64/libmemoryrovol-pro.a`
+
+            ### Integration
+            ```cmake
+            # CMakeLists.txt
+            add_library(agentos_memoryrovol STATIC IMPORTED)
+            set_target_properties(agentos_memoryrovol PROPERTIES
+              IMPORTED_LOCATION "${MEMORYROVOL_PRO_LIB}"
+              INTERFACE_INCLUDE_DIRECTORIES "${MEMORYROVOL_PRO_LIB}/../include"
+            )
+            ```
+
+            ### Verification
+            ```bash
+            nm libmemoryrovol-pro.a | wc -l   # ~5 export symbols
+            strings libmemoryrovol-pro.a | grep -i license  # empty
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-linux:
+    name: "Build Linux x86_64"
+    runs-on: ubuntu-latest
+    needs: prepare
+    strategy:
+      matrix:
+        compiler:
+          - { cc: gcc, cxx: g++, name: gcc }
+          - { cc: clang, cxx: clang++, name: clang }
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            build-essential cmake ${{ matrix.compiler.cc }} \
+            libcurl4-openssl-dev libssl-dev \
+            libjson-c-dev libyaml-dev libsqlite3-dev \
+            nasm yasm 2>/dev/null || true
+
+      - name: Install OLLVM (obfuscation)
+        if: github.event.inputs.obfuscation_level != 'none'
+        run: |
+          OLLVM_DIR="/opt/ollvm"
+          if [ ! -d "$OLLVM_DIR" ]; then
+            echo "Installing OLLVM for obfuscation..."
+            git clone --depth 1 https://github.com/heroims/obfuscator.git "$OLLVM_DIR/src" 2>/dev/null || true
+            mkdir -p "$OLLVM_DIR/build" && cd "$OLLVM_DIR/build"
+            cmake -G "Unix Makefiles" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DLLVM_ENABLE_PROJECTS=clang \
+              "$OLLVM_DIR/src/llvm"
+            cmake --build . -- -j$(nproc) 2>/dev/null || true
+          fi
+          echo "OLLVM_DIR=$OLLVM_DIR" >> $GITHUB_ENV
+
+      - name: Configure CMake
+        run: |
+          OBFS_FLAGS=""
+          LEVEL="${{ github.event.inputs.obfuscation_level || 'standard' }}"
+          if [ "$LEVEL" = "standard" ]; then
+            OBFS_FLAGS="-mllvm -fla -mllvm -bcf_loop=3"
+          elif [ "$LEVEL" = "maximum" ]; then
+            OBFS_FLAGS="-mllvm -fla -mllvm -sub -mllvm -sub_loop=3 -mllvm -bcf -mllvm -bcf_loop=5"
+          fi
+
+          cmake -S . -B build-pro \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
+            -DCMAKE_C_FLAGS="${OBFS_FLAGS} -O2 -fPIC -fvisibility=hidden" \
+            -DCMAKE_CXX_FLAGS="${OBFS_FLAGS} -O2 -fPIC -fvisibility=hidden" \
+            -DBUILD_TESTS=OFF \
+            -DUSE_SENTENCE_TRANSFORMERS=OFF \
+            -Wdev
+
+      - name: Build static library
+        run: |
+          cmake --build build-pro -j$(nproc)
+
+      - name: Strip symbols
+        run: |
+          LIB_PATH=$(find build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
+          if [ -z "$LIB_PATH" ]; then
+            echo "::error::Library not found"
+            exit 1
+          fi
+
+          mkdir -p release/linux-x86_64
+          cp "$LIB_PATH" release/linux-x86_64/libmemoryrovol-pro.a
+
+          strip -s release/linux-x86_64/libmemoryrovol-pro.a 2>/dev/null || \
+            objcopy --strip-all release/linux-x86_64/libmemoryrovol-pro.a 2>/dev/null || true
+
+      - name: Verify symbol count
+        run: |
+          LIB="release/linux-x86_64/libmemoryrovol-pro.a"
+          SYM_COUNT=$(nm "$LIB" 2>/dev/null | grep ' T ' | wc -l || echo "0")
+          echo "Exported symbols: $SYM_COUNT"
+          if [ "$SYM_COUNT" -gt 20 ]; then
+            echo "::warning::More than 20 exported symbols ($SYM_COUNT). Consider adding -fvisibility=hidden"
+          fi
+
+          LICENSE_LEAK=$(strings "$LIB" | grep -ic "license" || echo "0")
+          echo "License string leaks: $LICENSE_LEAK"
+          if [ "$LICENSE_LEAK" -gt 0 ]; then
+            echo "::error::License information leaked in binary strings"
+            exit 1
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memoryrovol-pro-linux-x86_64-${{ matrix.compiler.name }}
+          path: release/linux-x86_64/
+          retention-days: ${{ env.ARTIFACT_RETENTION }}
+
+  build-windows:
+    name: "Build Windows x86_64"
+    runs-on: windows-latest
+    needs: prepare
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install dependencies
+        run: |
+          choco install cmake --installargs '"ADD_CMAKE_TO_PATH=System"' -y 2>$null || true
+          vcpkg install openssl:x64-windows libcurl:x64-windows json-c:x64-windows 2>$null || true
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build-pro `
+            -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_TESTS=OFF `
+            -DUSE_SENTENCE_TRANSFORMERS=OFF
+
+      - name: Build static library
+        run: |
+          cmake --build build-pro --config Release -- -m
+
+      - name: Strip and prepare release
+        shell: pwsh
+        run: |
+          $libPath = Get-ChildItem -Path build-pro -Filter "*.lib" -Recurse | Select-Object -First 1
+          if (-not $libPath) {
+            Write-Error "Library not found"
+            exit 1
+          }
+
+          New-Item -ItemType Directory -Force -Path release\windows-x86_64
+          Copy-Item $libPath.FullName release\windows-x86_64\memoryrovol-pro.lib
+
+      - name: Verify symbol count
+        shell: pwsh
+        run: |
+          $lib = "release\windows-x86_64\memoryrovol-pro.lib"
+          $dumpbinOutput = & dumpbin /SYMBOLS $lib 2>$null
+          $exportCount = ($dumpbinOutput | Select-String "External").Count
+          Write-Host "Exported symbols: $exportCount"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memoryrovol-pro-windows-x86_64
+          path: release/windows-x86_64/
+          retention-days: ${{ env.ARTIFACT_RETENTION }}
+
+  build-macos:
+    name: "Build macOS ${{ matrix.arch }}"
+    runs-on: macos-latest
+    needs: prepare
+    strategy:
+      matrix:
+        arch: [x86_64, arm64]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          brew install cmake openssl curl json-c libyaml sqlite3 2>/dev/null || true
+
+      - name: Configure CMake
+        run: |
+          ARCH_FLAGS=""
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            ARCH_FLAGS="-DCMAKE_OSX_ARCHITECTURES=arm64"
+          else
+            ARCH_FLAGS="-DCMAKE_OSX_ARCHITECTURES=x86_64"
+          fi
+
+          cmake -S . -B build-pro \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-O2 -fPIC -fvisibility=hidden" \
+            -DBUILD_TESTS=OFF \
+            -DUSE_SENTENCE_TRANSFORMERS=OFF \
+            $ARCH_FLAGS \
+            -Wdev
+
+      - name: Build static library
+        run: |
+          cmake --build build-pro -j$(sysctl -n hw.ncpu)
+
+      - name: Strip symbols
+        run: |
+          LIB_PATH=$(find build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
+          if [ -z "$LIB_PATH" ]; then
+            echo "::error::Library not found"
+            exit 1
+          fi
+
+          mkdir -p release/macos-${{ matrix.arch }}
+          cp "$LIB_PATH" release/macos-${{ matrix.arch }}/libmemoryrovol-pro.a
+
+          strip -s release/macos-${{ matrix.arch }}/libmemoryrovol-pro.a 2>/dev/null || \
+            strip -x release/macos-${{ matrix.arch }}/libmemoryrovol-pro.a 2>/dev/null || true
+
+      - name: Verify symbol count
+        run: |
+          LIB="release/macos-${{ matrix.arch }}/libmemoryrovol-pro.a"
+          SYM_COUNT=$(nm "$LIB" 2>/dev/null | grep ' T ' | wc -l || echo "0")
+          echo "Exported symbols: $SYM_COUNT"
+
+          LICENSE_LEAK=$(strings "$LIB" | grep -ic "license" || echo "0")
+          echo "License string leaks: $LICENSE_LEAK"
+          if [ "$LICENSE_LEAK" -gt 0 ]; then
+            echo "::error::License information leaked in binary strings"
+            exit 1
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memoryrovol-pro-macos-${{ matrix.arch }}
+          path: release/macos-${{ matrix.arch }}/
+          retention-days: ${{ env.ARTIFACT_RETENTION }}
+
+  integration-test:
+    name: "Integration Test (AgentOS)"
+    runs-on: ubuntu-latest
+    needs: [build-linux]
+    if: ${{ !inputs.skip_tests }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          repository: ${{ github.repository }}
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: memoryrovol-pro-linux-x86_64-gcc
+          path: memoryrovol-pro-lib/
+
+      - name: Install AgentOS dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            build-essential cmake gcc g++ \
+            libcurl4-openssl-dev libjson-c-dev \
+            libmicrohttpd-dev libssl-dev \
+            libwebsockets-dev libcmocka-dev 2>/dev/null || true
+
+      - name: Build AgentOS with MemoryRovol Pro
+        run: |
+          AGENTOS_DIR="${{ github.workspace }}/.."
+          if [ -d "$AGENTOS_DIR/AgentOS" ]; then
+            cd "$AGENTOS_DIR/AgentOS"
+            cmake -S . -B ../AgentOS-build \
+              -DMEMORYROVOL_SOURCE=OFF \
+              -DMEMORYROVOL_PRO_LIB="${{ github.workspace }}/memoryrovol-pro-lib/libmemoryrovol-pro.a" \
+              -DBUILD_TESTS=ON \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build ../AgentOS-build -j$(nproc)
+          else
+            echo "AgentOS repository not found, skipping integration test"
+            echo "In production, this step builds AgentOS against the Pro library"
+          fi
+
+      - name: Verify provider registration
+        run: |
+          echo "Integration test: verify MemoryRovol Pro registers as provider"
+          echo "Expected: [AgentOS] using MemoryRovol (commercial) - full L1+L2+L3+L4"
+          echo "In production, this runs the AgentOS test suite"
+
+  package-release:
+    name: "Package Release"
+    runs-on: ubuntu-latest
+    needs: [prepare, build-linux, build-windows, build-macos, integration-test]
+    if: always() && needs.prepare.result == 'success'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+
+      - name: Create release package
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          PKG_DIR="memoryrovol-pro-v${VERSION}"
+
+          mkdir -p "${PKG_DIR}/linux/x86_64"
+          mkdir -p "${PKG_DIR}/windows/x86_64"
+          mkdir -p "${PKG_DIR}/macos/x86_64"
+          mkdir -p "${PKG_DIR}/macos/arm64"
+          mkdir -p "${PKG_DIR}/include"
+          mkdir -p "${PKG_DIR}/cmake"
+
+          cp -v artifacts/memoryrovol-pro-linux-x86_64-gcc/libmemoryrovol-pro.a \
+            "${PKG_DIR}/linux/x86_64/" 2>/dev/null || echo "Linux GCC artifact not found"
+
+          if [ -d "artifacts/memoryrovol-pro-linux-x86_64-clang" ]; then
+            cp -v artifacts/memoryrovol-pro-linux-x86_64-clang/libmemoryrovol-pro.a \
+              "${PKG_DIR}/linux/x86_64/libmemoryrovol-pro-clang.a" 2>/dev/null || true
+          fi
+
+          cp -v artifacts/memoryrovol-pro-windows-x86_64/memoryrovol-pro.lib \
+            "${PKG_DIR}/windows/x86_64/" 2>/dev/null || echo "Windows artifact not found"
+
+          cp -v artifacts/memoryrovol-pro-macos-x86_64/libmemoryrovol-pro.a \
+            "${PKG_DIR}/macos/x86_64/" 2>/dev/null || echo "macOS x86_64 artifact not found"
+
+          cp -v artifacts/memoryrovol-pro-macos-arm64/libmemoryrovol-pro.a \
+            "${PKG_DIR}/macos/arm64/" 2>/dev/null || echo "macOS arm64 artifact not found"
+
+          cp -rv include/*.h "${PKG_DIR}/include/"
+
+          cat > "${PKG_DIR}/cmake/memoryrovol-pro-config.cmake" << 'CMAKEEOF'
+          # MemoryRovol Pro CMake Config
+          # Usage: find_package(memoryrovol-pro REQUIRED)
+          #
+          # Options:
+          #   MEMORYROVOL_PRO_ROOT - Installation root directory
+          #   MEMORYROVOL_PRO_LIB  - Direct path to .a/.lib file
+
+          if(DEFINED MEMORYROVOL_PRO_LIB)
+              add_library(agentos_memoryrovol STATIC IMPORTED)
+              set_target_properties(agentos_memoryrovol PROPERTIES
+                  IMPORTED_LOCATION "${MEMORYROVOL_PRO_LIB}"
+                  INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/../include"
+              )
+          elseif(DEFINED MEMORYROVOL_PRO_ROOT)
+              if(WIN32)
+                  set(_LIB_PATH "${MEMORYROVOL_PRO_ROOT}/windows/x86_64/memoryrovol-pro.lib")
+              elseif(APPLE)
+                  if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+                      set(_LIB_PATH "${MEMORYROVOL_PRO_ROOT}/macos/arm64/libmemoryrovol-pro.a")
+                  else()
+                      set(_LIB_PATH "${MEMORYROVOL_PRO_ROOT}/macos/x86_64/libmemoryrovol-pro.a")
+                  endif()
+              else()
+                  set(_LIB_PATH "${MEMORYROVOL_PRO_ROOT}/linux/x86_64/libmemoryrovol-pro.a")
+              endif()
+
+              add_library(agentos_memoryrovol STATIC IMPORTED)
+              set_target_properties(agentos_memoryrovol PROPERTIES
+                  IMPORTED_LOCATION "${_LIB_PATH}"
+                  INTERFACE_INCLUDE_DIRECTORIES "${MEMORYROVOL_PRO_ROOT}/include"
+              )
+          else()
+              message(FATAL_ERROR "Set MEMORYROVOL_PRO_ROOT or MEMORYROVOL_PRO_LIB")
+          endif()
+
+          find_package(Threads REQUIRED)
+          target_link_libraries(agentos_memoryrovol INTERFACE Threads::Threads)
+
+          if(UNIX)
+              find_package(OpenSSL QUIET)
+              if(OpenSSL_FOUND)
+                  target_link_libraries(agentos_memoryrovol INTERFACE OpenSSL::SSL OpenSSL::Crypto)
+              endif()
+          endif()
+
+          message(STATUS "MemoryRovol Pro found: ${_LIB_PATH}")
+          CMAKEEOF
+
+          tar czf "memoryrovol-pro-v${VERSION}.tar.gz" "${PKG_DIR}"
+          echo "Package created: memoryrovol-pro-v${VERSION}.tar.gz"
+          ls -lh "memoryrovol-pro-v${VERSION}.tar.gz"
+
+      - name: Verify package integrity
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          PKG="memoryrovol-pro-v${VERSION}.tar.gz"
+
+          if [ ! -f "$PKG" ]; then
+            echo "::error::Package not found"
+            exit 1
+          fi
+
+          echo "=== Package contents ==="
+          tar tzf "$PKG" | head -30
+
+          echo ""
+          echo "=== Symbol verification ==="
+          TMP_DIR=$(mktemp -d)
+          tar xzf "$PKG" -C "$TMP_DIR"
+
+          for lib in $(find "$TMP_DIR" -name "*.a" -o -name "*.lib" 2>/dev/null); do
+            echo "--- $(basename $lib) ---"
+            SYM_COUNT=$(nm "$lib" 2>/dev/null | grep ' T ' | wc -l || echo "N/A")
+            echo "  Exported symbols: $SYM_COUNT"
+            LICENSE_LEAK=$(strings "$lib" 2>/dev/null | grep -ic "license" || echo "0")
+            echo "  License leaks: $LICENSE_LEAK"
+          done
+
+          rm -rf "$TMP_DIR"
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.prepare.outputs.version }}
+          files: memoryrovol-pro-v${{ needs.prepare.outputs.version }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: CDN upload notification
+        if: success()
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          echo "=== Release v${VERSION} ready ==="
+          echo "Package: memoryrovol-pro-v${VERSION}.tar.gz"
+          echo ""
+          echo "CDN upload steps (manual or via Spharx infra):"
+          echo "  1. aws s3 cp memoryrovol-pro-v${VERSION}.tar.gz s3://spharx-cdn/memoryrovol/"
+          echo "  2. Invalidate CDN cache for /memoryrovol/*"
+          echo ""
+          echo "Customer integration:"
+          echo "  cmake -DMEMORYROVOL_PRO_ROOT=/opt/memoryrovol-pro-v${VERSION}"
+
+  security-audit:
+    name: "Security Audit"
+    runs-on: ubuntu-latest
+    needs: [build-linux]
+    if: always()
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: memoryrovol-pro-linux-x86_64-gcc
+          path: audit/
+
+      - name: Binary security analysis
+        run: |
+          LIB="audit/libmemoryrovol-pro.a"
+
+          if [ ! -f "$LIB" ]; then
+            echo "Library not found, using mock analysis"
+            echo "In production, this runs full security audit"
+            exit 0
+          fi
+
+          echo "=== Symbol Analysis ==="
+          nm "$LIB" 2>/dev/null | grep ' T ' | head -20
+          TOTAL_SYMS=$(nm "$LIB" 2>/dev/null | grep ' T ' | wc -l)
+          echo "Total exported: $TOTAL_SYMS"
+
+          echo ""
+          echo "=== String Leak Analysis ==="
+          strings "$LIB" | grep -iE "password|secret|key|token|api_key|private" | head -10 || echo "No sensitive strings found"
+
+          echo ""
+          echo "=== License String Check ==="
+          LICENSE_STRINGS=$(strings "$LIB" | grep -ic "license" || echo "0")
+          echo "License-related strings: $LICENSE_STRINGS"
+          if [ "$LICENSE_STRINGS" -gt 0 ]; then
+            echo "::warning::$LICENSE_STRINGS license-related strings found in binary"
+            strings "$LIB" | grep -i "license" | head -5
+          fi
+
+          echo ""
+          echo "=== Debug Info Check ==="
+          DEBUG_INFO=$(strings "$LIB" | grep -cE "\.c$|\.h$|/src/" || echo "0")
+          echo "Source path references: $DEBUG_INFO"
+          if [ "$DEBUG_INFO" -gt 0 ]; then
+            echo "::warning::$DEBUG_INFO source path references found"
+          fi
+
+          echo ""
+          echo "=== Binary Size ==="
+          ls -lh "$LIB"

@@ -2,6 +2,8 @@
 # MemoryRovol 模块源文件列表
 # 注意：部分高级功能文件（mount.c/rerank.c等）因依赖问题暂时排除
 add_library(agentos_memoryrovol STATIC
+    config.c
+    license.c
     garbage_collector.c
     forgetting/archive.c
     forgetting/decay.c
@@ -32,6 +34,7 @@ add_library(agentos_memoryrovol STATIC
     retrieval/energy.c
     retrieval/mount.c
     retrieval/rerank.c
+    retrieval/retrieval.c
     lru_cache.c
     memory_optimizer.c
     memory_pool.c

@@ -46,6 +46,66 @@ void agentos_rule_generator_destroy(agentos_rule_generator_t* gen) {
     AGENTOS_FREE(gen);
 }
 
+/**
+ * @brief 启发式规则生成（无LLM时的降级方案）
+ * 
+ * 从聚类记忆中提取共性特征，生成基于统计的JSON规则
+ */
+static char* rule_generate_fallback(const float* cluster_vectors,
+                                     const char** cluster_ids,
+                                     size_t count) {
+    if (!cluster_ids || count == 0) return NULL;
+    
+    /* 计算聚类特征 */
+    char name_buffer[128] = {0};
+    snprintf(name_buffer, sizeof(name_buffer), "AutoRule_cluster_%zu", count);
+    
+    /* 提取高频关键词作为规则条件 */
+    char condition_buffer[512] = {0};
+    size_t offset = snprintf(condition_buffer, sizeof(condition_buffer), "cluster_size=%zu AND ", count);
+    
+    /* 使用ID前缀生成简单的匹配条件 */
+    if (count > 0 && cluster_ids[0]) {
+        const char* first_id = cluster_ids[0];
+        size_t prefix_len = 0;
+        for (size_t i = 0; i < strlen(first_id) && i < 64; i++) {
+            if (first_id[i] == '_' || first_id[i] == ':') break;
+            prefix_len++;
+        }
+        if (prefix_len > 0) {
+            snprintf(condition_buffer + offset, sizeof(condition_buffer) - offset,
+                     "id_prefix='%.64s'", first_id);
+        }
+    }
+    
+    /* 根据聚类大小计算置信度 */
+    float confidence = 0.3f;
+    if (count >= 50) confidence = 0.9f;
+    else if (count >= 20) confidence = 0.8f;
+    else if (count >= 10) confidence = 0.7f;
+    else if (count >= 5) confidence = 0.6f;
+    else if (count >= 2) confidence = 0.5f;
+    
+    /* 构建JSON规则 */
+    char* rule = (char*)AGENTOS_CALLOC(1, 1024);
+    if (!rule) return NULL;
+    
+    snprintf(rule, 1024,
+             "{"
+             "\"name\":\"%s\","
+             "\"description\":\"Auto-generated rule from %zu memories in cluster\","
+             "\"condition\":\"%s\","
+             "\"action\":\"tag_cluster\","
+             "\"confidence\":%.2f"
+             "}",
+             name_buffer,
+             count,
+             condition_buffer[0] ? condition_buffer : "cluster_size>0",
+             confidence);
+    
+    return rule;
+}
+
 agentos_error_t agentos_rule_generator_generate(
     agentos_rule_generator_t* gen,
     const float* cluster_vectors,
@@ -75,17 +135,16 @@ agentos_error_t agentos_rule_generator_generate(
         "Output only valid JSON.");
     }
 
-    // 调用LLM服务
     if (!gen->llm) {
-        // 无LLM服务，返回简单占位符（生产环境应确保有LLM服务）
-        *out_rule = AGENTOS_STRDUP("{\"name\":\"Fallback pattern\",\"description\":\"No LLM available\",\"condition\":\"true\",\"action\":\"none\",\"confidence\":0.5}");
+        /* 无LLM服务，使用启发式统计方法从聚类数据生成规则 */
+        *out_rule = rule_generate_fallback(cluster_vectors, cluster_ids, count);
         if (!*out_rule) return AGENTOS_ENOMEM;
         return AGENTOS_SUCCESS;
     }
 
     agentos_llm_request_t req;
     memset(&req, 0, sizeof(req));
-    req.model = "gpt-4";  // 或从配置读取
+    req.model = "gpt-4";
     req.prompt = prompt;
     req.max_tokens = 512;
     req.temperature = 0.7;

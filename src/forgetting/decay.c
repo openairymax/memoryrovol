@@ -73,7 +73,11 @@ agentos_error_t agentos_forgetting_create(
         eng->manager.threshold = 0.3;
         eng->manager.min_access = 1;
         eng->manager.check_interval_sec = 3600; // 1小时
-        eng->manager.archive_path = "/var/agentos/archive";
+#ifdef _WIN32
+        eng->manager.archive_path = AGENTOS_STRDUP("C:\\ProgramData\\AgentOS\\archive");
+#else
+        eng->manager.archive_path = AGENTOS_STRDUP("/var/agentos/archive");
+#endif
     }
 
     eng->layer1 = layer1;
@@ -249,13 +253,6 @@ agentos_error_t agentos_forgetting_get_weight(
 
     float effective_lambda = engine->manager.lambda;
 
-    if (ADAPTIVE(engine)->enabled && ADAPTIVE(engine)->sample_count >= ADAPTIVE_SAMPLE_SIZE / 2) {
-        effective_lambda = adapt_lambda(engine);
-        if (fabs(effective_lambda - engine->manager.lambda) > 0.0001) {
-            engine->manager.lambda = effective_lambda;
-        }
-    }
-
     if (engine->layer2) {
         agentos_raw_metadata_t* meta = NULL;
         agentos_error_t err = agentos_raw_metadata_db_query(NULL, record_id, &meta);
@@ -399,6 +396,39 @@ agentos_error_t agentos_forgetting_get_adaptive_stats(
     if (total_adjustments) *total_adjustments = ADAPTIVE(engine)->total_adjustments;
     if (avg_error) *avg_error = ADAPTIVE(engine)->avg_error;
     if (current_lambda) *current_lambda = engine->manager.lambda;
+    
+    return AGENTOS_SUCCESS;
+}
+
+/**
+ * @brief 显式触发自适应遗忘引擎的 lambda 更新
+ *
+ * 将 adapt_lambda 从 get_weight 中分离，消除"获取权重"函数的副作用。
+ * 调用方应定期调用此函数来更新自适应参数，而非依赖 get_weight 隐式更新。
+ */
+agentos_error_t agentos_forgetting_update_adaptive(
+    agentos_forgetting_engine_t* engine,
+    const char* record_id) {
+
+    if (!engine || !record_id) return AGENTOS_EINVAL;
+
+    adaptive_state_t* state = ADAPTIVE(engine);
+    
+    if (!state->enabled) return AGENTOS_SUCCESS;
+    
+    /* 检查是否有足够的数据 */
+    if (state->sample_count < ADAPTIVE_SAMPLE_SIZE / 2) {
+        return AGENTOS_SUCCESS; /* 数据不足，不调整 */
+    }
+    
+    agentos_mutex_lock(engine->lock);
+    
+    float new_lambda = adapt_lambda(engine);
+    if (fabs(new_lambda - engine->manager.lambda) > 0.0001) {
+        engine->manager.lambda = new_lambda;
+    }
+    
+    agentos_mutex_unlock(engine->lock);
     
     return AGENTOS_SUCCESS;
 }

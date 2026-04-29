@@ -70,6 +70,14 @@ static agentos_error_t attractor_iterate(
     char** best_id,
     float* best_confidence) {
 
+    agentos_error_t err = AGENTOS_SUCCESS;
+    size_t dim = 0;
+    agentos_feature_vector_t* first_vec = NULL;
+    float* patterns = NULL;
+    float* state = NULL;
+    float* new_state = NULL;
+    float* proj = NULL;
+
     if (candidate_count == 0) {
         *best_id = NULL;
         *best_confidence = 0.0f;
@@ -77,56 +85,52 @@ static agentos_error_t attractor_iterate(
     }
 
     // 获取所有候选向量的维度（假设第一个即可）
-    size_t dim = 0;
-    agentos_feature_vector_t* first_vec = NULL;
-    agentos_error_t err = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[0], &first_vec);
+    err = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[0], &first_vec);
     if (err != AGENTOS_SUCCESS) {
         AGENTOS_LOG_ERROR("Failed to get vector for %s", candidate_ids[0]);
-        return err;
+        goto cleanup;
     }
     dim = first_vec->dim;
     agentos_feature_vector_free(first_vec);
+    first_vec = NULL;
 
-    // 构建候选向量矩�?
-    float* patterns = (float*)AGENTOS_MALLOC(candidate_count * dim * sizeof(float));
+    // 构建候选向量矩阵
+    patterns = (float*)AGENTOS_MALLOC(candidate_count * dim * sizeof(float));
     if (!patterns || (candidate_count > 0 && dim > 0 && candidate_count * dim / dim != candidate_count)) {
         AGENTOS_LOG_ERROR("Failed to allocate patterns matrix");
-        return AGENTOS_ENOMEM;
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
     }
 
     for (size_t i = 0; i < candidate_count; i++) {
         agentos_feature_vector_t* vec = NULL;
         err = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[i], &vec);
         if (err != AGENTOS_SUCCESS) {
-            AGENTOS_FREE(patterns);
-            return err;
+            goto cleanup;
         }
         memcpy(patterns + i * dim, vec->data, dim * sizeof(float));
         agentos_feature_vector_free(vec);
     }
 
-    // 初始状�?= 查询向量（需归一化）
-    float* state = (float*)AGENTOS_MALLOC(dim * sizeof(float));
+    // 初始状态 = 查询向量（需归一化）
+    state = (float*)AGENTOS_MALLOC(dim * sizeof(float));
     if (!state) {
-        AGENTOS_FREE(patterns);
-        return AGENTOS_ENOMEM;
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
     }
     memcpy(state, query_vector, dim * sizeof(float));
 
     // 迭代
-    float* new_state = (float*)AGENTOS_MALLOC(dim * sizeof(float));
+    new_state = (float*)AGENTOS_MALLOC(dim * sizeof(float));
     if (!new_state) {
-        AGENTOS_FREE(patterns);
-        AGENTOS_FREE(state);
-        return AGENTOS_ENOMEM;
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
     }
 
-    float* proj = (float*)AGENTOS_MALLOC(candidate_count * sizeof(float));
+    proj = (float*)AGENTOS_MALLOC(candidate_count * sizeof(float));
     if (!proj) {
-        AGENTOS_FREE(patterns);
-        AGENTOS_FREE(state);
-        AGENTOS_FREE(new_state);
-        return AGENTOS_ENOMEM;
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
     }
 
     for (uint32_t iter = 0; iter < net->manager.max_iterations; iter++) {
@@ -140,7 +144,7 @@ static agentos_error_t attractor_iterate(
             proj[i] = dot;
         }
 
-        // 更新状�?
+        // Update state vector
         for (size_t j = 0; j < dim; j++) {
             float sum = 0.0f;
             for (size_t i = 0; i < candidate_count; i++) {

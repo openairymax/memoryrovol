@@ -289,7 +289,7 @@ agentos_error_t agentos_knowledge_graph_query(
     size_t count = 0;
     agentos_relation_t* rel = node->relations;
     while (rel) {
-        if (relation_type == 0 || rel->type == relation_type) {
+        if (relation_type == AGENTOS_RELATION_ANY || rel->type == relation_type) {
             related_ids[count] = AGENTOS_STRDUP(rel->to_id);
             if (related_ids[count]) count++;
         }

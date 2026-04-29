@@ -20,10 +20,15 @@ agentos_error_t agentos_forgetting_prune(
 
     if (!engine) return AGENTOS_EINVAL;
 
+    agentos_mutex_lock(engine->lock);
+
     char** all_ids = NULL;
     size_t count = 0;
     agentos_error_t err = agentos_layer1_raw_list_ids(engine->layer1, &all_ids, &count);
-    if (err != AGENTOS_SUCCESS) return err;
+    if (err != AGENTOS_SUCCESS) {
+        agentos_mutex_unlock(engine->lock);
+        return err;
+    }
 
     uint32_t pruned = 0;
     for (size_t i = 0; i < count; i++) {
@@ -31,10 +36,7 @@ agentos_error_t agentos_forgetting_prune(
         if (agentos_forgetting_get_weight(engine, all_ids[i], &weight) == AGENTOS_SUCCESS) {
             if (weight < engine->manager.threshold) {
                 if (engine->layer2) {
-                    agentos_error_t l2_err = agentos_layer2_feature_remove(engine->layer2, all_ids[i]);
-                    if (l2_err != AGENTOS_SUCCESS) {
-                        continue;
-                    }
+                    agentos_layer2_feature_remove(engine->layer2, all_ids[i]);
                 }
                 if (agentos_layer1_raw_delete(engine->layer1, all_ids[i]) == AGENTOS_SUCCESS) {
                     pruned++;
@@ -44,6 +46,7 @@ agentos_error_t agentos_forgetting_prune(
     }
 
     agentos_free_string_array(all_ids, count);
+    agentos_mutex_unlock(engine->lock);
     if (out_pruned_count) *out_pruned_count = pruned;
     return AGENTOS_SUCCESS;
 }
