@@ -1,0 +1,41 @@
+# Build outputs
+build/
+cmake-build-*/
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+*.lib
+*.a
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Package files
+*.tar.gz
+*.zip
+*.pkg
+*.deb
+*.rpm
+
+# Test coverage
+coverage/
+*.gcda
+*.gcno
+*.gcov
+
+# Generated files
+*.pb-c.h
+*.pb-c.c
