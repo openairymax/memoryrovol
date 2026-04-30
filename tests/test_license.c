@@ -1,0 +1,198 @@
+/**
+ * @file test_license.c
+ * @brief MemoryRovol License 离线验证系统单元测试
+ *
+ * 覆盖: license_init, license_shutdown, license_get_status,
+ *       license_check_feature, license_reload,
+ *       Trial模式验证, 功能标志位检查, 边界条件
+ *
+ * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+
+#include "license.h"
+
+#define TEST_ASSERT(cond, msg) do { \
+    if (!(cond)) { \
+        printf("  FAIL: %s (line %d)\n", msg, __LINE__); \
+        return -1; \
+    } \
+} while(0)
+
+#define TEST_PASS(name) printf("  PASS: %s\n", name)
+
+static int g_tests_passed = 0;
+static int g_tests_failed = 0;
+
+#define RUN_TEST(func) do { \
+    int _ret = func(); \
+    if (_ret == 0) { g_tests_passed++; } else { g_tests_failed++; } \
+} while(0)
+
+int test_license_init_no_file(void) {
+    int rc = agentos_license_init(NULL);
+    TEST_ASSERT(rc == 0, "license_init with NULL path should succeed (use default)");
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL after init");
+
+    TEST_PASS("license_init_no_file");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_init_nonexistent_file(void) {
+    int rc = agentos_license_init("/nonexistent/license.lic");
+    TEST_ASSERT(rc == 0, "license_init with nonexistent file should still succeed (Trial mode)");
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL");
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
+                "without license file, level should be TRIAL");
+
+    TEST_PASS("license_init_nonexistent_file");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_trial_mode_features(void) {
+    agentos_license_init(NULL);
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL");
+
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
+                "default level should be TRIAL");
+
+    int l1 = agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW);
+    int l2 = agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE);
+    TEST_ASSERT(l1 == 1, "L1 should be available in Trial");
+    TEST_ASSERT(l2 == 1, "L2 should be available in Trial");
+
+    int l3 = agentos_license_check_feature(AGENTOS_FEATURE_L3_STRUCTURE);
+    int l4 = agentos_license_check_feature(AGENTOS_FEATURE_L4_PATTERN);
+    TEST_ASSERT(l3 == 0, "L3 should NOT be available in Trial");
+    TEST_ASSERT(l4 == 0, "L4 should NOT be available in Trial");
+
+    TEST_PASS("license_trial_mode_features");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_check_feature_individual(void) {
+    agentos_license_init(NULL);
+
+    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW) == 1,
+                "L1_RAW should be available");
+    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE) == 1,
+                "L2_FEATURE should be available");
+    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING) == 1,
+                "FORGETTING should be available in Trial");
+
+    TEST_PASS("license_check_feature_individual");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_get_status_after_init(void) {
+    agentos_license_init(NULL);
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL");
+    TEST_ASSERT(status->valid == 1 || status->valid == 0,
+                "valid should be 0 or 1");
+    TEST_ASSERT(status->level <= AGENTOS_LICENSE_ENTERPRISE_PLUS,
+                "level should be within valid range");
+
+    TEST_PASS("license_get_status_after_init");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_shutdown_safe(void) {
+    agentos_license_init(NULL);
+    agentos_license_shutdown();
+    agentos_license_shutdown();
+    TEST_PASS("license_shutdown_safe");
+    return 0;
+}
+
+int test_license_reload_null(void) {
+    agentos_license_init(NULL);
+
+    int rc = agentos_license_reload(NULL);
+    TEST_ASSERT(rc == 0, "license_reload with NULL should succeed");
+
+    TEST_PASS("license_reload_null");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_reload_nonexistent(void) {
+    agentos_license_init(NULL);
+
+    int rc = agentos_license_reload("/nonexistent/license.lic");
+    TEST_ASSERT(rc == 0, "license_reload with nonexistent should succeed (Trial fallback)");
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL after reload");
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
+                "level should be TRIAL after reload with no file");
+
+    TEST_PASS("license_reload_nonexistent");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_feature_flags_combined(void) {
+    agentos_license_init(NULL);
+
+    uint32_t basic_features = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
+    int has_basic = agentos_license_check_feature(basic_features);
+    TEST_ASSERT(has_basic == 1, "should have L1+L2 combined features");
+
+    uint32_t advanced_features = AGENTOS_FEATURE_L3_STRUCTURE | AGENTOS_FEATURE_L4_PATTERN;
+    int has_advanced = agentos_license_check_feature(advanced_features);
+    TEST_ASSERT(has_advanced == 0, "should NOT have L3+L4 combined features in Trial");
+
+    TEST_PASS("license_feature_flags_combined");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_status_fields(void) {
+    agentos_license_init(NULL);
+
+    const agentos_license_status_t* status = agentos_license_get_status();
+    TEST_ASSERT(status != NULL, "status should not be NULL");
+    TEST_ASSERT(status->checked_at > 0, "checked_at should be set");
+    TEST_ASSERT(status->feature_flags != 0, "feature_flags should be non-zero");
+
+    TEST_PASS("license_status_fields");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int main(void) {
+    printf("=== MemoryRovol License Tests ===\n\n");
+
+    RUN_TEST(test_license_init_no_file);
+    RUN_TEST(test_license_init_nonexistent_file);
+    RUN_TEST(test_license_trial_mode_features);
+    RUN_TEST(test_license_check_feature_individual);
+    RUN_TEST(test_license_get_status_after_init);
+    RUN_TEST(test_license_shutdown_safe);
+    RUN_TEST(test_license_reload_null);
+    RUN_TEST(test_license_reload_nonexistent);
+    RUN_TEST(test_license_feature_flags_combined);
+    RUN_TEST(test_license_status_fields);
+
+    printf("\n=== Results: %d passed, %d failed ===\n",
+           g_tests_passed, g_tests_failed);
+
+    return g_tests_failed > 0 ? 1 : 0;
+}
