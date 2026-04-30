@@ -1,6 +1,6 @@
 /**
  * @file layer1_raw.h
- * @brief L1 原始卷接口（简化版）
+ * @brief L1 原始卷接口
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
