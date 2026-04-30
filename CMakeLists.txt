@@ -7,6 +7,15 @@
 cmake_minimum_required(VERSION 3.20)
 project(agentos-memoryrovol VERSION 1.0.0.5 LANGUAGES C)
 
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+    message(FATAL_ERROR
+        "MemoryRovol in-source builds are not allowed!\n"
+        "Please use an out-of-source build directory:\n"
+        "  mkdir -p ../MemoryRovol-build && cd ../MemoryRovol-build\n"
+        "  cmake ../MemoryRovol\n"
+    )
+endif()
+
 # 选项
 option(BUILD_TESTS "Build tests" OFF)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
