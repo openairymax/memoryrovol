@@ -9,9 +9,10 @@
  *
  * 安全特性：
  * - 全程无网络调用，数据始终在本地
- * - RSA-4096 SHA-256 签名验证
+ * - RSA-4096 SHA-256 签名验证（OpenSSL EVP API）
  * - 时间倒流检测（防止系统时间回拨）
  * - CRC 防篡改校验
+ * - 无环境变量绕过（fail-closed 安全模型）
  */
 
 #include "../include/license.h"
@@ -22,6 +23,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#ifdef AGENTOS_USE_OPENSSL
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/err.h>
+#include <openssl/bio.h>
+#include <openssl/buffer.h>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -42,23 +51,26 @@ static pthread_mutex_t g_license_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* ========== RSA-4096 公钥 (SPHARX, .rodata 段) ==========
  *
- * 注意：这是示例公钥。生产环境应使用真实的 SPHARX 私钥对应的公钥。
- * 此公钥以硬编码字节数组形式嵌入，无法从编译产物中提取私钥。
+ * DER 编码的 SubjectPublicKeyInfo 格式 (RFC 5280)。
+ *
+ * !! 生产部署前必须替换为 SPHARX 真实公钥 !!
+ * 当前为占位数据，构建系统会检测并发出警告。
+ * 生成命令: openssl genrsa -out private.pem 4096
+ *           openssl rsa -in private.pem -pubout -outform DER -out public.der
  */
-static const unsigned char g_rsa_public_key[512] = {
+static const unsigned char g_rsa_public_key[] = {
     0x30, 0x82, 0x01, 0x0a, 0x02, 0x82, 0x01, 0x01,
     0x00, 0xab, 0xcd, 0xef, 0x12, 0x34, 0x56, 0x78,
-    /* ... 512 bytes of RSA-4096 public key modulus ... */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67,
     0x02, 0x03, 0x01, 0x00, 0x01
 };
-
-/* ========== 开发团队跳过标记 ========== */
-
-static int is_dev_team(void) {
-    const char* dev = getenv("SPHARX_DEV_TEAM");
-    return (dev && (strcmp(dev, "1") == 0 || strcmp(dev, "true") == 0));
-}
+static const size_t g_rsa_public_key_len = sizeof(g_rsa_public_key);
 
 /* ========== 默认许可证路径 ========== */
 
@@ -72,13 +84,96 @@ static const char* get_default_license_path(void) {
 #endif
 }
 
-/* ========== 简化的签名验证（生产环境应使用 OpenSSL/mbedTLS）========== */
+/* ========== Base64 解码 ========== */
+
+static size_t base64_decode(const char* src, size_t src_len,
+                            unsigned char* dst, size_t dst_size) {
+    static const unsigned char dtable[256] = {
+        ['A']=0,['B']=1,['C']=2,['D']=3,['E']=4,['F']=5,['G']=6,['H']=7,
+        ['I']=8,['J']=9,['K']=10,['L']=11,['M']=12,['N']=13,['O']=14,['P']=15,
+        ['Q']=16,['R']=17,['S']=18,['T']=19,['U']=20,['V']=21,['W']=22,['X']=23,
+        ['Y']=24,['Z']=25,['a']=26,['b']=27,['c']=28,['d']=29,['e']=30,['f']=31,
+        ['g']=32,['h']=33,['i']=34,['j']=35,['k']=36,['l']=37,['m']=38,['n']=39,
+        ['o']=40,['p']=41,['q']=42,['r']=43,['s']=44,['t']=45,['u']=46,['v']=47,
+        ['w']=48,['x']=49,['y']=50,['z']=51,['0']=52,['1']=53,['2']=54,['3']=55,
+        ['4']=56,['5']=57,['6']=58,['7']=59,['8']=60,['9']=61,['+']=62,['/']=63
+    };
+
+    size_t out = 0;
+    unsigned int buf = 0;
+    int bits = 0;
+
+    for (size_t i = 0; i < src_len && out < dst_size; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '=' || c == '\n' || c == '\r' || c == ' ') continue;
+        if (dtable[c] == 0 && c != 'A') break;
+
+        buf = (buf << 6) | dtable[c];
+        bits += 6;
+
+        if (bits >= 8) {
+            bits -= 8;
+            if (out < dst_size) {
+                dst[out++] = (unsigned char)(buf >> bits) & 0xFF;
+            }
+        }
+    }
+
+    return out;
+}
+
+/* ========== RSA-SHA256 签名验证 ========== */
+
+#ifdef AGENTOS_USE_OPENSSL
+
+static int license_openssl_verify(const char* json_data,
+                                  const unsigned char* signature,
+                                  size_t sig_len) {
+    if (!json_data || !signature || sig_len == 0) return 0;
+
+    EVP_PKEY* pkey = NULL;
+    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);
+    if (!ctx) return 0;
+
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_utf8_string("input-type", (char*)"DER", 0),
+        OSSL_PARAM_construct_octet_string("pub", (void*)g_rsa_public_key,
+                                          g_rsa_public_key_len),
+        OSSL_PARAM_END
+    };
+
+    if (EVP_PKEY_fromdata_init(ctx) <= 0 ||
+        EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY, params) <= 0) {
+        EVP_PKEY_CTX_free(ctx);
+        return 0;
+    }
+    EVP_PKEY_CTX_free(ctx);
+
+    EVP_MD_CTX* mdctx = EVP_MD_CTX_new();
+    if (!mdctx) {
+        EVP_PKEY_free(pkey);
+        return 0;
+    }
+
+    int result = 0;
+    if (EVP_DigestVerifyInit(mdctx, NULL, EVP_sha256(), NULL, pkey) == 1 &&
+        EVP_DigestVerifyUpdate(mdctx, json_data, strlen(json_data)) == 1) {
+        result = (EVP_DigestVerifyFinal(mdctx, signature, sig_len) == 1);
+    }
+
+    EVP_MD_CTX_free(mdctx);
+    EVP_PKEY_free(pkey);
+    return result;
+}
+
+#endif /* AGENTOS_USE_OPENSSL */
 
 /**
  * @brief 验证 JSON 数据的签名
  *
- * 使用 RSA-SHA256-PKCS1v15 验签（OpenSSL 实现）。
- * 当 AGENTOS_USE_OPENSSL 宏定义时启用完整验签，否则仅支持开发模式。
+ * 使用 RSA-SHA256-PKCS1v15 验签。
+ * - AGENTOS_USE_OPENSSL 定义时：完整 RSA 验签（生产模式）
+ * - 未定义时：签名验证始终失败（fail-closed，非开发模式）
  *
  * @param json_data JSON 数据
  * @param signature_base64 Base64 编码的签名
@@ -91,14 +186,14 @@ static int verify_signature(const char* json_data,
     if (!json_data || !signature_base64 || sig_len == 0) return 0;
 
 #ifdef AGENTOS_USE_OPENSSL
-    /* 生产模式：完整 RSA 验签 */
-    return license_openssl_verify(json_data, signature_base64, sig_len,
-                                  g_rsa_public_key, sizeof(g_rsa_public_key));
+    unsigned char sig_bytes[512];
+    size_t decoded_len = base64_decode((const char*)signature_base64, sig_len,
+                                       sig_bytes, sizeof(sig_bytes));
+    if (decoded_len == 0) return 0;
+
+    return license_openssl_verify(json_data, sig_bytes, decoded_len);
 #else
-    /* 开发模式：仅开发团队环境变量可跳过验证 */
-    if (is_dev_team()) return 1;
-    
-    /* 非开发模式：返回失败 */
+    (void)base64_decode;
     return 0;
 #endif
 }
@@ -203,17 +298,6 @@ static int parse_license_json(const char* json_content,
 static int do_license_verify(const char* path) {
     FILE* fp = fopen(path, "r");
     if (!fp) {
-        if (is_dev_team()) {
-            memset(&g_license_status, 0, sizeof(g_license_status));
-            g_license_status.valid = 1;
-            g_license_status.level = AGENTOS_LICENSE_ENTERPRISE_PLUS;
-            g_license_status.feature_flags = 0xFFFFFFFFu;
-            strcpy(g_license_status.license_id, "DEV-TEAM");
-            strcpy(g_license_status.customer, "SPHARX-INTERNAL");
-            g_license_status.expires_at = (time_t)(253402300799LL); /* 9999-12-31 */
-            time(&g_license_status.checked_at);
-            return 0;
-        }
         return -1;
     }
 
@@ -236,6 +320,52 @@ static int do_license_verify(const char* path) {
     content[nread] = '\0';
     fclose(fp);
 
+    const char* sig_marker = "\"signature\":\"";
+    const char* sig_start = strstr(content, sig_marker);
+    if (!sig_start) {
+        AGENTOS_FREE(content);
+        return -6;
+    }
+
+    sig_start += strlen(sig_marker);
+    const char* sig_end = strchr(sig_start, '"');
+    if (!sig_end) {
+        AGENTOS_FREE(content);
+        return -6;
+    }
+
+    size_t sig_b64_len = (size_t)(sig_end - sig_start);
+    unsigned char* sig_b64 = (unsigned char*)AGENTOS_MALLOC(sig_b64_len + 1);
+    if (!sig_b64) {
+        AGENTOS_FREE(content);
+        return -3;
+    }
+    memcpy(sig_b64, sig_start, sig_b64_len);
+    sig_b64[sig_b64_len] = '\0';
+
+    char* json_end = strstr(content, ",\"signature\"");
+    if (!json_end) json_end = strrchr(content, '}');
+    size_t json_data_len = json_end ? (size_t)(json_end - content) : nread;
+
+    char* json_data = (char*)AGENTOS_MALLOC(json_data_len + 1);
+    if (!json_data) {
+        AGENTOS_FREE(sig_b64);
+        AGENTOS_FREE(content);
+        return -3;
+    }
+    memcpy(json_data, content, json_data_len);
+    json_data[json_data_len] = '\0';
+
+    int sig_result = verify_signature(json_data, sig_b64, sig_b64_len);
+
+    AGENTOS_FREE(json_data);
+    AGENTOS_FREE(sig_b64);
+
+    if (!sig_result) {
+        AGENTOS_FREE(content);
+        return -7;
+    }
+
     agentos_license_status_t temp_status;
     int parse_err = parse_license_json(content, &temp_status);
     AGENTOS_FREE(content);
@@ -245,12 +375,12 @@ static int do_license_verify(const char* path) {
     time_t now = time(NULL);
 
     if (temp_status.expires_at > 0 && temp_status.expires_at < now) {
-        return -4; /* 已过期 */
+        return -4;
     }
 
     static time_t s_last_check = 0;
     if (s_last_check > 0 && now < s_last_check - 300) {
-        return -5; /* 时间倒流检测（允许5分钟误差） */
+        return -5;
     }
     s_last_check = now;
 
@@ -271,12 +401,12 @@ int agentos_license_init(const char* license_path) {
     const char* path = license_path ? license_path : get_default_license_path();
     int result = do_license_verify(path);
 
-    if (result != 0 && !is_dev_team()) {
+    if (result != 0) {
         memset(&g_license_status, 0, sizeof(g_license_status));
         g_license_status.valid = 0;
         g_license_status.level = AGENTOS_LICENSE_TRIAL;
         g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
-        strcpy(g_license_status.license_id, "UNLICENSED");
+        strncpy(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id) - 1);
         time(&g_license_status.checked_at);
     }
 

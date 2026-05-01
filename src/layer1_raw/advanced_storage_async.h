@@ -58,16 +58,16 @@ typedef struct async_operation {
 /**
  * @brief 异步操作队列
  */
-typedef struct async_queue {
-    async_operation_t** operations; /**< 操作数组 */
-    size_t capacity;                /**< 队列容量 */
-    size_t size;                    /**< 当前大小 */
-    size_t head;                    /**< 头部索引 */
-    size_t tail;                    /**< 尾部索引 */
-    agentos_mutex_t* lock;          /**< 队列锁 */
-    agentos_condition_t* not_empty; /**< 非空条件变量 */
-    agentos_condition_t* not_full;  /**< 非满条件变量 */
-} async_queue_t;
+typedef struct advanced_async_queue {
+    async_operation_t** operations;
+    size_t capacity;
+    size_t size;
+    size_t head;
+    size_t tail;
+    agentos_mutex_t* lock;
+    agentos_condition_t* not_empty;
+    agentos_condition_t* not_full;
+} advanced_async_queue_t;
 
 /**
  * @brief 创建异步操作
@@ -104,43 +104,16 @@ agentos_error_t advanced_async_op_wait(async_operation_t* op, uint32_t timeout_m
  * @param capacity 队列容量
  * @return 异步队列，失败返回 NULL
  */
-async_queue_t* advanced_async_queue_create(size_t capacity);
+advanced_async_queue_t* advanced_async_queue_create(size_t capacity);
 
-/**
- * @brief 销毁异步队列
- * @param queue 异步队列
- */
-void advanced_async_queue_destroy(async_queue_t* queue);
+void advanced_async_queue_destroy(advanced_async_queue_t* queue);
 
-/**
- * @brief 向队列添加操作
- * @param queue 异步队列
- * @param op 异步操作
- * @param timeout_ms 超时时间（毫秒）
- * @return AGENTOS_SUCCESS 成功，AGENTOS_ETIMEDOUT 超时，其他为错误码
- */
-agentos_error_t advanced_async_queue_push(async_queue_t* queue, async_operation_t* op, uint32_t timeout_ms);
+agentos_error_t advanced_async_queue_push(advanced_async_queue_t* queue, async_operation_t* op, uint32_t timeout_ms);
 
-/**
- * @brief 从队列取出操作
- * @param queue 异步队列
- * @param timeout_ms 超时时间（毫秒）
- * @return 异步操作，NULL 表示超时或错误
- */
-async_operation_t* advanced_async_queue_pop(async_queue_t* queue, uint32_t timeout_ms);
+async_operation_t* advanced_async_queue_pop(advanced_async_queue_t* queue, uint32_t timeout_ms);
 
-/**
- * @brief 获取队列大小
- * @param queue 异步队列
- * @return 队列大小
- */
-size_t advanced_async_queue_size(async_queue_t* queue);
+size_t advanced_async_queue_size(advanced_async_queue_t* queue);
 
-/**
- * @brief 判断队列是否为空
- * @param queue 异步队列
- * @return 1 表示空，0 表示非空
- */
-int advanced_async_queue_is_empty(async_queue_t* queue);
+int advanced_async_queue_is_empty(advanced_async_queue_t* queue);
 
 #endif /* AGENTOS_ADVANCED_STORAGE_ASYNC_H */

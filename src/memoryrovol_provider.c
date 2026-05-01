@@ -110,8 +110,10 @@ static agentos_error_t mr_evolve(
 
 static agentos_error_t mr_forget(
     agentos_memory_provider_t* provider) {
-    if (!provider) return AGENTOS_EINVAL;
-    return AGENTOS_SUCCESS;
+    if (!provider || !provider->impl) return AGENTOS_EINVAL;
+    memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
+    if (!impl->handle) return AGENTOS_ENOTINIT;
+    return agentos_memoryrov_forget(impl->handle);
 }
 
 static agentos_error_t mr_stats(

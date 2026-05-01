@@ -17,10 +17,10 @@
 extern "C" {
 #endif
 
-agentos_error_t memory_pool_create(const char* name, uint64_t size, memory_pool_t** out_pool);
-void memory_pool_destroy(memory_pool_t* pool);
-void* memory_pool_alloc(memory_pool_t* pool, size_t size);
-agentos_error_t memory_pool_free(memory_pool_t* pool, void* ptr);
+agentos_error_t memory_pool_manager_create(const char* name, uint64_t size, memory_pool_t** out_pool);
+void memory_pool_manager_destroy(memory_pool_t* pool);
+void* memory_pool_manager_alloc(memory_pool_t* pool, size_t size);
+agentos_error_t memory_pool_manager_free(memory_pool_t* pool, void* ptr);
 uint64_t memory_pool_get_used_size(memory_pool_t* pool);
 uint64_t memory_pool_get_total_size(memory_pool_t* pool);
 double memory_pool_get_fragmentation(memory_pool_t* pool);

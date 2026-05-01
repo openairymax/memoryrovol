@@ -201,21 +201,6 @@ agentos_error_t agentos_memoryrov_retrieve(
     agentos_memory_t** out_results,
     size_t* out_count);
 
-/**
- * @brief 执行记忆进化（模式挖掘、固化等）
- * @param handle [in] 系统句柄（非 NULL）
- * @param force [in] 强制立即执行
- * @return agentos_error_t
- */
-agentos_error_t agentos_memoryrov_evolve(
-    agentos_memoryrov_handle_t* handle,
-    int force);
-
-/**
- * @brief 执行遗忘操作
- * @param handle [in] 系统句柄（非 NULL）
- * @return agentos_error_t
- */
 agentos_error_t agentos_memoryrov_forget(
     agentos_memoryrov_handle_t* handle);
 

@@ -15,11 +15,13 @@
 extern "C" {
 #endif
 
-/** @brief 内存对齐大小 */
+#ifndef MEMORY_ALIGNMENT
 #define MEMORY_ALIGNMENT 64
+#endif
 
-/** @brief 最小分配单元 */
+#ifndef MIN_ALLOCATION_SIZE
 #define MIN_ALLOCATION_SIZE 64
+#endif
 
 uint64_t optimizer_get_timestamp_ns(void);
 size_t align_size_up(size_t size, size_t alignment);

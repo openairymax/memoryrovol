@@ -40,7 +40,7 @@ typedef struct shard_manager {
     int shard_id;
     char* base_path;
     cache_manager_t* cache;
-    async_queue_t* async_queue;
+    advanced_async_queue_t* async_queue;
     agentos_layer1_raw_t* storage;
     agentos_observability_t* obs;
     uint64_t write_count;

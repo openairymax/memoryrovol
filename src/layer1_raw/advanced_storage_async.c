@@ -109,13 +109,13 @@ agentos_error_t advanced_async_op_wait(async_operation_t* op, uint32_t timeout_m
 
 /* ==================== 异步队列管理 ==================== */
 
-async_queue_t* advanced_async_queue_create(size_t capacity) {
+advanced_async_queue_t* advanced_async_queue_create(size_t capacity) {
     if (capacity == 0) {
         AGENTOS_LOG_ERROR("Invalid capacity for async queue");
         return NULL;
     }
 
-    async_queue_t* queue = (async_queue_t*)AGENTOS_CALLOC(1, sizeof(async_queue_t));
+    advanced_async_queue_t* queue = (advanced_async_queue_t*)AGENTOS_CALLOC(1, sizeof(advanced_async_queue_t));
     if (!queue) {
         AGENTOS_LOG_ERROR("Failed to allocate async queue");
         return NULL;
@@ -149,7 +149,7 @@ async_queue_t* advanced_async_queue_create(size_t capacity) {
     return queue;
 }
 
-void advanced_async_queue_destroy(async_queue_t* queue) {
+void advanced_async_queue_destroy(advanced_async_queue_t* queue) {
     if (!queue) return;
 
     /* 释放所有未完成的操作 */
@@ -166,7 +166,7 @@ void advanced_async_queue_destroy(async_queue_t* queue) {
     AGENTOS_FREE(queue);
 }
 
-agentos_error_t advanced_async_queue_push(async_queue_t* queue, async_operation_t* op, uint32_t timeout_ms) {
+agentos_error_t advanced_async_queue_push(advanced_async_queue_t* queue, async_operation_t* op, uint32_t timeout_ms) {
     if (!queue || !op) return AGENTOS_EINVAL;
 
     agentos_mutex_lock(queue->lock);
@@ -192,7 +192,7 @@ agentos_error_t advanced_async_queue_push(async_queue_t* queue, async_operation_
     return AGENTOS_SUCCESS;
 }
 
-async_operation_t* advanced_async_queue_pop(async_queue_t* queue, uint32_t timeout_ms) {
+async_operation_t* advanced_async_queue_pop(advanced_async_queue_t* queue, uint32_t timeout_ms) {
     if (!queue) return NULL;
 
     agentos_mutex_lock(queue->lock);
@@ -219,7 +219,7 @@ async_operation_t* advanced_async_queue_pop(async_queue_t* queue, uint32_t timeo
     return op;
 }
 
-size_t advanced_async_queue_size(async_queue_t* queue) {
+size_t advanced_async_queue_size(advanced_async_queue_t* queue) {
     if (!queue) return 0;
 
     agentos_mutex_lock(queue->lock);
@@ -229,7 +229,7 @@ size_t advanced_async_queue_size(async_queue_t* queue) {
     return size;
 }
 
-int advanced_async_queue_is_empty(async_queue_t* queue) {
+int advanced_async_queue_is_empty(advanced_async_queue_t* queue) {
     if (!queue) return 1;
 
     agentos_mutex_lock(queue->lock);

@@ -3,7 +3,10 @@ build/
 build-pro/
 cmake-build-*/
 MemoryRovol-build/
+AgentOS-build/
+out/
 *.o
+*.obj
 *.so
 *.so.*
 *.dylib

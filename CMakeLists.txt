@@ -21,6 +21,16 @@ option(BUILD_TESTS "Build tests" OFF)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
 option(USE_SENTENCE_TRANSFORMERS "Enable Sentence Transformers support" OFF)
 
+if(AGENTOS_ROOT)
+    message(STATUS "AGENTOS_ROOT set: ${AGENTOS_ROOT} (standalone build mode)")
+    set(AGENTOS_INCLUDE_DIR "${AGENTOS_ROOT}/agentos")
+    set(AGENTOS_ATOMS_DIR "${AGENTOS_ROOT}/agentos/atoms")
+else()
+    message(STATUS "AGENTOS_ROOT not set (embedded build mode, assuming part of AgentOS tree)")
+    set(AGENTOS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos")
+    set(AGENTOS_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos/atoms")
+endif()
+
 # 查找依赖
 find_package(PkgConfig QUIET)
 find_package(OpenSSL QUIET)

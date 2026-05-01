@@ -17,8 +17,12 @@
 extern "C" {
 #endif
 
+#ifndef MEMORY_ALIGNMENT
 #define MEMORY_ALIGNMENT 64
+#endif
+#ifndef MIN_ALLOCATION_SIZE
 #define MIN_ALLOCATION_SIZE 64
+#endif
 
 typedef struct memory_block_header {
     uint64_t size;

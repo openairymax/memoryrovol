@@ -87,6 +87,15 @@ void agentos_raw_metadata_db_destroy(agentos_raw_metadata_db_t* db_handle) {
     AGENTOS_FREE(db_handle);
 }
 
+agentos_error_t agentos_raw_metadata_db_open(
+    const char* path, agentos_raw_metadata_db_t** out_db) {
+    return agentos_raw_metadata_db_create(path, out_db);
+}
+
+void agentos_raw_metadata_db_close(agentos_raw_metadata_db_t* db_handle) {
+    agentos_raw_metadata_db_destroy(db_handle);
+}
+
 /**
  * @brief 插入或更新元数据记录
  */

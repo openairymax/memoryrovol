@@ -13,22 +13,46 @@ set(MEMORYROVOL_TEST_TARGETS
     test_layer3_structure
     test_layer4_pattern
     test_retrieval
+    test_config
+    test_license
+    test_vector_store
 )
+
+# 确定头文件搜索路径
+set(TEST_EXTRA_INCLUDE_DIRS "")
+if(TARGET agentos_common)
+    # AgentOS 树内构建：目标已存在
+    set(TEST_LINK_LIBS agentos_memoryrovol agentos_common agentos_coreloopthree)
+else()
+    # 独立构建：使用手动路径
+    if(AGENTOS_ROOT AND EXISTS "${AGENTOS_ROOT}/agentos")
+        set(TEST_EXTRA_INCLUDE_DIRS
+            ${AGENTOS_ROOT}/agentos/commons/utils/memory/include
+            ${AGENTOS_ROOT}/agentos/commons/utils/string/include
+            ${AGENTOS_ROOT}/agentos/commons/platform/include
+            ${AGENTOS_ROOT}/agentos/commons/utils/error/include
+            ${AGENTOS_ROOT}/agentos/atoms/corekern/include
+            ${AGENTOS_ROOT}/agentos/atoms/coreloopthree/include
+            ${AGENTOS_ROOT}/agentos/atoms/coreloopthree/src/cognition
+        )
+    endif()
+    set(TEST_LINK_LIBS agentos_memoryrovol)
+    if(TARGET agentos_common)
+        list(APPEND TEST_LINK_LIBS agentos_common)
+    endif()
+    if(TARGET agentos_coreloopthree)
+        list(APPEND TEST_LINK_LIBS agentos_coreloopthree)
+    endif()
+endif()
 
 foreach(test ${MEMORYROVOL_TEST_TARGETS})
     add_executable(${test} ${test}.c ${CMAKE_CURRENT_SOURCE_DIR}/test_memoryrovol_stubs.c)
     target_include_directories(${test} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../include
         ${CMAKE_CURRENT_SOURCE_DIR}/../src
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../commons/utils/memory/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../commons/utils/string/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../commons/platform/include
+        ${TEST_EXTRA_INCLUDE_DIRS}
     )
-    target_link_libraries(${test} PRIVATE 
-        agentos_memoryrovol 
-        agentos_common
-        agentos_coreloopthree
-    )
+    target_link_libraries(${test} PRIVATE ${TEST_LINK_LIBS})
     
     if(UNIX AND NOT APPLE)
         target_link_options(${test} PRIVATE -Wl,--allow-multiple-definition)

@@ -13,6 +13,14 @@ add_library(agentos_memoryrovol STATIC
     layer1_raw/metadata.c
     layer1_raw/serialization.c
     layer1_raw/storage.c
+    layer1_raw/layer1_raw_io.c
+    layer1_raw/layer1_raw_queue.c
+    layer1_raw/async_storage_utils.c
+    layer1_raw/async_storage_engine.c
+    layer1_raw/advanced_storage_utils.c
+    layer1_raw/advanced_storage_cache.c
+    layer1_raw/advanced_storage_async.c
+    layer1_raw/advanced_storage.c
     layer2_feature/bm25.c
     layer2_feature/embedder.c
     layer2_feature/hybrid.c
@@ -39,8 +47,10 @@ add_library(agentos_memoryrovol STATIC
     memory_optimizer.c
     memory_pool.c
     memoryrovol.c
+    memoryrovol_provider.c
     vector_store.c
     llm_client.c
+    monitoring.c
 )
 
 # 使用统一的头文件路径管理
@@ -48,11 +58,36 @@ target_link_libraries(agentos_memoryrovol PUBLIC agentos_atoms)
 
 target_include_directories(agentos_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/memory/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/logging/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/string/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/sync/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/error/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/io/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/security/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/compat/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/execution/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cognition/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cache/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/resource/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/ipc/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/network/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/strategy/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/platform/include>
+    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}>
+    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory>
+    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/taskflow/include>
+    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>
 )
 
 target_link_libraries(agentos_memoryrovol PRIVATE
-    agentos_core
+    $<TARGET_NAME_IF_EXISTS:agentos_core>
     ${FAISS_LIBRARIES}
     ${LIBCURL_LIBRARIES}
     ${CJSON_LIBRARIES}
@@ -62,6 +97,10 @@ target_link_libraries(agentos_memoryrovol PRIVATE
     $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::SSL>
     $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::Crypto>
 )
+
+if(OpenSSL_FOUND)
+    target_compile_definitions(agentos_memoryrovol PRIVATE AGENTOS_USE_OPENSSL)
+endif()
 
 # 如果使用 Sentence Transformers，添加链接
 if(USE_SENTENCE_TRANSFORMERS AND SENTENCE_TRANSFORMERS_FOUND)
