@@ -4,9 +4,10 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/forgetting.h"
+#include "forgetting_internal.h"
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include <math.h>
 #include <stdlib.h>
@@ -57,6 +58,7 @@ agentos_error_t agentos_forgetting_create(
     agentos_forgetting_engine_t** out_engine) {
 
     if (!layer1 || !out_engine) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     agentos_forgetting_engine_t* eng = (agentos_forgetting_engine_t*)AGENTOS_CALLOC(1, sizeof(agentos_forgetting_engine_t));
     if (!eng) {
@@ -247,6 +249,7 @@ agentos_error_t agentos_forgetting_get_weight(
     float* out_weight) {
 
     if (!engine || !record_id || !out_weight) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     uint64_t now = agentos_time_monotonic_ns();
     double weight = 1.0;
@@ -320,6 +323,7 @@ static void* auto_worker(void* arg) {
 
 agentos_error_t agentos_forgetting_start_auto(agentos_forgetting_engine_t* engine) {
     if (!engine) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
     if (engine->auto_running) return AGENTOS_SUCCESS;
     engine->auto_running = 1;
     if (agentos_thread_create(&engine->auto_thread, auto_worker, engine) != 0) {

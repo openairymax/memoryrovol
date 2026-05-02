@@ -4,9 +4,10 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/forgetting.h"
+#include "forgetting_internal.h"
 #include "../include/layer2_feature.h"
 #include "../include/layer1_raw.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include <stdlib.h>
 
@@ -19,6 +20,7 @@ agentos_error_t agentos_forgetting_prune(
     uint32_t* out_pruned_count) {
 
     if (!engine) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(engine->lock);
 

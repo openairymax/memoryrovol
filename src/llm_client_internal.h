@@ -1,0 +1,37 @@
+/**
+ * @file llm_client_internal.h
+ * @brief LLM客户端内部类型定义（不对外暴露）
+ * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ */
+
+#ifndef AGENTOS_LLM_CLIENT_INTERNAL_H
+#define AGENTOS_LLM_CLIENT_INTERNAL_H
+
+#include "llm_client.h"
+#include "agentos.h"
+
+struct agentos_llm_service {
+    char* model_name;
+    char* api_key;
+    char* base_url;
+    uint32_t timeout_ms;
+    float temperature;
+    uint32_t max_tokens;
+    int available;
+    agentos_mutex_t* lock;
+    void* curl_handle;
+};
+
+struct agentos_dual_think_result {
+    char* final_output;
+    size_t final_output_len;
+    uint32_t total_steps;
+    uint32_t total_corrections;
+    uint64_t elapsed_ns;
+    float final_confidence;
+    int accepted;
+    char* chain_stats_json;
+    size_t chain_stats_len;
+};
+
+#endif

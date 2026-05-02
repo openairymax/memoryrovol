@@ -4,7 +4,8 @@
  *
  * 覆盖: license_init, license_shutdown, license_get_status,
  *       license_check_feature, license_reload,
- *       Trial模式验证, 功能标志位检查, 边界条件
+ *       Trial模式验证, 功能标志位检查, Trial限制,
+ *       CRC32校验, 边界条件
  *
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
@@ -75,8 +76,10 @@ int test_license_trial_mode_features(void) {
 
     int l3 = agentos_license_check_feature(AGENTOS_FEATURE_L3_STRUCTURE);
     int l4 = agentos_license_check_feature(AGENTOS_FEATURE_L4_PATTERN);
+    int fg = agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING);
     TEST_ASSERT(l3 == 0, "L3 should NOT be available in Trial");
     TEST_ASSERT(l4 == 0, "L4 should NOT be available in Trial");
+    TEST_ASSERT(fg == 0, "FORGETTING should NOT be available in Trial");
 
     TEST_PASS("license_trial_mode_features");
     agentos_license_shutdown();
@@ -90,8 +93,6 @@ int test_license_check_feature_individual(void) {
                 "L1_RAW should be available");
     TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE) == 1,
                 "L2_FEATURE should be available");
-    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING) == 1,
-                "FORGETTING should be available in Trial");
 
     TEST_PASS("license_check_feature_individual");
     agentos_license_shutdown();
@@ -177,6 +178,60 @@ int test_license_status_fields(void) {
     return 0;
 }
 
+int test_license_is_trial(void) {
+    agentos_license_init(NULL);
+
+    int is_trial = agentos_license_is_trial();
+    TEST_ASSERT(is_trial == 1, "should be in Trial mode without license file");
+
+    TEST_PASS("license_is_trial");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_trial_check_write(void) {
+    agentos_license_init(NULL);
+
+    int is_trial = agentos_license_is_trial();
+    TEST_ASSERT(is_trial == 1, "should be in Trial mode");
+
+    for (uint32_t i = 0; i < AGENTOS_TRIAL_MAX_RECORDS; i++) {
+        int rc = agentos_license_trial_check_write();
+        TEST_ASSERT(rc == 0, "trial write should succeed within limit");
+    }
+
+    int rc = agentos_license_trial_check_write();
+    TEST_ASSERT(rc == -2, "trial write should fail after max records reached");
+
+    TEST_PASS("license_trial_check_write");
+    agentos_license_shutdown();
+    return 0;
+}
+
+int test_license_elicense_code(void) {
+    TEST_ASSERT(AGENTOS_ELICENSE == -16, "AGENTOS_ELICENSE should be -16");
+    TEST_PASS("license_elicense_code");
+    return 0;
+}
+
+int test_license_trial_constants(void) {
+    TEST_ASSERT(AGENTOS_TRIAL_MAX_RECORDS == 100, "Trial max records should be 100");
+    TEST_ASSERT(AGENTOS_TRIAL_DELAY_SEC == 3, "Trial delay should be 3 seconds");
+    TEST_ASSERT(AGENTOS_TRIAL_DURATION_DAYS == 14, "Trial duration should be 14 days");
+    TEST_PASS("license_trial_constants");
+    return 0;
+}
+
+int test_license_check_before_init(void) {
+    agentos_license_shutdown();
+
+    int result = agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW);
+    TEST_ASSERT(result == 0, "feature check before init should return 0");
+
+    TEST_PASS("license_check_before_init");
+    return 0;
+}
+
 int main(void) {
     printf("=== MemoryRovol License Tests ===\n\n");
 
@@ -190,6 +245,11 @@ int main(void) {
     RUN_TEST(test_license_reload_nonexistent);
     RUN_TEST(test_license_feature_flags_combined);
     RUN_TEST(test_license_status_fields);
+    RUN_TEST(test_license_is_trial);
+    RUN_TEST(test_license_trial_check_write);
+    RUN_TEST(test_license_elicense_code);
+    RUN_TEST(test_license_trial_constants);
+    RUN_TEST(test_license_check_before_init);
 
     printf("\n=== Results: %d passed, %d failed ===\n",
            g_tests_passed, g_tests_failed);

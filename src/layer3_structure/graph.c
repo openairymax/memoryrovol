@@ -4,7 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/layer3_structure.h"
+#include "layer3_internal.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
@@ -52,6 +52,7 @@ struct agentos_knowledge_graph {
 agentos_error_t agentos_knowledge_graph_create(
     agentos_knowledge_graph_t** out) {
     if (!out) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_knowledge_graph_t* kg = (agentos_knowledge_graph_t*)
         AGENTOS_CALLOC(1, sizeof(agentos_knowledge_graph_t));
@@ -159,6 +160,7 @@ agentos_error_t agentos_knowledge_graph_add_entity(
     agentos_knowledge_graph_t* kg,
     const char* entity_id) {
     if (!kg || !entity_id) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(kg->mutex);
 
@@ -206,6 +208,7 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     agentos_relation_type_t type,
     float weight) {
     if (!kg || !from_id || !to_id) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(kg->mutex);
 
@@ -261,6 +264,7 @@ agentos_error_t agentos_knowledge_graph_query(
     char*** out_related_ids,
     size_t* out_count) {
     if (!kg || !entity_id || !out_related_ids || !out_count) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(kg->mutex);
 
@@ -314,6 +318,7 @@ agentos_error_t agentos_knowledge_graph_find_path(
     char*** out_path,
     size_t* out_path_length) {
     if (!kg || !from_id || !to_id || !out_path || !out_path_length) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     if (strcmp(from_id, to_id) == 0) {
         *out_path = (char**)AGENTOS_CALLOC(1, sizeof(char*));
@@ -635,6 +640,7 @@ agentos_error_t agentos_knowledge_graph_stats(
     size_t* out_entity_count,
     size_t* out_relation_count) {
     if (!kg || !out_entity_count || !out_relation_count) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(kg->mutex);
 

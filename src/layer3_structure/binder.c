@@ -4,7 +4,8 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/layer3_structure.h"
+#include "layer3_internal.h"
+#include "../include/license.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
@@ -75,6 +76,7 @@ agentos_error_t agentos_binder_bind(
     float** out_result) {
 
     if (!binder || !vectors || count == 0 || !out_result) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
     if (binder->dimension == 0) return AGENTOS_EINVAL;
 
     uint32_t dim = binder->dimension;

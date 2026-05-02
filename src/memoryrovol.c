@@ -17,10 +17,11 @@
 #include "memoryrovol.h"
 #include "layer1_raw.h"
 #include "layer2_feature.h"
-#include "layer3_structure.h"
-#include "layer4_pattern.h"
+#include "layer3_structure/layer3_internal.h"
+#include "layer4_pattern/layer4_internal.h"
 #include "retrieval.h"
-#include "forgetting.h"
+#include "forgetting/forgetting_internal.h"
+#include "license.h"
 #include "agentos.h"
 #include "platform.h"
 #include <stdlib.h>
@@ -116,40 +117,58 @@ agentos_error_t agentos_memoryrov_init(
         return AGENTOS_ENOMEM;
     }
 
-    err = agentos_knowledge_graph_create(&handle->l3_struct);
-    if (err != AGENTOS_SUCCESS || !handle->l3_struct) {
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return AGENTOS_ENOMEM;
+#ifndef MEMORYROVOL_OSS
+    if (!agentos_license_check_feature(AGENTOS_FEATURE_L3_STRUCTURE)) {
+        handle->l3_struct = NULL;
+    } else {
+        err = agentos_knowledge_graph_create(&handle->l3_struct);
+        if (err != AGENTOS_SUCCESS || !handle->l3_struct) {
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return AGENTOS_ENOMEM;
+        }
     }
 
-    err = agentos_rule_generator_create(NULL, &handle->l4_pattern);
-    if (err != AGENTOS_SUCCESS || !handle->l4_pattern) {
-        agentos_knowledge_graph_destroy(handle->l3_struct);
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return AGENTOS_ENOMEM;
+    if (!agentos_license_check_feature(AGENTOS_FEATURE_L4_PATTERN)) {
+        handle->l4_pattern = NULL;
+    } else {
+        err = agentos_rule_generator_create(NULL, &handle->l4_pattern);
+        if (err != AGENTOS_SUCCESS || !handle->l4_pattern) {
+            agentos_knowledge_graph_destroy(handle->l3_struct);
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return AGENTOS_ENOMEM;
+        }
     }
 
-    agentos_forgetting_config_t forget_config = {
-        .strategy = forget_strategy,
-        .lambda = forget_lambda,
-        .threshold = forget_threshold,
-        .min_access = 1,
-        .check_interval_sec = forget_check_interval,
-        .archive_path = NULL
-    };
-    err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
-    if (err != AGENTOS_SUCCESS || !handle->forgetting) {
-        agentos_rule_generator_destroy(handle->l4_pattern);
-        agentos_knowledge_graph_destroy(handle->l3_struct);
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return AGENTOS_ENOMEM;
+    if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
+        handle->forgetting = NULL;
+    } else {
+        agentos_forgetting_config_t forget_config = {
+            .strategy = forget_strategy,
+            .lambda = forget_lambda,
+            .threshold = forget_threshold,
+            .min_access = 1,
+            .check_interval_sec = forget_check_interval,
+            .archive_path = NULL
+        };
+        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
+        if (err != AGENTOS_SUCCESS || !handle->forgetting) {
+            agentos_rule_generator_destroy(handle->l4_pattern);
+            agentos_knowledge_graph_destroy(handle->l3_struct);
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return AGENTOS_ENOMEM;
+        }
     }
+#else
+    handle->l3_struct = NULL;
+    handle->l4_pattern = NULL;
+    handle->forgetting = NULL;
+#endif
 
     handle->initialized = 1;
 
@@ -170,14 +189,12 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
         return NULL;
     }
 
-    /* 创建 L1 原始卷 */
     agentos_error_t err = agentos_layer1_raw_create_async(NULL, 1024, 4, &handle->l1_raw);
     if (err != AGENTOS_SUCCESS || !handle->l1_raw) {
         AGENTOS_FREE(handle);
         return NULL;
     }
 
-    /* 创建 L2 特征层 */
     agentos_layer2_feature_config_t l2_config = {
         .index_path = NULL,
         .embedding_model = "default",
@@ -193,43 +210,58 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
         return NULL;
     }
 
-    /* 创建 L3 结构层（知识图谱） */
-    err = agentos_knowledge_graph_create(&handle->l3_struct);
-    if (err != AGENTOS_SUCCESS || !handle->l3_struct) {
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return NULL;
+#ifndef MEMORYROVOL_OSS
+    if (agentos_license_check_feature(AGENTOS_FEATURE_L3_STRUCTURE)) {
+        err = agentos_knowledge_graph_create(&handle->l3_struct);
+        if (err != AGENTOS_SUCCESS || !handle->l3_struct) {
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return NULL;
+        }
+    } else {
+        handle->l3_struct = NULL;
     }
 
-    /* 创建 L4 模式层（规则生成器） */
-    err = agentos_rule_generator_create(NULL, &handle->l4_pattern);
-    if (err != AGENTOS_SUCCESS || !handle->l4_pattern) {
-        agentos_knowledge_graph_destroy(handle->l3_struct);
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return NULL;
+    if (agentos_license_check_feature(AGENTOS_FEATURE_L4_PATTERN)) {
+        err = agentos_rule_generator_create(NULL, &handle->l4_pattern);
+        if (err != AGENTOS_SUCCESS || !handle->l4_pattern) {
+            agentos_knowledge_graph_destroy(handle->l3_struct);
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return NULL;
+        }
+    } else {
+        handle->l4_pattern = NULL;
     }
 
-    /* 创建遗忘引擎 */
-    agentos_forgetting_config_t forget_config = {
-        .strategy = AGENTOS_FORGET_EBBINGHAUS,
-        .lambda = DEFAULT_FORGET_LAMBDA,
-        .threshold = DEFAULT_FORGET_THRESHOLD,
-        .min_access = 1,
-        .check_interval_sec = 3600,
-        .archive_path = NULL
-    };
-    err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
-    if (err != AGENTOS_SUCCESS || !handle->forgetting) {
-        agentos_rule_generator_destroy(handle->l4_pattern);
-        agentos_knowledge_graph_destroy(handle->l3_struct);
-        agentos_layer2_feature_destroy(handle->l2_feature);
-        agentos_layer1_raw_destroy(handle->l1_raw);
-        AGENTOS_FREE(handle);
-        return NULL;
+    if (agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
+        agentos_forgetting_config_t forget_config = {
+            .strategy = AGENTOS_FORGET_EBBINGHAUS,
+            .lambda = DEFAULT_FORGET_LAMBDA,
+            .threshold = DEFAULT_FORGET_THRESHOLD,
+            .min_access = 1,
+            .check_interval_sec = 3600,
+            .archive_path = NULL
+        };
+        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
+        if (err != AGENTOS_SUCCESS || !handle->forgetting) {
+            agentos_rule_generator_destroy(handle->l4_pattern);
+            agentos_knowledge_graph_destroy(handle->l3_struct);
+            agentos_layer2_feature_destroy(handle->l2_feature);
+            agentos_layer1_raw_destroy(handle->l1_raw);
+            AGENTOS_FREE(handle);
+            return NULL;
+        }
+    } else {
+        handle->forgetting = NULL;
     }
+#else
+    handle->l3_struct = NULL;
+    handle->l4_pattern = NULL;
+    handle->forgetting = NULL;
+#endif
 
     handle->initialized = 1;
 
@@ -272,6 +304,12 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
                                               size_t content_len) {
     if (!handle || !content || !handle->initialized) {
         return AGENTOS_EINVAL;
+    }
+
+    if (agentos_license_is_trial()) {
+        if (agentos_license_trial_expired()) return AGENTOS_ELICENSE;
+        if (agentos_license_trial_check_write() < 0) return AGENTOS_ELICENSE;
+        agentos_sleep_ms(AGENTOS_TRIAL_DELAY_SEC * 1000);
     }
 
     /* 生成唯一 ID - 使用 UUID 生成器 */
@@ -320,6 +358,7 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
     }
 
     /* ========== L3 语义关系抽取 ========== */
+    if (handle->l3_struct) {
     for (size_t i = 0; i < count; i++) {
         void* data_i = NULL;
         size_t len_i = 0;
@@ -400,6 +439,7 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
 
         AGENTOS_FREE(data_i);
     }
+    } /* end if (handle->l3_struct) */
 
     /* ========== L4 规则挖掘 ========== */
     if (handle->l4_pattern && count >= 3) {
@@ -432,7 +472,7 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
     }
 
     /* ========== 遗忘裁剪 ========== */
-    if (!force) {
+    if (handle->forgetting && !force) {
         uint32_t pruned = 0;
         agentos_forgetting_prune(handle->forgetting, &pruned);
     }
@@ -552,6 +592,13 @@ agentos_error_t agentos_memoryrov_write_raw(
     if (!handle || !data || len == 0 || !out_record_id || !handle->initialized) {
         return AGENTOS_EINVAL;
     }
+
+    if (agentos_license_is_trial()) {
+        if (agentos_license_trial_expired()) return AGENTOS_ELICENSE;
+        if (agentos_license_trial_check_write() < 0) return AGENTOS_ELICENSE;
+        agentos_sleep_ms(AGENTOS_TRIAL_DELAY_SEC * 1000);
+    }
+
     char id[64];
 #ifdef AGENTOS_HAS_UUID
     agentos_uuid_error_t uuid_err = agentos_uuid_with_prefix("raw_", id, sizeof(id));

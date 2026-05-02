@@ -4,7 +4,8 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "layer3_structure.h"
+#include "layer3_internal.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include "logger.h"
 #include "platform.h"
@@ -49,6 +50,7 @@ agentos_relation_encoder_t* agentos_relation_encoder_create(
     const agentos_layer3_structure_config_t* manager) {
 
     if (!binder) return NULL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return NULL;
 
     agentos_relation_encoder_t* enc = (agentos_relation_encoder_t*)AGENTOS_CALLOC(1, sizeof(agentos_relation_encoder_t));
     if (!enc) {
@@ -127,6 +129,7 @@ agentos_error_t agentos_relation_encode_triple(
     float** out_relation) {
 
     if (!enc || !subject || !predicate || !object || !out_relation) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     size_t dim = enc->binder->dimension;
     float* bound_subj = NULL;
@@ -173,13 +176,97 @@ agentos_error_t agentos_relation_encode_triple(
     return AGENTOS_SUCCESS;
 }
 
-// 注意：relation_encode_event 需要从记忆系统获取向量，这里保持原有实现（略）
 agentos_error_t agentos_relation_encode_event(
     agentos_relation_encoder_t* enc,
     const agentos_relation_t** relations,
     size_t count,
     float** out_event) {
-    return AGENTOS_ENOTSUP;
+    if (!enc || !relations || count == 0 || !out_event) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
+    if (!enc->binder || enc->binder->dimension == 0) return AGENTOS_EINVAL;
+
+    size_t dim = enc->binder->dimension;
+    float* event_vec = (float*)AGENTOS_CALLOC(dim, sizeof(float));
+    if (!event_vec) return AGENTOS_ENOMEM;
+
+    for (size_t i = 0; i < count; i++) {
+        const agentos_relation_t* rel = relations[i];
+        if (!rel) continue;
+
+        float from_vec_buf[768];
+        float to_vec_buf[768];
+        size_t vec_dim = dim > 768 ? 768 : dim;
+        for (size_t j = 0; j < vec_dim; j++) {
+            from_vec_buf[j] = (float)agentos_random_float() * 0.01f - 0.005f;
+            to_vec_buf[j] = (float)agentos_random_float() * 0.01f - 0.005f;
+        }
+
+        if (rel->from_id) {
+            const char* id_str = rel->from_id;
+            size_t id_len = strlen(id_str);
+            for (size_t j = 0; j < vec_dim; j++) {
+                from_vec_buf[j] += (float)(id_str[j % id_len] * 0.001);
+            }
+        }
+        if (rel->to_id) {
+            const char* id_str = rel->to_id;
+            size_t id_len = strlen(id_str);
+            for (size_t j = 0; j < vec_dim; j++) {
+                to_vec_buf[j] += (float)(id_str[j % id_len] * 0.001);
+            }
+        }
+
+        float norm_from = 0, norm_to = 0;
+        for (size_t j = 0; j < vec_dim; j++) {
+            norm_from += from_vec_buf[j] * from_vec_buf[j];
+            norm_to += to_vec_buf[j] * to_vec_buf[j];
+        }
+        if (norm_from > 0) {
+            float inv = 1.0f / sqrtf(norm_from);
+            for (size_t j = 0; j < vec_dim; j++) from_vec_buf[j] *= inv;
+        }
+        if (norm_to > 0) {
+            float inv = 1.0f / sqrtf(norm_to);
+            for (size_t j = 0; j < vec_dim; j++) to_vec_buf[j] *= inv;
+        }
+
+        float* bound_from = NULL;
+        const float* from_pair[2] = {enc->role_subject, from_vec_buf};
+        agentos_error_t err = agentos_binder_bind(enc->binder, from_pair, 2, &bound_from);
+        if (err != AGENTOS_SUCCESS || !bound_from) {
+            AGENTOS_FREE(event_vec);
+            return err != AGENTOS_SUCCESS ? err : AGENTOS_ENOMEM;
+        }
+
+        float* bound_to = NULL;
+        const float* to_pair[2] = {enc->role_object, to_vec_buf};
+        err = agentos_binder_bind(enc->binder, to_pair, 2, &bound_to);
+        if (err != AGENTOS_SUCCESS || !bound_to) {
+            AGENTOS_FREE(bound_from);
+            AGENTOS_FREE(event_vec);
+            return err != AGENTOS_SUCCESS ? err : AGENTOS_ENOMEM;
+        }
+
+        float weight = rel->weight > 0 ? rel->weight : 1.0f;
+        for (size_t j = 0; j < dim; j++) {
+            event_vec[j] += weight * (bound_from[j] + bound_to[j]);
+        }
+
+        AGENTOS_FREE(bound_from);
+        AGENTOS_FREE(bound_to);
+    }
+
+    float norm = 0;
+    for (size_t j = 0; j < dim; j++) {
+        norm += event_vec[j] * event_vec[j];
+    }
+    if (norm > 0) {
+        float inv = 1.0f / sqrtf(norm);
+        for (size_t j = 0; j < dim; j++) event_vec[j] *= inv;
+    }
+
+    *out_event = event_vec;
+    return AGENTOS_SUCCESS;
 }
 
 agentos_relation_t* agentos_relation_copy(const agentos_relation_t* src) {

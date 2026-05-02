@@ -4,8 +4,8 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/layer4_pattern.h"
-#include "../include/llm_client.h"
+#include "layer4_internal.h"
+#include "../include/license.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
@@ -28,6 +28,7 @@ agentos_error_t agentos_rule_generator_create(
     void* llm_service,
     agentos_rule_generator_t** out_gen) {
     if (!out_gen) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     agentos_rule_generator_t* gen = (agentos_rule_generator_t*)
         AGENTOS_CALLOC(1, sizeof(agentos_rule_generator_t));
@@ -71,6 +72,7 @@ agentos_error_t agentos_rule_generator_from_cluster(
     size_t count,
     char** out_rule) {
     if (!gen || !cluster_ids || count == 0 || !out_rule) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(gen->lock);
 
@@ -156,6 +158,7 @@ agentos_error_t agentos_pattern_analyze(
     float* out_confidence) {
 
     if (!matcher || !cluster_ids || !out_confidence) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     if (count == 0) {
         *out_confidence = 0.0f;
@@ -208,6 +211,7 @@ agentos_error_t agentos_pattern_validate(
     int* out_valid) {
 
     if (!rule_text || !out_valid) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     *out_valid = 0;
 
@@ -257,6 +261,7 @@ agentos_error_t agentos_pattern_match(
     float* out_confidence) {
 
     if (!matcher || !query_vector || !out_matches || !out_confidence) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
     if (matcher->pattern_count == 0 || !matcher->patterns) {
         *out_matches = 0;
         *out_confidence = 0.0f;

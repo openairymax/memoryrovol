@@ -1,14 +1,9 @@
 # src/CMakeLists.txt
 # MemoryRovol 模块源文件列表
-# 注意：部分高级功能文件（mount.c/rerank.c等）因依赖问题暂时排除
-add_library(agentos_memoryrovol STATIC
-    config.c
-    license.c
-    garbage_collector.c
-    forgetting/archive.c
-    forgetting/decay.c
-    forgetting/prune.c
-    forgetting/revive.c
+# 支持 OSS (L1+L2) 和 PRO (L1+L2+L3+L4+forgetting) 双模式构建
+
+# === L1 原始卷源文件（OSS + PRO 共享） ===
+set(L1_SOURCES
     layer1_raw/compression.c
     layer1_raw/metadata.c
     layer1_raw/serialization.c
@@ -21,39 +16,112 @@ add_library(agentos_memoryrovol STATIC
     layer1_raw/advanced_storage_cache.c
     layer1_raw/advanced_storage_async.c
     layer1_raw/advanced_storage.c
+)
+
+# === L2 特征层源文件（OSS + PRO 共享） ===
+set(L2_SOURCES
     layer2_feature/bm25.c
     layer2_feature/embedder.c
     layer2_feature/hybrid.c
     layer2_feature/index.c
     layer2_feature/similarity.c
+)
+
+# === L3 结构层源文件（仅 PRO） ===
+set(L3_SOURCES
     layer3_structure/binder.c
     layer3_structure/graph.c
     layer3_structure/relation.c
     layer3_structure/sequence.c
     layer3_structure/unbinder.c
+)
+
+# === L4 模式层源文件（仅 PRO） ===
+set(L4_SOURCES
     layer4_pattern/clustering.c
     layer4_pattern/miner.c
     layer4_pattern/persistence.c
     layer4_pattern/rules.c
     layer4_pattern/validator.c
     layer4_pattern/layer4_pattern.c
-    retrieval/attractor.c
+)
+
+# === 遗忘引擎源文件（仅 PRO） ===
+set(FORGETTING_SOURCES
+    forgetting/archive.c
+    forgetting/decay.c
+    forgetting/prune.c
+    forgetting/revive.c
+)
+
+# === 检索层源文件（OSS + PRO 共享） ===
+set(RETRIEVAL_SOURCES
     retrieval/cache.c
     retrieval/energy.c
+    retrieval/retrieval.c
+)
+
+# === 检索层高级源文件（仅 PRO） ===
+set(RETRIEVAL_PRO_SOURCES
+    retrieval/attractor.c
     retrieval/mount.c
     retrieval/rerank.c
-    retrieval/retrieval.c
+)
+
+# === 核心源文件（OSS + PRO 共享） ===
+set(CORE_SOURCES
+    config.c
+    license.c
+    garbage_collector.c
     lru_cache.c
     memory_optimizer.c
     memory_pool.c
     memoryrovol.c
     memoryrovol_provider.c
     vector_store.c
-    llm_client.c
     monitoring.c
 )
 
-# 使用统一的头文件路径管理
+# === 商业源文件（仅 PRO） ===
+set(PRO_SOURCES
+    llm_client.c
+)
+
+# === 根据构建模式组合源文件 ===
+if(MEMORYROVOL_OSS)
+    set(MR_SOURCES
+        ${CORE_SOURCES}
+        ${L1_SOURCES}
+        ${L2_SOURCES}
+        ${RETRIEVAL_SOURCES}
+    )
+elseif(MEMORYROVOL_PRO_MODE)
+    add_library(agentos_memoryrovol STATIC IMPORTED)
+    set_target_properties(agentos_memoryrovol PROPERTIES
+        IMPORTED_LOCATION "${MEMORYROVOL_PRO_LIB}"
+    )
+    return()
+else()
+    set(MR_SOURCES
+        ${CORE_SOURCES}
+        ${L1_SOURCES}
+        ${L2_SOURCES}
+        ${L3_SOURCES}
+        ${L4_SOURCES}
+        ${FORGETTING_SOURCES}
+        ${RETRIEVAL_SOURCES}
+        ${RETRIEVAL_PRO_SOURCES}
+        ${PRO_SOURCES}
+    )
+endif()
+
+add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
+
+# OSS 模式添加编译定义
+if(MEMORYROVOL_OSS)
+    target_compile_definitions(agentos_memoryrovol PUBLIC MEMORYROVOL_OSS)
+endif()
+
 target_link_libraries(agentos_memoryrovol PUBLIC agentos_atoms)
 
 target_include_directories(agentos_memoryrovol PUBLIC
@@ -102,7 +170,6 @@ if(OpenSSL_FOUND)
     target_compile_definitions(agentos_memoryrovol PRIVATE AGENTOS_USE_OPENSSL)
 endif()
 
-# 如果使用 Sentence Transformers，添加链接
 if(USE_SENTENCE_TRANSFORMERS AND SENTENCE_TRANSFORMERS_FOUND)
     target_link_libraries(agentos_memoryrovol ${SENTENCE_TRANSFORMERS_LIBRARIES})
 endif()

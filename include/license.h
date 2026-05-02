@@ -90,6 +90,36 @@ int agentos_license_reload(const char* license_path);
 #define AGENTOS_FEATURE_ASYNC           (1u << 7)  /* 异步操作 */
 #define AGENTOS_FEATURE_FAISS           (1u << 8)  /* FAISS 加速索引 */
 
+#define AGENTOS_ELICENSE                (-16)      /* License 验证失败 */
+
+#define AGENTOS_TRIAL_MAX_RECORDS       100        /* Trial 最大记录数 */
+#define AGENTOS_TRIAL_DELAY_SEC         3          /* Trial 写入延迟(秒) */
+#define AGENTOS_TRIAL_DURATION_DAYS     14         /* Trial 试用期(天) */
+
+#ifdef MEMORYROVOL_OSS
+#define MR_LICENSE_CHECK(feature) (0)
+#define MR_LICENSE_GUARD(feature, ret_var) do { ret_var = AGENTOS_ELICENSE; return AGENTOS_ELICENSE; } while(0)
+#define MR_LICENSE_GUARD_VOID(feature) do { return; } while(0)
+#else
+#define MR_LICENSE_CHECK(feature) agentos_license_check_feature(feature)
+#define MR_LICENSE_GUARD(feature, ret_var) do { \
+    if (!agentos_license_check_feature(feature)) { \
+        ret_var = AGENTOS_ELICENSE; \
+        return AGENTOS_ELICENSE; \
+    } \
+} while(0)
+#define MR_LICENSE_GUARD_VOID(feature) do { \
+    if (!agentos_license_check_feature(feature)) { \
+        return; \
+    } \
+} while(0)
+#endif
+
+int agentos_license_is_trial(void);
+int agentos_license_trial_check_write(void);
+uint32_t agentos_license_trial_record_count(void);
+int agentos_license_trial_expired(void);
+
 #ifdef __cplusplus
 }
 #endif

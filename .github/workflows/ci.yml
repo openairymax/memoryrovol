@@ -41,7 +41,7 @@ jobs:
 
       - name: Configure CMake
         run: |
-          cmake -S . -B build \
+          cmake -S . -B ../MemoryRovol-build \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
@@ -49,10 +49,10 @@ jobs:
             -Wdev
 
       - name: Build
-        run: cmake --build build --parallel $(nproc)
+        run: cmake --build ../MemoryRovol-build --parallel $(nproc)
 
       - name: Run tests
-        working-directory: build
+        working-directory: ../MemoryRovol-build
         run: ctest --output-on-failure --timeout 60
 
   build-macos:
@@ -70,16 +70,16 @@ jobs:
 
       - name: Configure CMake
         run: |
-          cmake -S . -B build \
+          cmake -S . -B ../MemoryRovol-build \
             -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTS=ON \
             -Wdev
 
       - name: Build
-        run: cmake --build build --parallel $(sysctl -n hw.ncpu)
+        run: cmake --build ../MemoryRovol-build --parallel $(sysctl -n hw.ncpu)
 
       - name: Run tests
-        working-directory: build
+        working-directory: ../MemoryRovol-build
         run: ctest --output-on-failure --timeout 60
 
   build-windows:
@@ -102,16 +102,16 @@ jobs:
 
       - name: Configure CMake
         run: |
-          cmake -S . -B build `
+          cmake -S . -B ../MemoryRovol-build `
             -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_BUILD_TYPE=Debug `
             -DBUILD_TESTS=ON
 
       - name: Build
-        run: cmake --build build --config Debug
+        run: cmake --build ../MemoryRovol-build --config Debug
 
       - name: Run tests
-        working-directory: build
+        working-directory: ../MemoryRovol-build
         run: ctest -C Debug --output-on-failure --timeout 60
 
   static-analysis:
@@ -160,7 +160,7 @@ jobs:
 
       - name: Configure CMake (Debug with sanitizers)
         run: |
-          cmake -S . -B build \
+          cmake -S . -B ../MemoryRovol-build \
             -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTS=ON \
             -DCMAKE_C_FLAGS="-g -O0 -fsanitize=address,undefined" \
@@ -168,10 +168,10 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build
-        run: cmake --build build --parallel $(nproc)
+        run: cmake --build ../MemoryRovol-build --parallel $(nproc)
 
       - name: Run tests with AddressSanitizer
-        working-directory: build
+        working-directory: ../MemoryRovol-build
         run: ctest --output-on-failure --timeout 120
 
   coverage:
@@ -193,7 +193,7 @@ jobs:
 
       - name: Configure CMake with coverage
         run: |
-          cmake -S . -B build \
+          cmake -S . -B ../MemoryRovol-build \
             -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTS=ON \
             -DCMAKE_C_FLAGS="--coverage -g -O0" \
@@ -201,20 +201,21 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="--coverage"
 
       - name: Build
-        run: cmake --build build --parallel $(nproc)
+        run: cmake --build ../MemoryRovol-build --parallel $(nproc)
 
       - name: Run tests
-        working-directory: build
+        working-directory: ../MemoryRovol-build
         run: ctest --output-on-failure --timeout 60
 
       - name: Generate coverage report
         run: |
-          lcov --capture --directory build --output-file coverage.info || true
+          lcov --capture --directory ../MemoryRovol-build --output-file coverage.info || true
           lcov --remove coverage.info '/usr/*' '*/tests/*' '*/third_party/*' --output-file coverage.info || true
           lcov --list coverage.info || true
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:
+          token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.info
           fail_ci_if_error: false

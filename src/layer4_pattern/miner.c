@@ -4,7 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "layer4_pattern.h"
+#include "layer4_internal.h"
 #include "persistence.h"
 #include "clustering.h"
 #include "rules.h"

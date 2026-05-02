@@ -4,7 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "layer4_pattern.h"
+#include "layer4_internal.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */

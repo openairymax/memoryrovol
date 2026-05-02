@@ -150,7 +150,7 @@ jobs:
             OBFS_FLAGS="-mllvm -fla -mllvm -sub -mllvm -sub_loop=3 -mllvm -bcf -mllvm -bcf_loop=5"
           fi
 
-          cmake -S . -B build-pro \
+          cmake -S . -B ../MemoryRovol-build-pro \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }} \
@@ -162,11 +162,11 @@ jobs:
 
       - name: Build static library
         run: |
-          cmake --build build-pro -j$(nproc)
+          cmake --build ../MemoryRovol-build-pro -j$(nproc)
 
       - name: Strip symbols
         run: |
-          LIB_PATH=$(find build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
+          LIB_PATH=$(find ../MemoryRovol-build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
           if [ -z "$LIB_PATH" ]; then
             echo "::error::Library not found"
             exit 1
@@ -223,7 +223,7 @@ jobs:
 
       - name: Configure CMake
         run: |
-          cmake -S . -B build-pro `
+          cmake -S . -B ../MemoryRovol-build-pro `
             -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
             -DBUILD_TESTS=OFF `
@@ -231,12 +231,12 @@ jobs:
 
       - name: Build static library
         run: |
-          cmake --build build-pro --config Release -- -m
+          cmake --build ../MemoryRovol-build-pro --config Release -- -m
 
       - name: Strip and prepare release
         shell: pwsh
         run: |
-          $libPath = Get-ChildItem -Path build-pro -Filter "*.lib" -Recurse | Select-Object -First 1
+          $libPath = Get-ChildItem -Path ../MemoryRovol-build-pro -Filter "*.lib" -Recurse | Select-Object -First 1
           if (-not $libPath) {
             Write-Error "Library not found"
             exit 1
@@ -286,7 +286,7 @@ jobs:
             ARCH_FLAGS="-DCMAKE_OSX_ARCHITECTURES=x86_64"
           fi
 
-          cmake -S . -B build-pro \
+          cmake -S . -B ../MemoryRovol-build-pro \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS="-O2 -fPIC -fvisibility=hidden" \
             -DBUILD_TESTS=OFF \
@@ -296,11 +296,11 @@ jobs:
 
       - name: Build static library
         run: |
-          cmake --build build-pro -j$(sysctl -n hw.ncpu)
+          cmake --build ../MemoryRovol-build-pro -j$(sysctl -n hw.ncpu)
 
       - name: Strip symbols
         run: |
-          LIB_PATH=$(find build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
+          LIB_PATH=$(find ../MemoryRovol-build-pro -name "libagentos_memoryrovol.a" -type f | head -1)
           if [ -z "$LIB_PATH" ]; then
             echo "::error::Library not found"
             exit 1
@@ -360,9 +360,7 @@ jobs:
 
       - name: Build AgentOS with MemoryRovol Pro
         run: |
-          AGENTOS_DIR="${{ github.workspace }}/.."
-          if [ -d "$AGENTOS_DIR/AgentOS" ]; then
-            cd "$AGENTOS_DIR/AgentOS"
+          if [ "${{ github.repository }}" = "spharx/agentos" ]; then
             cmake -S . -B ../AgentOS-build \
               -DMEMORYROVOL_SOURCE=OFF \
               -DMEMORYROVOL_PRO_LIB="${{ github.workspace }}/memoryrovol-pro-lib/libmemoryrovol-pro.a" \
@@ -370,8 +368,8 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release
             cmake --build ../AgentOS-build -j$(nproc)
           else
-            echo "AgentOS repository not found, skipping integration test"
-            echo "In production, this step builds AgentOS against the Pro library"
+            echo "AgentOS integration test skipped (not in AgentOS repository)"
+            echo "In production, AgentOS is built against the Pro library via artifact download"
           fi
 
       - name: Verify provider registration

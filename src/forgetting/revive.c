@@ -4,9 +4,10 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../include/forgetting.h"
+#include "forgetting_internal.h"
 #include "../include/layer2_feature.h"
 #include "../include/layer1_raw.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,7 @@ agentos_error_t agentos_forgetting_revive(
     size_t* out_len) {
 
     if (!engine || !record_id || !out_data || !out_len) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
     if (!is_path_component_safe(record_id)) return AGENTOS_EINVAL;
 
     const char* archive_path = engine->manager.archive_path;

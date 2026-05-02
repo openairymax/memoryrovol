@@ -149,7 +149,7 @@ static agentos_error_t mr_mount(
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((constructor))
+__attribute__((constructor(65535)))
 static void memoryrovol_provider_auto_register(void) {
     static agentos_memory_provider_t provider;
     static memoryrovol_provider_impl_t impl;
@@ -163,14 +163,28 @@ static void memoryrovol_provider_auto_register(void) {
 
     provider.capabilities.l1_raw = 1;
     provider.capabilities.l2_feature = 1;
-    provider.capabilities.l3_structure = 1;
-    provider.capabilities.l4_pattern = 1;
-    provider.capabilities.forgetting = 1;
-    provider.capabilities.attractor = 1;
-    provider.capabilities.persistence = 1;
-    provider.capabilities.faiss = 1;
-    provider.capabilities.async_ops = 1;
-    provider.capabilities.llm_integration = 1;
+
+    if (agentos_license_check_feature(AGENTOS_FEATURE_L3_STRUCTURE)) {
+        provider.capabilities.l3_structure = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_L4_PATTERN)) {
+        provider.capabilities.l4_pattern = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
+        provider.capabilities.forgetting = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_ATTRACTOR)) {
+        provider.capabilities.attractor = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_PERSISTENCE)) {
+        provider.capabilities.persistence = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_FAISS)) {
+        provider.capabilities.faiss = 1;
+    }
+    if (agentos_license_check_feature(AGENTOS_FEATURE_ASYNC)) {
+        provider.capabilities.async_ops = 1;
+    }
 
     provider.init = mr_provider_init;
     provider.destroy = mr_provider_destroy;
