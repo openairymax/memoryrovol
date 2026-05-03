@@ -15,6 +15,8 @@ set(MEMORYROVOL_TEST_TARGETS
     test_retrieval
     test_config
     test_license
+    test_license_gating
+    test_frag_monitor
     test_vector_store
 )
 

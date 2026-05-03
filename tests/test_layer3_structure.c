@@ -242,6 +242,9 @@ int main(void) {
     RUN_TEST(kg_stats);
     RUN_TEST(kg_null_params);
     RUN_TEST(kg_relation_types);
+    RUN_TEST(relation_encode_event_basic);
+    RUN_TEST(relation_encode_event_multi_relation);
+    RUN_TEST(relation_encode_event_null_params);
 
     printf("\n=== Results: %d passed, %d failed ===\n",
            tests_passed, tests_failed);
