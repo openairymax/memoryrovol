@@ -20,7 +20,6 @@ agentos_error_t agentos_forgetting_prune(
     uint32_t* out_pruned_count) {
 
     if (!engine) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(engine->lock);
 

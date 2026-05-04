@@ -5,6 +5,7 @@
  */
 
 #include "layer4_internal.h"
+#include "llm_client.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */

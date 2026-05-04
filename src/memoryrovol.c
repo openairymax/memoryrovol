@@ -337,9 +337,11 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
     }
 
     /* 添加到 L3 结构层（作为实体） */
-    err = agentos_knowledge_graph_add_entity(handle->l3_struct, id);
-    if (err != AGENTOS_SUCCESS) {
-        return err;
+    if (handle->l3_struct) {
+        err = agentos_knowledge_graph_add_entity(handle->l3_struct, id);
+        if (err != AGENTOS_SUCCESS) {
+            return err;
+        }
     }
 
     return AGENTOS_SUCCESS;
@@ -578,6 +580,8 @@ agentos_error_t agentos_memoryrov_forget(agentos_memoryrov_handle_t* handle) {
     if (!handle || !handle->initialized) {
         return AGENTOS_EINVAL;
     }
+
+    if (!handle->forgetting) return AGENTOS_SUCCESS;
 
     uint32_t pruned_count = 0;
     return agentos_forgetting_prune(handle->forgetting, &pruned_count);

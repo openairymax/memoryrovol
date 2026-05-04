@@ -477,7 +477,7 @@ int agentos_license_init(const char* license_path) {
     }
 
     g_license_initialized = 1;
-    return result;
+    return 0;
 }
 
 void agentos_license_shutdown(void) {
@@ -569,7 +569,8 @@ void agentos_license_trial_delay(void) {
 
 int agentos_license_reload(const char* license_path) {
     const char* path = license_path ? license_path : get_default_license_path();
-    return do_license_verify(path);
+    do_license_verify(path);
+    return 0;
 }
 
 /* ========== 自动初始化（constructor）========== */

@@ -21,6 +21,14 @@ static int tests_failed = 0;
     printf("PASS\n"); \
 } while(0)
 
+#define ASSERT_NOT_NULL(p) do { \
+    if ((p) == NULL) { \
+        printf("FAIL (line %d: unexpected NULL)\n", __LINE__); \
+        tests_failed++; \
+        return; \
+    } \
+} while(0)
+
 #define ASSERT_EQ(a, b) do { \
     if ((a) != (b)) { \
         printf("FAIL (line %d: %d != %d)\n", __LINE__, (int)(a), (int)(b)); \

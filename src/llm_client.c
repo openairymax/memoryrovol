@@ -365,8 +365,35 @@ agentos_error_t agentos_llm_service_call(
  * DS-004: 双思考流式批判循环实现
  * ============================================================================ */
 
+#if !defined(MEMORYROVOL_OSS) && defined(AGENTOS_HAS_THINKING_CHAIN) && defined(AGENTOS_HAS_METACOGNITION)
+
+struct agentos_dual_think_config {
+    int max_corrections;
+    float acceptance_threshold;
+    uint32_t timeout_ms;
+    int enable_context_window;
+    size_t context_window_tokens;
+    int enable_working_memory;
+    size_t wm_capacity;
+    const char* system_prompt;
+    float temperature_s2;
+    float temperature_s1;
+};
+
+struct agentos_dual_think_result {
+    char* final_output;
+    size_t final_output_len;
+    int accepted;
+    int total_steps;
+    int total_corrections;
+    float final_confidence;
+    uint64_t elapsed_ns;
+    char* chain_stats_json;
+    size_t chain_stats_len;
+};
+
 /**
- * @brief S2真实生成器回调 —— 调用LLM服务生成内容
+ * @brief S2校正函数 — 调用LLM API根据context修正错误
  *
  * 这是连接llm_client和thinking_chain/metacognition的桥梁函数。
  * 作为agentos_mc_apply_correction的corrector_fn参数使用。
@@ -866,3 +893,39 @@ agentos_error_t agentos_llm_dual_think_simple(
     agentos_llm_dual_result_free(result);
     return AGENTOS_SUCCESS;
 }
+
+#else /* !MEMORYROVOL_OSS or missing coreloopthree */
+
+agentos_error_t agentos_llm_dual_think(
+    agentos_llm_service_t* service,
+    const agentos_dual_think_config_t* config,
+    const char* user_prompt,
+    agentos_dual_think_result_t** out_result)
+{
+    if (service) { }
+    if (config) { }
+    if (user_prompt) { }
+    if (out_result) { }
+    return AGENTOS_ENOSYS;
+}
+
+void agentos_llm_dual_result_free(agentos_dual_think_result_t* result) {
+    if (result) { }
+}
+
+agentos_error_t agentos_llm_dual_think_simple(
+    agentos_llm_service_t* service,
+    const char* user_prompt,
+    char** out_response)
+{
+    if (service) { }
+    if (user_prompt) { }
+    if (out_response) { }
+    return AGENTOS_ENOSYS;
+}
+
+const agentos_dual_think_config_t* agentos_dual_think_config_default(void) {
+    return NULL;
+}
+
+#endif /* coreloopthree available */

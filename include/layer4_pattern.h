@@ -30,6 +30,8 @@ typedef struct agentos_llm_service agentos_llm_service_t;
  */
 typedef struct agentos_pattern_matcher agentos_pattern_matcher_t;
 
+typedef struct agentos_persistence_calculator agentos_persistence_calculator_t;
+
 /**
  * @brief 持久化特征点
  */

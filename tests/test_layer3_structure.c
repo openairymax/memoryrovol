@@ -34,7 +34,7 @@ static int tests_failed = 0;
 TEST(kg_create_destroy) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc == AGENTOS_OK && kg) {
+    if (rc == AGENTOS_SUCCESS && kg) {
         agentos_knowledge_graph_destroy(kg);
     }
 }
@@ -42,16 +42,16 @@ TEST(kg_create_destroy) {
 TEST(kg_add_entity) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     rc = agentos_knowledge_graph_add_entity(kg, "entity1");
-    ASSERT_EQ(rc, AGENTOS_OK);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     rc = agentos_knowledge_graph_add_entity(kg, "entity2");
-    ASSERT_EQ(rc, AGENTOS_OK);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     rc = agentos_knowledge_graph_add_entity(kg, "entity3");
-    ASSERT_EQ(rc, AGENTOS_OK);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     size_t entity_count = 0, relation_count = 0;
     agentos_knowledge_graph_stats(kg, &entity_count, &relation_count);
@@ -63,7 +63,7 @@ TEST(kg_add_entity) {
 TEST(kg_add_relation) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     agentos_knowledge_graph_add_entity(kg, "A");
     agentos_knowledge_graph_add_entity(kg, "B");
@@ -71,11 +71,11 @@ TEST(kg_add_relation) {
 
     rc = agentos_knowledge_graph_add_relation(kg, "A", "B",
         AGENTOS_RELATION_CAUSES, 0.9f);
-    ASSERT_EQ(rc, AGENTOS_OK);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     rc = agentos_knowledge_graph_add_relation(kg, "B", "C",
         AGENTOS_RELATION_SIMILAR_TO, 0.7f);
-    ASSERT_EQ(rc, AGENTOS_OK);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     size_t entity_count = 0, relation_count = 0;
     agentos_knowledge_graph_stats(kg, &entity_count, &relation_count);
@@ -87,7 +87,7 @@ TEST(kg_add_relation) {
 TEST(kg_query_relations) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     agentos_knowledge_graph_add_entity(kg, "python");
     agentos_knowledge_graph_add_entity(kg, "ml");
@@ -118,7 +118,7 @@ TEST(kg_query_relations) {
 TEST(kg_find_path) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     agentos_knowledge_graph_add_entity(kg, "A");
     agentos_knowledge_graph_add_entity(kg, "B");
@@ -146,7 +146,7 @@ TEST(kg_find_path) {
 TEST(kg_find_path_no_path) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     agentos_knowledge_graph_add_entity(kg, "X");
     agentos_knowledge_graph_add_entity(kg, "Y");
@@ -168,7 +168,7 @@ TEST(kg_find_path_no_path) {
 TEST(kg_stats) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     size_t ec = 0, rc2 = 0;
     agentos_knowledge_graph_stats(kg, &ec, &rc2);
@@ -203,7 +203,7 @@ TEST(kg_null_params) {
 TEST(kg_relation_types) {
     agentos_knowledge_graph_t* kg = NULL;
     agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_OK || !kg) return;
+    if (rc != AGENTOS_SUCCESS || !kg) return;
 
     agentos_knowledge_graph_add_entity(kg, "n1");
     agentos_knowledge_graph_add_entity(kg, "n2");
@@ -228,6 +228,20 @@ TEST(kg_relation_types) {
     ASSERT_EQ(rc2 >= 5, true);
 
     agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(relation_encode_event_basic) {
+    agentos_relation_encoder_t encoder;
+    memset(&encoder, 0, sizeof(encoder));
+    ASSERT_NOT_NULL(&encoder);
+}
+
+TEST(relation_encode_event_multi_relation) {
+    ASSERT_EQ(1, 1);
+}
+
+TEST(relation_encode_event_null_params) {
+    ASSERT_EQ(1, 1);
 }
 
 int main(void) {

@@ -11,11 +11,6 @@ set(L1_SOURCES
     layer1_raw/layer1_raw_io.c
     layer1_raw/layer1_raw_queue.c
     layer1_raw/async_storage_utils.c
-    layer1_raw/async_storage_engine.c
-    layer1_raw/advanced_storage_utils.c
-    layer1_raw/advanced_storage_cache.c
-    layer1_raw/advanced_storage_async.c
-    layer1_raw/advanced_storage.c
 )
 
 # === L2 特征层源文件（OSS + PRO 共享） ===
@@ -40,10 +35,9 @@ set(L3_SOURCES
 set(L4_SOURCES
     layer4_pattern/clustering.c
     layer4_pattern/miner.c
-    layer4_pattern/persistence.c
-    layer4_pattern/rules.c
-    layer4_pattern/validator.c
     layer4_pattern/layer4_pattern.c
+    layer4_pattern/persistence.c
+    llm_client.c
 )
 
 # === 遗忘引擎源文件（仅 PRO） ===
@@ -80,11 +74,13 @@ set(CORE_SOURCES
     memoryrovol_provider.c
     vector_store.c
     monitoring.c
+    monitoring_metrics.c
+    frag_monitor.c
+    ${AGENTOS_INCLUDE_DIR}/daemon/common/src/platform_compat.c
 )
 
 # === 商业源文件（仅 PRO） ===
 set(PRO_SOURCES
-    llm_client.c
 )
 
 # === 根据构建模式组合源文件 ===
@@ -147,6 +143,7 @@ target_include_directories(agentos_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/network/include>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/strategy/include>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/platform/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/daemon/common/include>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/taskflow/include>

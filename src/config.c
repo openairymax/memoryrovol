@@ -60,6 +60,12 @@ agentos_error_t agentos_memoryrov_config_load(
 
     if (!file_path || !out_config) return AGENTOS_EINVAL;
 
+    {
+        FILE* check_fp = fopen(file_path, "r");
+        if (!check_fp) return AGENTOS_EIO;
+        fclose(check_fp);
+    }
+
     *out_config = (agentos_memoryrov_config_t*)AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
     if (!*out_config) return AGENTOS_ENOMEM;
 
@@ -73,8 +79,10 @@ agentos_error_t agentos_memoryrov_config_load(
 #ifdef HAVE_CJSON
     FILE* fp = fopen(file_path, "r");
     if (!fp) {
-        AGENTOS_LOG_WARN("Config file not found: %s, using defaults", file_path);
-        return AGENTOS_SUCCESS;
+        AGENTOS_LOG_WARN("Config file not found: %s", file_path);
+        AGENTOS_FREE(*out_config);
+        *out_config = NULL;
+        return AGENTOS_EIO;
     }
 
     fseek(fp, 0, SEEK_END);

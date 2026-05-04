@@ -1,11 +1,11 @@
 /**
  * @file persistence.h
- * @brief L4 模式层持久性计算器接口
+ * @brief L4 模式层持久性计算器内部实现头文件
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#ifndef AGENTOS_PERSISTENCE_H
-#define AGENTOS_PERSISTENCE_H
+#ifndef AGENTOS_PERSISTENCE_IMPL_H
+#define AGENTOS_PERSISTENCE_IMPL_H
 
 #include "layer4_pattern.h"
 #include <stddef.h>
@@ -20,15 +20,6 @@ struct agentos_persistence_calculator {
     int max_dim;
     agentos_mutex_t* lock;
 };
-typedef struct agentos_persistence_calculator agentos_persistence_calculator_t;
-
-typedef struct agentos_persistence_feature {
-    int dimension;
-    double birth;
-    double death;
-    double persistence;
-    double confidence;
-} agentos_persistence_feature_t;
 
 agentos_error_t agentos_persistence_calculator_create(
     const void* manager,
@@ -36,13 +27,6 @@ agentos_error_t agentos_persistence_calculator_create(
 
 void agentos_persistence_calculator_destroy(
     agentos_persistence_calculator_t* calc);
-
-agentos_error_t agentos_persistence_calculator_compute(
-    agentos_persistence_calculator_t* calc,
-    const float* vectors,
-    size_t count,
-    agentos_persistence_feature_t*** out_features,
-    size_t* out_count);
 
 void agentos_persistence_features_free(
     agentos_persistence_feature_t** features,
@@ -52,4 +36,4 @@ void agentos_persistence_features_free(
 }
 #endif
 
-#endif /* AGENTOS_PERSISTENCE_H */
+#endif

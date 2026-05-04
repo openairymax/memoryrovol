@@ -1,197 +1,300 @@
 /**
  * @file bm25.c
- * @brief BM25 文本相似度算法
+ * @brief BM25 内存索引实现
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
 #include "layer2_feature.h"
-#include <sqlite3.h>
 #include <stdlib.h>
+#include <math.h>
 
-/* Unified base library compatibility layer */
 #include "memory_compat.h"
 #include "string_compat.h"
 #include <string.h>
 
+#define BM25_K1 1.2
+#define BM25_B  0.75
+
+typedef struct {
+    char*  term;
+    size_t tf;
+} bm25_term_entry_t;
+
+typedef struct {
+    char*             doc_id;
+    bm25_term_entry_t* terms;
+    size_t            term_count;
+    size_t            term_cap;
+    size_t            doc_len;
+} bm25_doc_t;
+
+typedef struct {
+    char*  term;
+    size_t df;
+} bm25_df_entry_t;
+
 struct agentos_bm25_index {
-    sqlite3* db;
-    char* db_path;
-    float k1;
-    float b;
-    agentos_mutex_t* lock;
+    bm25_doc_t*     docs;
+    size_t          doc_count;
+    size_t          doc_cap;
+    bm25_df_entry_t* df_table;
+    size_t          df_count;
+    size_t          df_cap;
+    double          avg_dl;
+    size_t          total_terms;
 };
 
-agentos_error_t agentos_bm25_create(
-    const char* db_path,
-    float k1,
-    float b,
-    agentos_bm25_index_t** out_idx) {
-
-    if (!db_path || !out_idx) return AGENTOS_EINVAL;
-
+agentos_bm25_index_t* agentos_bm25_index_create(size_t capacity) {
     agentos_bm25_index_t* idx = AGENTOS_CALLOC(1, sizeof(agentos_bm25_index_t));
-    if (!idx) return AGENTOS_ENOMEM;
+    if (!idx) return NULL;
 
-    idx->db_path = AGENTOS_STRDUP(db_path);
-    if (!idx->db_path) {
+    size_t cap = capacity > 0 ? capacity : 16;
+    idx->docs = AGENTOS_CALLOC(cap, sizeof(bm25_doc_t));
+    if (!idx->docs) {
         AGENTOS_FREE(idx);
-        return AGENTOS_ENOMEM;
+        return NULL;
     }
-    idx->k1 = (k1 > 0) ? k1 : 1.2f;
-    idx->b = (b > 0) ? b : 0.75f;
-    idx->lock = agentos_mutex_create();
-    if (!idx->lock) {
-        AGENTOS_FREE(idx->db_path);
+    idx->doc_cap = cap;
+    idx->df_cap = 64;
+    idx->df_table = AGENTOS_CALLOC(idx->df_cap, sizeof(bm25_df_entry_t));
+    if (!idx->df_table) {
+        AGENTOS_FREE(idx->docs);
         AGENTOS_FREE(idx);
-        return AGENTOS_ENOMEM;
+        return NULL;
     }
-
-    int rc = sqlite3_open(db_path, &idx->db);
-    if (rc != SQLITE_OK) {
-        agentos_mutex_destroy(idx->lock);
-        AGENTOS_FREE(idx->db_path);
-        AGENTOS_FREE(idx);
-        return AGENTOS_EIO;
-    }
-
-    const char* create_sql =
-        "CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts "
-        "USING fts5(record_id UNINDEXED, content, tokenize='porter');";
-    rc = sqlite3_exec(idx->db, create_sql, NULL, NULL, NULL);
-    if (rc != SQLITE_OK) {
-        sqlite3_close(idx->db);
-        agentos_mutex_destroy(idx->lock);
-        AGENTOS_FREE(idx->db_path);
-        AGENTOS_FREE(idx);
-        return AGENTOS_EIO;
-    }
-
-    *out_idx = idx;
-    return AGENTOS_SUCCESS;
+    return idx;
 }
 
-void agentos_bm25_destroy(agentos_bm25_index_t* idx) {
+void agentos_bm25_index_destroy(agentos_bm25_index_t* idx) {
     if (!idx) return;
-    sqlite3_close(idx->db);
-    AGENTOS_FREE(idx->db_path);
-    agentos_mutex_destroy(idx->lock);
+    for (size_t i = 0; i < idx->doc_count; i++) {
+        AGENTOS_FREE(idx->docs[i].doc_id);
+        for (size_t j = 0; j < idx->docs[i].term_count; j++)
+            AGENTOS_FREE(idx->docs[i].terms[j].term);
+        AGENTOS_FREE(idx->docs[i].terms);
+    }
+    AGENTOS_FREE(idx->docs);
+    for (size_t i = 0; i < idx->df_count; i++)
+        AGENTOS_FREE(idx->df_table[i].term);
+    AGENTOS_FREE(idx->df_table);
     AGENTOS_FREE(idx);
 }
 
-agentos_error_t agentos_bm25_add_document(
-    agentos_bm25_index_t* idx,
-    const char* record_id,
-    const char* content) {
-
-    if (!idx || !record_id || !content) return AGENTOS_EINVAL;
-
-    agentos_mutex_lock(idx->lock);
-    const char* sql = "INSERT OR REPLACE INTO documents_fts (record_id, content) VALUES (?, ?);";
-    sqlite3_stmt* stmt;
-    int rc = sqlite3_prepare_v2(idx->db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        agentos_mutex_unlock(idx->lock);
-        return AGENTOS_EIO;
+static size_t bm25_find_df(agentos_bm25_index_t* idx, const char* term) {
+    for (size_t i = 0; i < idx->df_count; i++) {
+        if (strcmp(idx->df_table[i].term, term) == 0)
+            return i;
     }
-    sqlite3_bind_text(stmt, 1, record_id, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 2, content, -1, SQLITE_STATIC);
-    rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    agentos_mutex_unlock(idx->lock);
-    return (rc == SQLITE_DONE) ? AGENTOS_SUCCESS : AGENTOS_EIO;
+    return (size_t)-1;
 }
 
-agentos_error_t agentos_bm25_remove_document(
-    agentos_bm25_index_t* idx,
-    const char* record_id) {
-
-    if (!idx || !record_id) return AGENTOS_EINVAL;
-
-    agentos_mutex_lock(idx->lock);
-    const char* sql = "DELETE FROM documents_fts WHERE record_id = ?;";
-    sqlite3_stmt* stmt;
-    int rc = sqlite3_prepare_v2(idx->db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        agentos_mutex_unlock(idx->lock);
-        return AGENTOS_EIO;
+static void bm25_update_df(agentos_bm25_index_t* idx, const char* term) {
+    size_t pos = bm25_find_df(idx, term);
+    if (pos != (size_t)-1) {
+        idx->df_table[pos].df++;
+        return;
     }
-    sqlite3_bind_text(stmt, 1, record_id, -1, SQLITE_STATIC);
-    rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    agentos_mutex_unlock(idx->lock);
-    return (rc == SQLITE_DONE) ? AGENTOS_SUCCESS : AGENTOS_EIO;
+    if (idx->df_count >= idx->df_cap) {
+        idx->df_cap *= 2;
+        bm25_df_entry_t* new_tbl = AGENTOS_REALLOC(idx->df_table,
+            idx->df_cap * sizeof(bm25_df_entry_t));
+        if (!new_tbl) return;
+        idx->df_table = new_tbl;
+    }
+    idx->df_table[idx->df_count].term = AGENTOS_STRDUP(term);
+    idx->df_table[idx->df_count].df = 1;
+    idx->df_count++;
 }
 
-agentos_error_t agentos_bm25_search(
-    agentos_bm25_index_t* idx,
-    const char* query,
-    uint32_t top_k,
-    char*** out_ids,
-    float** out_scores,
-    size_t* out_count) {
+int agentos_bm25_index_add_doc(agentos_bm25_index_t* idx, const char* doc_id,
+                                const char** terms, size_t term_count) {
+    if (!idx) return -1;
+    if (!doc_id || !terms || term_count == 0) return -1;
 
-    if (!idx || !query || !out_ids || !out_scores || !out_count) return AGENTOS_EINVAL;
-
-    char sql[512];
-    snprintf(sql, sizeof(sql),
-        "SELECT record_id, rank FROM documents_fts WHERE documents_fts MATCH ? ORDER BY rank LIMIT %u;", top_k);
-
-    agentos_mutex_lock(idx->lock);
-    sqlite3_stmt* stmt;
-    int rc = sqlite3_prepare_v2(idx->db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        agentos_mutex_unlock(idx->lock);
-        return AGENTOS_EIO;
+    if (idx->doc_count >= idx->doc_cap) {
+        idx->doc_cap = idx->doc_cap > 0 ? idx->doc_cap * 2 : 16;
+        bm25_doc_t* new_docs = AGENTOS_REALLOC(idx->docs,
+            idx->doc_cap * sizeof(bm25_doc_t));
+        if (!new_docs) return -1;
+        idx->docs = new_docs;
     }
-    sqlite3_bind_text(stmt, 1, query, -1, SQLITE_STATIC);
 
-    size_t cap = 16;
-    char** ids = AGENTOS_MALLOC(cap * sizeof(char*));
-    float* scores = AGENTOS_MALLOC(cap * sizeof(float));
-    if (!ids || !scores) {
-        sqlite3_finalize(stmt);
-        agentos_mutex_unlock(idx->lock);
-        AGENTOS_FREE(ids);
-        AGENTOS_FREE(scores);
-        return AGENTOS_ENOMEM;
-    }
-    size_t count = 0;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        if (count >= cap) {
-            cap *= 2;
-            char** new_ids = (char**)AGENTOS_REALLOC(ids, cap * sizeof(char*));
-            if (!new_ids) {
-                sqlite3_finalize(stmt);
-                agentos_mutex_unlock(idx->lock);
-                for (size_t i = 0; i < count; i++) AGENTOS_FREE(ids[i]);
-                AGENTOS_FREE(ids);
-                AGENTOS_FREE(scores);
-                return AGENTOS_ENOMEM;
+    bm25_doc_t* doc = &idx->docs[idx->doc_count];
+    memset(doc, 0, sizeof(bm25_doc_t));
+    doc->doc_id = AGENTOS_STRDUP(doc_id);
+    if (!doc->doc_id) return -1;
+
+    doc->term_cap = term_count > 0 ? term_count : 4;
+    doc->terms = AGENTOS_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
+    if (!doc->terms) return -1;
+
+    for (size_t i = 0; i < term_count; i++) {
+        const char* t = terms[i];
+        if (!t) continue;
+
+        size_t found = (size_t)-1;
+        for (size_t j = 0; j < doc->term_count; j++) {
+            if (strcmp(doc->terms[j].term, t) == 0) {
+                found = j;
+                break;
             }
-            ids = new_ids;
-            float* new_scores = (float*)AGENTOS_REALLOC(scores, cap * sizeof(float));
-            if (!new_scores) {
-                sqlite3_finalize(stmt);
-                agentos_mutex_unlock(idx->lock);
-                for (size_t i = 0; i < count; i++) AGENTOS_FREE(ids[i]);
-                AGENTOS_FREE(ids);
-                AGENTOS_FREE(scores);
-                return AGENTOS_ENOMEM;
-            }
-            scores = new_scores;
         }
-        const unsigned char* id = sqlite3_column_text(stmt, 0);
-        float rank = (float)sqlite3_column_double(stmt, 1);
-        ids[count] = AGENTOS_STRDUP((const char*)id);
-        // FTS5 rank 越小越相关，转换为越大越�?
-        scores[count] = 1.0f / (1.0f + rank);
-        count++;
-    }
-    sqlite3_finalize(stmt);
-    agentos_mutex_unlock(idx->lock);
 
-    *out_ids = ids;
-    *out_scores = scores;
-    *out_count = count;
-    return AGENTOS_SUCCESS;
+        if (found != (size_t)-1) {
+            doc->terms[found].tf++;
+        } else {
+            if (doc->term_count >= doc->term_cap) {
+                doc->term_cap *= 2;
+                bm25_term_entry_t* new_terms = AGENTOS_REALLOC(doc->terms,
+                    doc->term_cap * sizeof(bm25_term_entry_t));
+                if (!new_terms) return -1;
+                doc->terms = new_terms;
+            }
+            doc->terms[doc->term_count].term = AGENTOS_STRDUP(t);
+            doc->terms[doc->term_count].tf = 1;
+            doc->term_count++;
+            bm25_update_df(idx, t);
+        }
+        doc->doc_len++;
+    }
+
+    idx->total_terms += doc->doc_len;
+    idx->doc_count++;
+    idx->avg_dl = idx->doc_count > 0
+        ? (double)idx->total_terms / (double)idx->doc_count
+        : 0.0;
+    return 0;
+}
+
+static double bm25_score_term(const agentos_bm25_index_t* idx,
+                               const bm25_doc_t* doc,
+                               const char* query_term) {
+    size_t df_pos = (size_t)-1;
+    for (size_t i = 0; i < idx->df_count; i++) {
+        if (strcmp(idx->df_table[i].term, query_term) == 0) {
+            df_pos = i;
+            break;
+        }
+    }
+    if (df_pos == (size_t)-1) return 0.0;
+
+    double df = (double)idx->df_table[df_pos].df;
+    double N = (double)idx->doc_count;
+    double idf = log((N - df + 0.5) / (df + 0.5) + 1.0);
+    if (idf < 0.0) idf = 0.0;
+
+    double tf = 0.0;
+    for (size_t j = 0; j < doc->term_count; j++) {
+        if (strcmp(doc->terms[j].term, query_term) == 0) {
+            tf = (double)doc->terms[j].tf;
+            break;
+        }
+    }
+    if (tf == 0.0) return 0.0;
+
+    double doc_len = (double)doc->doc_len;
+    double avgdl = idx->avg_dl > 0.0 ? idx->avg_dl : 1.0;
+    double k1 = BM25_K1;
+    double b = BM25_B;
+
+    double numerator = tf * (k1 + 1.0);
+    double denominator = tf + k1 * (1.0 - b + b * (doc_len / avgdl));
+    return idf * (numerator / denominator);
+}
+
+int agentos_bm25_index_search(const agentos_bm25_index_t* idx,
+                               const char** query_terms,
+                               size_t query_count, size_t max_results,
+                               char*** out_doc_ids, double** out_scores,
+                               size_t* out_count) {
+    if (!idx || !query_terms || !out_doc_ids || !out_scores || !out_count)
+        return -1;
+
+    size_t n = idx->doc_count;
+    if (n == 0 || max_results == 0 || query_count == 0) {
+        *out_doc_ids = AGENTOS_CALLOC(1, sizeof(char*));
+        *out_scores = AGENTOS_CALLOC(1, sizeof(double));
+        *out_count = 0;
+        return 0;
+    }
+
+    double* scores = AGENTOS_CALLOC(n, sizeof(double));
+    if (!scores) return -1;
+
+    for (size_t i = 0; i < n; i++) {
+        scores[i] = 0.0;
+        for (size_t q = 0; q < query_count; q++) {
+            scores[i] += bm25_score_term(idx, &idx->docs[i], query_terms[q]);
+        }
+    }
+
+    size_t* ranked = AGENTOS_MALLOC(n * sizeof(size_t));
+    if (!ranked) {
+        AGENTOS_FREE(scores);
+        return -1;
+    }
+    for (size_t i = 0; i < n; i++) ranked[i] = i;
+
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = i + 1; j < n; j++) {
+            if (scores[ranked[j]] > scores[ranked[i]]) {
+                size_t tmp = ranked[i];
+                ranked[i] = ranked[j];
+                ranked[j] = tmp;
+            }
+        }
+    }
+
+    size_t keep = max_results < n ? max_results : n;
+    size_t real = 0;
+    for (size_t i = 0; i < keep; i++) {
+        if (scores[ranked[i]] > 0.0) real++;
+    }
+
+    char** ids = AGENTOS_CALLOC(real > 0 ? real : 1, sizeof(char*));
+    double* out_s = AGENTOS_CALLOC(real > 0 ? real : 1, sizeof(double));
+    if (!ids || !out_s) {
+        AGENTOS_FREE(ids);
+        AGENTOS_FREE(out_s);
+        AGENTOS_FREE(scores);
+        AGENTOS_FREE(ranked);
+        return -1;
+    }
+
+    size_t cnt = 0;
+    for (size_t i = 0; i < keep && cnt < real; i++) {
+        if (scores[ranked[i]] > 0.0) {
+            ids[cnt] = AGENTOS_STRDUP(idx->docs[ranked[i]].doc_id);
+            out_s[cnt] = scores[ranked[i]];
+            cnt++;
+        }
+    }
+
+    *out_doc_ids = ids;
+    *out_scores = out_s;
+    *out_count = cnt;
+
+    AGENTOS_FREE(scores);
+    AGENTOS_FREE(ranked);
+    return 0;
+}
+
+size_t agentos_bm25_index_doc_count(const agentos_bm25_index_t* idx) {
+    return idx ? idx->doc_count : 0;
+}
+
+void agentos_bm25_index_reset(agentos_bm25_index_t* idx) {
+    if (!idx) return;
+    for (size_t i = 0; i < idx->doc_count; i++) {
+        AGENTOS_FREE(idx->docs[i].doc_id);
+        for (size_t j = 0; j < idx->docs[i].term_count; j++)
+            AGENTOS_FREE(idx->docs[i].terms[j].term);
+        AGENTOS_FREE(idx->docs[i].terms);
+    }
+    idx->doc_count = 0;
+    idx->total_terms = 0;
+    idx->avg_dl = 0.0;
+    for (size_t i = 0; i < idx->df_count; i++)
+        AGENTOS_FREE(idx->df_table[i].term);
+    idx->df_count = 0;
 }

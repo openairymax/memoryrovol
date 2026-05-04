@@ -183,7 +183,7 @@ TEST(feature_create_destroy) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc == AGENTOS_OK && l2) {
+    if (rc == AGENTOS_SUCCESS && l2) {
         agentos_layer2_feature_destroy(l2);
     }
 }
@@ -199,7 +199,7 @@ TEST(feature_add_search) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_OK || !l2) {
+    if (rc != AGENTOS_SUCCESS || !l2) {
         return;
     }
 
@@ -233,7 +233,7 @@ TEST(feature_remove) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_OK || !l2) return;
+    if (rc != AGENTOS_SUCCESS || !l2) return;
 
     agentos_layer2_feature_add(l2, "mem1", "test data");
     agentos_layer2_feature_remove(l2, "mem1");
@@ -255,7 +255,7 @@ TEST(feature_stats) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_OK || !l2) return;
+    if (rc != AGENTOS_SUCCESS || !l2) return;
 
     agentos_layer2_feature_add(l2, "mem1", "data one");
     agentos_layer2_feature_add(l2, "mem2", "data two");

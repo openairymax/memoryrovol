@@ -11,6 +11,7 @@
 
 #include "memory_provider.h"
 #include "memoryrovol.h"
+#include "license.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

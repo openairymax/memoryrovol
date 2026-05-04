@@ -195,6 +195,13 @@ static agentos_error_t attractor_iterate(
     AGENTOS_FREE(state);
     AGENTOS_FREE(new_state);
     return AGENTOS_SUCCESS;
+
+cleanup:
+    AGENTOS_FREE(patterns);
+    AGENTOS_FREE(state);
+    AGENTOS_FREE(new_state);
+    AGENTOS_FREE(proj);
+    return AGENTOS_ENOMEM;
 }
 
 agentos_error_t agentos_attractor_network_retrieve(

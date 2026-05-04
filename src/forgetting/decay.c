@@ -58,7 +58,6 @@ agentos_error_t agentos_forgetting_create(
     agentos_forgetting_engine_t** out_engine) {
 
     if (!layer1 || !out_engine) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     agentos_forgetting_engine_t* eng = (agentos_forgetting_engine_t*)AGENTOS_CALLOC(1, sizeof(agentos_forgetting_engine_t));
     if (!eng) {
@@ -249,7 +248,6 @@ agentos_error_t agentos_forgetting_get_weight(
     float* out_weight) {
 
     if (!engine || !record_id || !out_weight) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING)) return AGENTOS_ELICENSE;
 
     uint64_t now = agentos_time_monotonic_ns();
     double weight = 1.0;

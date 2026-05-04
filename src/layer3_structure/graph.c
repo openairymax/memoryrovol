@@ -5,6 +5,7 @@
  */
 
 #include "layer3_internal.h"
+#include "license.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */

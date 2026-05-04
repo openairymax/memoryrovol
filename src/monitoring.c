@@ -25,8 +25,6 @@
 #include <stdio.h>
 #include <time.h>
 
-static agentos_error_t agentos_monitoring_stop(agentos_monitoring_t* monitoring);
-
 /* 基础库兼容性层 */
 #include "memory_compat.h"
 #include "string_compat.h"
@@ -134,6 +132,8 @@ struct agentos_monitoring {
     agentos_thread_t* monitoring_thread;
 };
 typedef struct agentos_monitoring agentos_monitoring_t;
+
+static agentos_error_t agentos_monitoring_stop(agentos_monitoring_t* monitoring);
 
 /* ==================== 工具函数 ==================== */
 

@@ -34,7 +34,7 @@ static int tests_failed = 0;
 TEST(pattern_matcher_create_destroy) {
     agentos_pattern_matcher_t* matcher = NULL;
     agentos_error_t rc = agentos_pattern_matcher_create(64, 0.5f, &matcher);
-    if (rc == AGENTOS_OK && matcher) {
+    if (rc == AGENTOS_SUCCESS && matcher) {
         agentos_pattern_matcher_destroy(matcher);
     }
 }
@@ -42,7 +42,7 @@ TEST(pattern_matcher_create_destroy) {
 TEST(pattern_matcher_match) {
     agentos_pattern_matcher_t* matcher = NULL;
     agentos_error_t rc = agentos_pattern_matcher_create(64, 0.5f, &matcher);
-    if (rc != AGENTOS_OK || !matcher) return;
+    if (rc != AGENTOS_SUCCESS || !matcher) return;
 
     float query[64];
     memset(query, 0, sizeof(query));
@@ -59,7 +59,7 @@ TEST(pattern_matcher_match) {
 TEST(pattern_matcher_analyze) {
     agentos_pattern_matcher_t* matcher = NULL;
     agentos_error_t rc = agentos_pattern_matcher_create(32, 0.3f, &matcher);
-    if (rc != AGENTOS_OK || !matcher) return;
+    if (rc != AGENTOS_SUCCESS || !matcher) return;
 
     const char* cluster_ids[] = {"c1", "c2", "c3"};
     float confidence = 0.0f;
@@ -81,7 +81,7 @@ TEST(pattern_validate) {
 TEST(rule_generator_create_destroy) {
     agentos_rule_generator_t* gen = NULL;
     agentos_error_t rc = agentos_rule_generator_create(NULL, &gen);
-    if (rc == AGENTOS_OK && gen) {
+    if (rc == AGENTOS_SUCCESS && gen) {
         agentos_rule_generator_destroy(gen);
     }
 }
@@ -89,7 +89,7 @@ TEST(rule_generator_create_destroy) {
 TEST(rule_generator_from_cluster) {
     agentos_rule_generator_t* gen = NULL;
     agentos_error_t rc = agentos_rule_generator_create(NULL, &gen);
-    if (rc != AGENTOS_OK || !gen) return;
+    if (rc != AGENTOS_SUCCESS || !gen) return;
 
     const char* ids[] = {"m1", "m2", "m3"};
     char* rule = NULL;
@@ -102,7 +102,7 @@ TEST(rule_generator_from_cluster) {
 TEST(rule_generator_stats) {
     agentos_rule_generator_t* gen = NULL;
     agentos_error_t rc = agentos_rule_generator_create(NULL, &gen);
-    if (rc != AGENTOS_OK || !gen) return;
+    if (rc != AGENTOS_SUCCESS || !gen) return;
 
     size_t count = 0;
     rc = agentos_rule_generator_stats(gen, &count);
@@ -113,7 +113,7 @@ TEST(rule_generator_stats) {
 TEST(persistence_calculator_create_destroy) {
     agentos_persistence_calculator_t* calc = NULL;
     agentos_error_t rc = agentos_persistence_calculator_create(NULL, &calc);
-    if (rc == AGENTOS_OK && calc) {
+    if (rc == AGENTOS_SUCCESS && calc) {
         agentos_persistence_calculator_destroy(calc);
     }
 }
@@ -121,7 +121,7 @@ TEST(persistence_calculator_create_destroy) {
 TEST(persistence_calculator_compute) {
     agentos_persistence_calculator_t* calc = NULL;
     agentos_error_t rc = agentos_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTOS_OK || !calc) return;
+    if (rc != AGENTOS_SUCCESS || !calc) return;
 
     const char* ids[] = {"mem1", "mem2", "mem3"};
     agentos_persistence_feature_t** features = NULL;

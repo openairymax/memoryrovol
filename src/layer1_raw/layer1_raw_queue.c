@@ -101,13 +101,13 @@ agentos_error_t async_queue_enqueue(async_queue_t* queue, write_request_t* reque
 
         if (queue->shutdown) {
             agentos_mutex_unlock(&queue->lock);
-            return AGENTOS_ESHUTDOWN;
+            return AGENTOS_EUNKNOWN;
         }
     }
 
     if (queue->shutdown) {
         agentos_mutex_unlock(&queue->lock);
-        return AGENTOS_ESHUTDOWN;
+        return AGENTOS_EUNKNOWN;
     }
 
     request->next = NULL;

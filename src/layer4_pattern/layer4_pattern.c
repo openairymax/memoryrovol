@@ -13,12 +13,26 @@
 #include "string_compat.h"
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 
 struct agentos_rule_generator {
     agentos_llm_service_t* llm;
     agentos_mutex_t* lock;
     char* system_prompt;
     size_t rule_count;
+};
+
+struct agentos_pattern_matcher {
+    uint32_t dimension;
+    float threshold;
+    struct agentos_pattern_local* patterns;
+    uint32_t pattern_count;
+    uint32_t capacity;
+    agentos_mutex_t* lock;
+};
+
+struct agentos_pattern_local {
+    float* centroid;
 };
 
 /**
@@ -100,20 +114,6 @@ agentos_error_t agentos_rule_generator_from_cluster(
         "\nGenerate a JSON rule with fields: name, description, condition, action, confidence(0-1).");
     if (written >= 0 && (size_t)written < sizeof(prompt) - pos) {
         pos += written;
-    }
-
-    if (gen->llm && gen->llm->generate) {
-        char* llm_response = NULL;
-        agentos_error_t llm_err = gen->llm->generate(gen->llm, prompt, &llm_response);
-
-        if (llm_err == AGENTOS_SUCCESS && llm_response && strlen(llm_response) > 10) {
-            *out_rule = llm_response;
-            gen->rule_count++;
-            agentos_mutex_unlock(gen->lock);
-            return AGENTOS_SUCCESS;
-        }
-
-        if (llm_response) AGENTOS_FREE(llm_response);
     }
 
     {
@@ -281,14 +281,14 @@ agentos_error_t agentos_pattern_match(
 
     for (uint32_t i = 0; i < matcher->pattern_count; i++) {
         if (i >= matcher->capacity) break;
-        const agentos_pattern_t* pat = &matcher->patterns[i];
-        if (!pat->vector) continue;
+        const struct agentos_pattern_local* pat = &matcher->patterns[i];
+        if (!pat->centroid) continue;
 
         float dot_product = 0.0f, norm_query = 0.0f, norm_pat = 0.0f;
         for (uint32_t j = 0; j < query_dim; j++) {
-            dot_product += query_vector[j] * pat->vector[j];
+            dot_product += query_vector[j] * pat->centroid[j];
             norm_query += query_vector[j] * query_vector[j];
-            norm_pat += pat->vector[j] * pat->vector[j];
+            norm_pat += pat->centroid[j] * pat->centroid[j];
         }
 
         float similarity = 0.0f;
@@ -311,4 +311,39 @@ agentos_error_t agentos_rule_generator_stats(
     if (!gen || !out_rule_count) return AGENTOS_EINVAL;
     *out_rule_count = gen->rule_count;
     return AGENTOS_SUCCESS;
+}
+
+agentos_error_t agentos_pattern_matcher_create(
+    uint32_t dimension,
+    float threshold,
+    agentos_pattern_matcher_t** out_matcher) {
+    if (!out_matcher) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+
+    agentos_pattern_matcher_t* matcher = AGENTOS_CALLOC(1, sizeof(agentos_pattern_matcher_t));
+    if (!matcher) return AGENTOS_ENOMEM;
+
+    matcher->dimension = dimension;
+    matcher->threshold = threshold;
+    matcher->capacity = 64;
+    matcher->patterns = AGENTOS_CALLOC(matcher->capacity, sizeof(struct agentos_pattern_local));
+    if (!matcher->patterns) {
+        AGENTOS_FREE(matcher);
+        return AGENTOS_ENOMEM;
+    }
+    matcher->lock = agentos_mutex_create();
+    *out_matcher = matcher;
+    return AGENTOS_SUCCESS;
+}
+
+void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t* matcher) {
+    if (!matcher) return;
+    if (matcher->patterns) {
+        for (uint32_t i = 0; i < matcher->pattern_count && i < matcher->capacity; i++) {
+            if (matcher->patterns[i].centroid) AGENTOS_FREE(matcher->patterns[i].centroid);
+        }
+        AGENTOS_FREE(matcher->patterns);
+    }
+    if (matcher->lock) agentos_mutex_destroy(matcher->lock);
+    AGENTOS_FREE(matcher);
 }

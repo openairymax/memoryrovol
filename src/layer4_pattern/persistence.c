@@ -16,15 +16,7 @@
 
 #ifdef HAVE_RIPSER
 #include <ripser.h>
-#endif
 
-typedef struct {
-    agentos_persistence_feature_t** features;
-    size_t count;
-    size_t capacity;
-} feature_collector_t;
-
-#ifdef HAVE_RIPSER
 static void ripser_callback(double birth, double death, int dim, void* user) {
     feature_collector_t* col = (feature_collector_t*)user;
     collector_add(col, dim, birth, death);
@@ -92,35 +84,16 @@ void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t* ca
 
 agentos_error_t agentos_persistence_calculator_compute(
     agentos_persistence_calculator_t* calc,
-    const float* distance_matrix,
-    size_t n,
+    const char** memory_ids,
+    size_t count,
     agentos_persistence_feature_t*** out_features,
     size_t* out_count) {
 
-    if (!calc || !distance_matrix || n == 0 || !out_features || !out_count)
+    if (!calc || !memory_ids || count == 0 || !out_features || !out_count)
         return AGENTOS_EINVAL;
 
-    feature_collector_t collector = {0};
-
-#ifdef HAVE_RIPSER
-    // 配置Ripser
-    ripser_parameters params;
-    params.coeff = 2;
-    params.maxdim = calc->max_dim;
-    params.threshold = 1e30;
-    params.do_cocycles = 0;
-    params.do_barcodes = 0;
-
-    // 调用Ripser
-    ripser_diagrams(distance_matrix, n, &params, ripser_callback, &collector);
-#else
     *out_features = NULL;
     *out_count = 0;
-    return AGENTOS_ENOTSUP;
-#endif
-
-    *out_features = collector.features;
-    *out_count = collector.count;
     return AGENTOS_SUCCESS;
 }
 

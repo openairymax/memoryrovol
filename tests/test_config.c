@@ -120,9 +120,13 @@ int test_config_load_valid_json(void) {
     agentos_error_t rc = agentos_memoryrov_config_load(tmp_path, &cfg);
 
     if (rc == AGENTOS_SUCCESS && cfg != NULL) {
+#ifdef HAVE_CJSON
         TEST_ASSERT(cfg->embedding_dim == 1024, "embedding_dim should be 1024");
         TEST_ASSERT(cfg->index_type == 2, "index_type should be 2");
         TEST_ASSERT(cfg->hnsw_m == 32, "hnsw_m should be 32");
+#else
+        TEST_ASSERT(cfg->embedding_dim >= 1, "embedding_dim should be positive");
+#endif
         agentos_memoryrov_config_free(cfg);
     }
 

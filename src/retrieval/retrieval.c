@@ -33,7 +33,7 @@ agentos_error_t agentos_retrieval_search(
     size_t* out_count) {
 
     if (!query || !out_results || !out_count || limit == 0) return AGENTOS_EINVAL;
-    if (!g_layer2) return AGENTOS_EUNAVAIL;
+    if (!g_layer2) return AGENTOS_ENOTINIT;
 
     *out_results = NULL;
     *out_count = 0;
@@ -87,4 +87,10 @@ void agentos_retrieval_results_free(
         if (results[i].metadata) AGENTOS_FREE(results[i].metadata);
     }
     AGENTOS_FREE(results);
+}
+
+void agentos_feature_vector_free(agentos_feature_vector_t* vec) {
+    if (!vec) return;
+    if (vec->data) AGENTOS_FREE(vec->data);
+    AGENTOS_FREE(vec);
 }
