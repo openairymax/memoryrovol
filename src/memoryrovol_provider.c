@@ -104,6 +104,8 @@ static agentos_error_t mr_retrieve(
 static agentos_error_t mr_evolve(
     agentos_memory_provider_t* provider, int force) {
     if (!provider || !provider->impl) return AGENTOS_EINVAL;
+    if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING))
+        return AGENTOS_ELICENSE;
     memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
     if (!impl->handle) return AGENTOS_ENOTINIT;
     return agentos_memoryrov_evolve(impl->handle, force);
@@ -112,6 +114,8 @@ static agentos_error_t mr_evolve(
 static agentos_error_t mr_forget(
     agentos_memory_provider_t* provider) {
     if (!provider || !provider->impl) return AGENTOS_EINVAL;
+    if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING))
+        return AGENTOS_ELICENSE;
     memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
     if (!impl->handle) return AGENTOS_ENOTINIT;
     return agentos_memoryrov_forget(impl->handle);

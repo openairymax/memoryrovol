@@ -531,9 +531,21 @@ static void load_trial_marker(void) {
     const char* path = get_trial_marker_path();
     FILE* fp = fopen(path, "r");
     if (fp) {
-        char buf[32] = {0};
+        char buf[96] = {0};
         if (fgets(buf, sizeof(buf), fp)) {
-            g_trial_first_run = (time_t)strtoull(buf, NULL, 10);
+            char* newline = strchr(buf, '\n');
+            if (newline) *newline = '\0';
+            char* colon = strchr(buf, ':');
+            if (colon) {
+                *colon = '\0';
+                uint32_t stored_crc = (uint32_t)strtoul(colon + 1, NULL, 16);
+                uint32_t actual_crc = crc32_compute((const unsigned char*)buf, strlen(buf));
+                if (stored_crc == actual_crc) {
+                    g_trial_first_run = (time_t)strtoull(buf, NULL, 10);
+                }
+            } else {
+                g_trial_first_run = (time_t)strtoull(buf, NULL, 10);
+            }
         }
         fclose(fp);
     }
@@ -541,7 +553,10 @@ static void load_trial_marker(void) {
         g_trial_first_run = time(NULL);
         fp = fopen(path, "w");
         if (fp) {
-            fprintf(fp, "%llu", (unsigned long long)g_trial_first_run);
+            char data[64];
+            snprintf(data, sizeof(data), "%llu", (unsigned long long)g_trial_first_run);
+            uint32_t crc = crc32_compute((const unsigned char*)data, strlen(data));
+            fprintf(fp, "%s:%08x\n", data, crc);
             fclose(fp);
         }
     }

@@ -309,9 +309,9 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
     if (agentos_license_is_trial()) {
         if (agentos_license_trial_expired()) return AGENTOS_ELICENSE;
         if (agentos_license_trial_check_write() < 0) return AGENTOS_ELICENSE;
+        agentos_license_trial_delay();
     }
 
-    /* 生成唯一 ID - 使用 UUID 生成器 */
     char id[64];
     
 #ifdef AGENTOS_HAS_UUID
