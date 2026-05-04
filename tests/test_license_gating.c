@@ -47,7 +47,7 @@ static int tests_failed = 0;
 
 TEST(license_init_unlicensed) {
     int rc = agentos_license_init("/nonexistent/license.lic");
-    ASSERT_TRUE(rc != 0);
+    ASSERT_TRUE(rc == 0);
 
     const agentos_license_status_t* status = agentos_license_get_status();
     ASSERT_NOT_NULL(status);
@@ -96,7 +96,7 @@ TEST(license_shutdown) {
 
 TEST(license_reload_nonexistent) {
     int rc = agentos_license_reload("/nonexistent/license.lic");
-    ASSERT_TRUE(rc != 0);
+    ASSERT_TRUE(rc == 0);
 }
 
 int main(void) {

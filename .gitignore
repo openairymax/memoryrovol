@@ -1,66 +1,165 @@
-# Build outputs
+# =============================================================================
+# MemoryRovol .gitignore
+# 版本: 1.0.0
+# 最后更新: 2026-05-04
+# 用途: 排除构建产物、依赖目录、环境配置文件及本地开发临时文件
+# 模块定位: 独立的记忆卷载模块，核心商业价值资产
+# 所有权: SPHARX Ltd
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# CMake build artifacts
+# -----------------------------------------------------------------------------
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+cmake_install.*
+CTestTestfile.cmake
+compile_commands.json
+compile_flags.txt
+
+# -----------------------------------------------------------------------------
+# Build output directories
+# -----------------------------------------------------------------------------
 build/
-build-pro/
-cmake-build-*/
+_build/
+build-test/
+build-coverage/
+memoryrovol-build/
 MemoryRovol-build/
-AgentOS-build/
+cmake-build-*/
 out/
+
+# -----------------------------------------------------------------------------
+# Compiled binaries and libraries
+# -----------------------------------------------------------------------------
 *.o
 *.obj
+*.a
+*.la
+*.lai
 *.so
 *.so.*
 *.dylib
 *.dll
 *.dll.a
 *.exe
-*.lib
-*.a
+*.exe.manifest
+*.out
+*.app
 
-# IDE files
+# -----------------------------------------------------------------------------
+# Precompiled headers
+# -----------------------------------------------------------------------------
+*.pch
+*.gch
+
+# -----------------------------------------------------------------------------
+# Dependency files
+# -----------------------------------------------------------------------------
+*.d
+*.d.*
+*.depend
+
+# -----------------------------------------------------------------------------
+# Test artifacts
+# -----------------------------------------------------------------------------
+Testing/
+Temporary/
+CTestTestfile.cmake
+DartConfiguration.tcl
+test-results/
+test_output/
+coverage/
+*.gcov
+*.gcda
+*.gcno
+*.prof
+*.profraw
+*.lcov
+coverage.xml
+htmlcov/
+
+# -----------------------------------------------------------------------------
+# Python (if any test scripts)
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+.eggs/
+
+# -----------------------------------------------------------------------------
+# Environment (sensitive)
+# -----------------------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+.secrets
+*.pem
+*.key
+*.crt
+
+# -----------------------------------------------------------------------------
+# License files (PRO edition)
+# -----------------------------------------------------------------------------
+*.lic
+*.license.key
+
+# -----------------------------------------------------------------------------
+# IDE and Editor
+# -----------------------------------------------------------------------------
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.project
+.classpath
+.settings/
 .clangd/
-compile_commands.json
+.cache/clangd/
 
+# -----------------------------------------------------------------------------
 # OS files
+# -----------------------------------------------------------------------------
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
 Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
 
-# Logs
+# -----------------------------------------------------------------------------
+# Logs and runtime data
+# -----------------------------------------------------------------------------
 *.log
+logs/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
 
-# Package files
-*.tar.gz
-*.zip
-*.pkg
-*.deb
-*.rpm
+# -----------------------------------------------------------------------------
+# Temporary and backup files
+# -----------------------------------------------------------------------------
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
 
-# Test coverage
-coverage/
-*.gcda
-*.gcno
-*.gcov
-
-# Generated files
-*.pb-c.h
-*.pb-c.c
-
-# Release artifacts (local)
-release/
-
-# CMake cache
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-CTestTestfile.cmake
-Makefile
-
-# Environment
-.env
-.env.local
-*.pem
-*.key
+# -----------------------------------------------------------------------------
+# MemoryRovol commercial assets (exclude from public repos)
+# -----------------------------------------------------------------------------
+pro/
+commercial/
+private/

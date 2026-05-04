@@ -510,7 +510,19 @@ static const char* get_trial_marker_path(void) {
 #ifdef _WIN32
     return "C:\\ProgramData\\MemoryRovol\\.trial_marker";
 #else
-    return "/opt/memoryrovol/.trial_marker";
+    const char* xdg = getenv("XDG_DATA_HOME");
+    if (xdg && xdg[0]) {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", xdg);
+        return path;
+    }
+    const char* home = getenv("HOME");
+    if (home && home[0]) {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/.local/share/memoryrovol/.trial_marker", home);
+        return path;
+    }
+    return "/tmp/memoryrovol/.trial_marker";
 #endif
 }
 
