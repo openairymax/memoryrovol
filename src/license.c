@@ -113,7 +113,19 @@ static const char* get_default_license_path(void) {
 #ifdef _WIN32
     return "C:\\ProgramData\\MemoryRovol\\license.lic";
 #else
-    return "/opt/memoryrovol/license.lic";
+    const char* xdg = getenv("XDG_CONFIG_HOME");
+    if (xdg && xdg[0]) {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/memoryrovol/license.lic", xdg);
+        return path;
+    }
+    const char* home = getenv("HOME");
+    if (home && home[0]) {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/.config/memoryrovol/license.lic", home);
+        return path;
+    }
+    return "license.lic";
 #endif
 }
 
