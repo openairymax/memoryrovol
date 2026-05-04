@@ -113,12 +113,23 @@ endif()
 
 add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
 
+# 独立构建模式：编译 AgentOS 平台工具源文件
+if(NOT TARGET agentos_atoms)
+    set(AGENTOS_PLATFORM_SOURCES
+        ${AGENTOS_ROOT}/agentos/commons/platform/platform.c
+        ${AGENTOS_ROOT}/agentos/commons/utils/memory/src/memory.c
+    )
+    target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
+endif()
+
 # OSS 模式添加编译定义
 if(MEMORYROVOL_OSS)
     target_compile_definitions(agentos_memoryrovol PUBLIC MEMORYROVOL_OSS)
 endif()
 
-target_link_libraries(agentos_memoryrovol PUBLIC agentos_atoms)
+if(TARGET agentos_atoms)
+    target_link_libraries(agentos_memoryrovol PUBLIC agentos_atoms)
+endif()
 
 target_include_directories(agentos_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
@@ -126,15 +137,18 @@ target_include_directories(agentos_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/memory/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/logging/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/string/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/sync/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/error/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/io/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/security/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/compat/include>
+    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/memory/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/logging/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/string/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/sync/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/error/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/io/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/security/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/compat/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/observability/include>
+     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/include>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/execution/include>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cognition/include>
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cache/include>

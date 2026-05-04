@@ -19,6 +19,10 @@ set(MEMORYROVOL_TEST_TARGETS
     test_vector_store
 )
 
+if(NOT DEFINED AGENTOS_ROOT OR AGENTOS_ROOT STREQUAL "")
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_frag_monitor)
+endif()
+
 # 确定头文件搜索路径
 set(TEST_EXTRA_INCLUDE_DIRS "")
 if(TARGET agentos_common)
@@ -54,6 +58,10 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         ${TEST_EXTRA_INCLUDE_DIRS}
     )
     target_link_libraries(${test} PRIVATE ${TEST_LINK_LIBS})
+    
+    if(UNIX)
+        target_link_libraries(${test} PRIVATE m)
+    endif()
     
     if(UNIX AND NOT APPLE)
         target_link_options(${test} PRIVATE -Wl,--allow-multiple-definition)
