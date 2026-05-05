@@ -143,6 +143,8 @@ agentos_error_t agentos_memoryrov_init(
         }
     }
 
+    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+
     if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
         handle->forgetting = NULL;
     } else {
@@ -154,7 +156,7 @@ agentos_error_t agentos_memoryrov_init(
             .check_interval_sec = forget_check_interval,
             .archive_path = NULL
         };
-        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
+        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, handle->meta_db, &handle->forgetting);
         if (err != AGENTOS_SUCCESS || !handle->forgetting) {
             agentos_rule_generator_destroy(handle->l4_pattern);
             agentos_knowledge_graph_destroy(handle->l3_struct);
@@ -168,11 +170,10 @@ agentos_error_t agentos_memoryrov_init(
     handle->l3_struct = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
+    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
 #endif
 
     handle->initialized = 1;
-
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
 
     *out_handle = handle;
     return AGENTOS_SUCCESS;
@@ -236,6 +237,8 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
         handle->l4_pattern = NULL;
     }
 
+    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+
     if (agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
         agentos_forgetting_config_t forget_config = {
             .strategy = AGENTOS_FORGET_EBBINGHAUS,
@@ -245,7 +248,7 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
             .check_interval_sec = 3600,
             .archive_path = NULL
         };
-        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, &handle->forgetting);
+        err = agentos_forgetting_create(&forget_config, handle->l1_raw, handle->l2_feature, handle->meta_db, &handle->forgetting);
         if (err != AGENTOS_SUCCESS || !handle->forgetting) {
             agentos_rule_generator_destroy(handle->l4_pattern);
             agentos_knowledge_graph_destroy(handle->l3_struct);
@@ -261,11 +264,10 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
     handle->l3_struct = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
+    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
 #endif
 
     handle->initialized = 1;
-
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
 
     return handle;
 }

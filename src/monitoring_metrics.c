@@ -157,10 +157,16 @@ agentos_error_t monitoring_export_metrics_json(metrics_collector_t* collector, c
             case METRIC_HISTOGRAM: type_str = "histogram"; break;
             case METRIC_SUMMARY: type_str = "summary"; break;
         }
+        char esc_name[MAX_NAME_LEN * 2];
+        char esc_desc[MAX_DESC_LEN * 2];
+        char esc_unit[MAX_UNIT_LEN * 2];
+        json_escape_string(e->name, esc_name, sizeof(esc_name));
+        json_escape_string(e->description, esc_desc, sizeof(esc_desc));
+        json_escape_string(e->unit, esc_unit, sizeof(esc_unit));
         written = snprintf(buf + pos, buf_size - pos,
             "%s{\"name\":\"%s\",\"type\":\"%s\",\"value\":%.6f,\"description\":\"%s\",\"unit\":\"%s\",\"updates\":%lu}",
             i > 0 ? "," : "",
-            e->name, type_str, e->value, e->description, e->unit,
+            esc_name, type_str, e->value, esc_desc, esc_unit,
             (unsigned long)e->update_count);
         if (written < 0) { AGENTOS_FREE(buf); agentos_mutex_unlock(collector->lock); return AGENTOS_EOVERFLOW; }
         pos += (size_t)written;

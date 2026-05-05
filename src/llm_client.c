@@ -137,6 +137,9 @@ agentos_error_t agentos_llm_service_create(
     CURL* curl = curl_easy_init();
     if (!curl) {
         AGENTOS_LOG_ERROR("CURL initialization failed - LLM service cannot function without HTTP client");
+        AGENTOS_FREE((void*)service->config.base_url);
+        AGENTOS_FREE((void*)service->config.api_key);
+        AGENTOS_FREE((void*)service->config.model_name);
         AGENTOS_FREE(service);
         return AGENTOS_ENOTSUP;
     }
@@ -252,8 +255,9 @@ agentos_error_t agentos_llm_service_call(
     }
 
     /* 构建请求 URL */
-    char url[512];
-    snprintf(url, sizeof(url), "%s/chat/completions", service->config.base_url);
+    char* url = (char*)AGENTOS_MALLOC(strlen(service->config.base_url) + 32);
+    if (!url) return AGENTOS_ENOMEM;
+    snprintf(url, strlen(service->config.base_url) + 32, "%s/chat/completions", service->config.base_url);
 
     /* 构建请求 JSON */
     cJSON* root = cJSON_CreateObject();
@@ -285,9 +289,14 @@ agentos_error_t agentos_llm_service_call(
 
     /* 设置请求头 */
     struct curl_slist* headers = NULL;
-    char auth_header[256];
-    snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s", service->config.api_key);
+    char* auth_header = (char*)AGENTOS_MALLOC(strlen(service->config.api_key) + 32);
+    if (!auth_header) {
+        AGENTOS_FREE(request_json);
+        return AGENTOS_ENOMEM;
+    }
+    snprintf(auth_header, strlen(service->config.api_key) + 32, "Authorization: Bearer %s", service->config.api_key);
     headers = curl_slist_append(headers, auth_header);
+    AGENTOS_FREE(auth_header);
     headers = curl_slist_append(headers, "Content-Type: application/json");
     curl_easy_setopt(service->curl, CURLOPT_HTTPHEADER, headers);
 
@@ -303,6 +312,7 @@ agentos_error_t agentos_llm_service_call(
     CURLcode res = curl_easy_perform(service->curl);
     curl_slist_free_all(headers);
     AGENTOS_FREE(request_json);
+    AGENTOS_FREE(url);
 
     if (res != CURLE_OK) {
         AGENTOS_LOG_ERROR("LLM service call failed: %s", curl_easy_strerror(res));
@@ -902,15 +912,15 @@ agentos_error_t agentos_llm_dual_think(
     const char* user_prompt,
     agentos_dual_think_result_t** out_result)
 {
-    if (service) { }
-    if (config) { }
-    if (user_prompt) { }
-    if (out_result) { }
+    (void)service;
+    (void)config;
+    (void)user_prompt;
+    (void)out_result;
     return AGENTOS_ENOSYS;
 }
 
 void agentos_llm_dual_result_free(agentos_dual_think_result_t* result) {
-    if (result) { }
+    (void)result;
 }
 
 agentos_error_t agentos_llm_dual_think_simple(
@@ -918,9 +928,9 @@ agentos_error_t agentos_llm_dual_think_simple(
     const char* user_prompt,
     char** out_response)
 {
-    if (service) { }
-    if (user_prompt) { }
-    if (out_response) { }
+    (void)service;
+    (void)user_prompt;
+    (void)out_response;
     return AGENTOS_ENOSYS;
 }
 

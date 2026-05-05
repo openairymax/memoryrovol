@@ -534,7 +534,13 @@ static const char* get_trial_marker_path(void) {
         snprintf(path, sizeof(path), "%s/.local/share/memoryrovol/.trial_marker", home);
         return path;
     }
-    return "/tmp/memoryrovol/.trial_marker";
+    const char* tmpdir = getenv("TMPDIR");
+    if (tmpdir && tmpdir[0]) {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", tmpdir);
+        return path;
+    }
+    return "/var/tmp/memoryrovol/.trial_marker";
 #endif
 }
 

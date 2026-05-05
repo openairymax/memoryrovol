@@ -126,6 +126,13 @@ agentos_error_t agentos_raw_metadata_db_query(
 
 void agentos_raw_metadata_free(agentos_raw_metadata_t* meta);
 
+agentos_error_t agentos_raw_metadata_db_create(
+    const char* db_path,
+    agentos_raw_metadata_db_t** out_db);
+
+void agentos_raw_metadata_db_destroy(
+    agentos_raw_metadata_db_t* db_handle);
+
 #ifdef __cplusplus
 }
 #endif

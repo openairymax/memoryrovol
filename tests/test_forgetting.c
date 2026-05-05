@@ -72,7 +72,7 @@ int test_fg_create_destroy(void) {
     };
     
     agentos_forgetting_engine_t* engine = NULL;
-    agentos_error_t err = agentos_forgetting_create(&config, l1, NULL, &engine);
+    agentos_error_t err = agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
     TEST_ASSERT(err == AGENTOS_SUCCESS, "create should succeed");
     TEST_ASSERT(engine != NULL, "engine should not be NULL");
     
@@ -89,7 +89,7 @@ int test_fg_create_default(void) {
     agentos_layer1_raw_t* l1 = create_test_l1();
     
     agentos_forgetting_engine_t* engine = NULL;
-    agentos_error_t err = agentos_forgetting_create(NULL, l1, NULL, &engine);
+    agentos_error_t err = agentos_forgetting_create(NULL, l1, NULL, NULL, &engine);
     TEST_ASSERT(err == AGENTOS_SUCCESS || engine != NULL,
                "create with default config should work");
     
@@ -118,7 +118,7 @@ int test_fg_prune(void) {
     };
     
     agentos_forgetting_engine_t* engine = NULL;
-    agentos_error_t c_err = agentos_forgetting_create(&config, l1, NULL, &engine);
+    agentos_error_t c_err = agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
     TEST_ASSERT(c_err == AGENTOS_SUCCESS, "create engine for prune test");
     
     uint32_t pruned = 0;
@@ -151,7 +151,7 @@ int test_fg_get_weight(void) {
     };
     
     agentos_forgetting_engine_t* engine = NULL;
-    agentos_forgetting_create(&config, l1, NULL, &engine);
+    agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
     
     float weight = 0.0f;
     agentos_error_t w_err = agentos_forgetting_get_weight(engine, id, &weight);
@@ -198,7 +198,7 @@ int test_fg_strategies(void) {
         };
         
         agentos_forgetting_engine_t* eng = NULL;
-        agentos_error_t err = agentos_forgetting_create(&cfg, l1, NULL, &eng);
+        agentos_error_t err = agentos_forgetting_create(&cfg, l1, NULL, NULL, &eng);
         TEST_ASSERT(err == AGENTOS_SUCCESS || eng != NULL,
                    "each strategy should be creatable");
         
@@ -223,7 +223,7 @@ int test_fg_invalid_params(void) {
     
     agentos_forgetting_engine_t* eng = NULL;
     
-    agentos_error_t e1 = agentos_forgetting_create(NULL, NULL, NULL, &eng);
+    agentos_error_t e1 = agentos_forgetting_create(NULL, NULL, NULL, NULL, &eng);
     TEST_ASSERT(e1 != AGENTOS_SUCCESS, 
                "NULL layer1 should fail or handle gracefully");
     
@@ -260,7 +260,7 @@ int test_fg_no_prune_high_threshold(void) {
     };
     
     agentos_forgetting_engine_t* engine = NULL;
-    agentos_forgetting_create(&config, l1, NULL, &engine);
+    agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
     
     uint32_t pruned = 999;
     agentos_forgetting_prune(engine, &pruned);

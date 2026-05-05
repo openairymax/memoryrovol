@@ -55,6 +55,7 @@ agentos_error_t agentos_forgetting_create(
     const agentos_forgetting_config_t* manager,
     agentos_layer1_raw_t* layer1,
     agentos_layer2_feature_t* layer2,
+    agentos_raw_metadata_db_t* meta_db,
     agentos_forgetting_engine_t** out_engine) {
 
     if (!layer1 || !out_engine) return AGENTOS_EINVAL;
@@ -68,12 +69,11 @@ agentos_error_t agentos_forgetting_create(
     if (manager) {
         eng->manager = *manager;
     } else {
-        // 默认配置
         eng->manager.strategy = AGENTOS_FORGET_EBBINGHAUS;
         eng->manager.lambda = 0.01;
         eng->manager.threshold = 0.3;
         eng->manager.min_access = 1;
-        eng->manager.check_interval_sec = 3600; // 1小时
+        eng->manager.check_interval_sec = 3600;
 #ifdef _WIN32
         eng->manager.archive_path = AGENTOS_STRDUP("C:\\ProgramData\\AgentOS\\archive");
 #else
@@ -83,6 +83,7 @@ agentos_error_t agentos_forgetting_create(
 
     eng->layer1 = layer1;
     eng->layer2 = layer2;
+    eng->meta_db = meta_db;
     eng->lock = agentos_mutex_create();
     if (!eng->lock) {
         AGENTOS_FREE(eng);
@@ -254,9 +255,9 @@ agentos_error_t agentos_forgetting_get_weight(
 
     float effective_lambda = engine->manager.lambda;
 
-    if (engine->layer2) {
+    if (engine->meta_db) {
         agentos_raw_metadata_t* meta = NULL;
-        agentos_error_t err = agentos_raw_metadata_db_query(NULL, record_id, &meta);
+        agentos_error_t err = agentos_raw_metadata_db_query(engine->meta_db, record_id, &meta);
         if (err == AGENTOS_SUCCESS && meta) {
             uint64_t last_access = meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns;
 

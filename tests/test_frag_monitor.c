@@ -122,7 +122,7 @@ static int test_is_healthy(void) {
     assert(frag_monitor_is_healthy(fm) == true);
 
     fm->stats.count = 1;
-    fm->stats.head = 0;
+    fm->stats.head = 1;
     fm->stats.frag_ratios[0] = 0.10;
     assert(frag_monitor_is_healthy(fm) == true);
 

@@ -22,12 +22,17 @@ static agentos_error_t config_set_defaults(agentos_memoryrov_config_t* cfg) {
     if (!cfg) return AGENTOS_EINVAL;
 
     cfg->raw_storage_path = AGENTOS_STRDUP("./data/memoryrovol/raw");
+    if (!cfg->raw_storage_path) goto fail;
     cfg->index_path = AGENTOS_STRDUP("./data/memoryrovol/index");
+    if (!cfg->index_path) goto fail;
     cfg->relation_db_path = AGENTOS_STRDUP("./data/memoryrovol/relation.db");
+    if (!cfg->relation_db_path) goto fail;
     cfg->pattern_storage_path = AGENTOS_STRDUP("./data/memoryrovol/patterns");
-
+    if (!cfg->pattern_storage_path) goto fail;
     cfg->embedding_model = AGENTOS_STRDUP("default");
+    if (!cfg->embedding_model) goto fail;
     cfg->llm_model = AGENTOS_STRDUP("default");
+    if (!cfg->llm_model) goto fail;
 
     cfg->embedding_dim = 768;
     cfg->index_type = 2;
@@ -52,6 +57,10 @@ static agentos_error_t config_set_defaults(agentos_memoryrov_config_t* cfg) {
     cfg->forget_check_interval = 3600;
 
     return AGENTOS_SUCCESS;
+
+fail:
+    agentos_memoryrov_config_free(cfg);
+    return AGENTOS_ENOMEM;
 }
 
 agentos_error_t agentos_memoryrov_config_load(
@@ -92,7 +101,10 @@ agentos_error_t agentos_memoryrov_config_load(
     if (fsize <= 0 || fsize > 1024 * 1024) {
         fclose(fp);
         AGENTOS_LOG_WARN("Invalid config file size: %ld", fsize);
-        return AGENTOS_SUCCESS;
+        agentos_memoryrov_config_free(*out_config);
+        AGENTOS_FREE(*out_config);
+        *out_config = NULL;
+        return AGENTOS_EIO;
     }
 
     char* json_str = (char*)AGENTOS_MALLOC((size_t)fsize + 1);

@@ -61,6 +61,8 @@ agentos_error_t agentos_binder_bind(
     size_t count,
     float** out_result);
 
+void agentos_binder_cleanup(void);
+
 typedef struct agentos_unbinder {
     agentos_binder_t* binder;
     agentos_mutex_t* lock;

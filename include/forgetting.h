@@ -31,7 +31,9 @@ typedef struct agentos_forgetting_config {
 
 typedef struct agentos_forgetting_engine agentos_forgetting_engine_t;
 
-agentos_error_t agentos_forgetting_create(const agentos_forgetting_config_t* config, agentos_layer1_raw_t* layer1, agentos_layer2_feature_t* layer2, agentos_forgetting_engine_t** out_engine);
+typedef struct agentos_raw_metadata_db agentos_raw_metadata_db_t;
+
+agentos_error_t agentos_forgetting_create(const agentos_forgetting_config_t* config, agentos_layer1_raw_t* layer1, agentos_layer2_feature_t* layer2, agentos_raw_metadata_db_t* meta_db, agentos_forgetting_engine_t** out_engine);
 void agentos_forgetting_destroy(agentos_forgetting_engine_t* engine);
 agentos_error_t agentos_forgetting_prune(agentos_forgetting_engine_t* engine, uint32_t* out_pruned_count);
 agentos_error_t agentos_forgetting_start_auto(agentos_forgetting_engine_t* engine);

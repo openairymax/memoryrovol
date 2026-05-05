@@ -216,13 +216,21 @@ agentos_error_t agentos_vector_store_get(
         int dim = sqlite3_column_int(stmt, 1);
 
         if (blob && dim > 0) {
-            *out_vector = (float*)AGENTOS_MALLOC(dim * sizeof(float));
+            int blob_bytes = sqlite3_column_bytes(stmt, 0);
+            size_t expected_bytes = (size_t)dim * sizeof(float);
+            if (blob_bytes < 0 || (size_t)blob_bytes != expected_bytes) {
+                AGENTOS_LOG_ERROR("BLOB size mismatch: expected %zu bytes, got %d bytes for dim=%d",
+                                 expected_bytes, blob_bytes, dim);
+                sqlite3_finalize(stmt);
+                return AGENTOS_EINVAL;
+            }
+            *out_vector = (float*)AGENTOS_MALLOC(expected_bytes);
             if (!*out_vector) {
                 sqlite3_finalize(stmt);
                 return AGENTOS_ENOMEM;
             }
 
-            memcpy(*out_vector, blob, dim * sizeof(float));
+            memcpy(*out_vector, blob, expected_bytes);
             *out_dim = (size_t)dim;
 
             sqlite3_finalize(stmt);
