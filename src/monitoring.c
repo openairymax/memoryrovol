@@ -318,9 +318,8 @@ agentos_error_t agentos_monitoring_record_query(agentos_monitoring_t* monitoring
 
 agentos_error_t agentos_monitoring_record_error(agentos_monitoring_t* monitoring,
                                                int layer,
-                                               const char* error_msg) {
+                                               const char* error_msg __attribute__((unused))) {
     if (!monitoring || layer < 0 || layer > 3) return AGENTOS_EINVAL;
-    (void)error_msg;  /* 未使用 */
 
     agentos_mutex_lock(monitoring->lock);
     monitoring->layer_data[layer].error_count++;

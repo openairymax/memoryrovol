@@ -396,3 +396,34 @@ agentos_error_t agentos_layer2_feature_stats(
     *out_count = active;
     return AGENTOS_SUCCESS;
 }
+
+agentos_error_t agentos_layer2_feature_get_vector_by_id(
+    agentos_layer2_feature_t* l2,
+    const char* id,
+    float** out_vector,
+    size_t* out_dim) {
+
+    if (!l2 || !id || !out_vector || !out_dim) return AGENTOS_EINVAL;
+    if (!l2->hnsw) return AGENTOS_ENOENT;
+
+    agentos_mutex_lock(&l2->hnsw->mutex);
+
+    for (size_t i = 0; i < l2->hnsw->node_count; i++) {
+        if (!l2->hnsw->nodes[i]->deleted && strcmp(l2->hnsw->nodes[i]->id, id) == 0) {
+            size_t dim = l2->hnsw->dimension;
+            float* vec = (float*)AGENTOS_MALLOC(dim * sizeof(float));
+            if (!vec) {
+                agentos_mutex_unlock(&l2->hnsw->mutex);
+                return AGENTOS_ENOMEM;
+            }
+            memcpy(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float));
+            *out_vector = vec;
+            *out_dim = dim;
+            agentos_mutex_unlock(&l2->hnsw->mutex);
+            return AGENTOS_SUCCESS;
+        }
+    }
+
+    agentos_mutex_unlock(&l2->hnsw->mutex);
+    return AGENTOS_ENOENT;
+}

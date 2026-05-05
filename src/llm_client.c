@@ -912,15 +912,15 @@ agentos_error_t agentos_llm_dual_think(
     const char* user_prompt,
     agentos_dual_think_result_t** out_result)
 {
-    (void)service;
-    (void)config;
-    (void)user_prompt;
-    (void)out_result;
+    __attribute__((unused)) service;
+    __attribute__((unused)) config;
+    __attribute__((unused)) user_prompt;
+    __attribute__((unused)) out_result;
     return AGENTOS_ENOSYS;
 }
 
 void agentos_llm_dual_result_free(agentos_dual_think_result_t* result) {
-    (void)result;
+    __attribute__((unused)) result;
 }
 
 agentos_error_t agentos_llm_dual_think_simple(
@@ -928,9 +928,9 @@ agentos_error_t agentos_llm_dual_think_simple(
     const char* user_prompt,
     char** out_response)
 {
-    (void)service;
-    (void)user_prompt;
-    (void)out_response;
+    __attribute__((unused)) service;
+    __attribute__((unused)) user_prompt;
+    __attribute__((unused)) out_response;
     return AGENTOS_ENOSYS;
 }
 

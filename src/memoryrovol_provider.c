@@ -23,7 +23,7 @@ typedef struct memoryrovol_provider_impl {
 
 static agentos_error_t mr_provider_init(
     agentos_memory_provider_t* provider, const char* config_path) {
-    (void)config_path;
+    __attribute__((unused)) config_path;
     if (!provider || !provider->impl) return AGENTOS_EINVAL;
 
     memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;

@@ -122,7 +122,7 @@ agentos_error_t agentos_memoryrov_config_load(
 
     if (!root) {
         AGENTOS_LOG_WARN("Failed to parse JSON config: %s", file_path);
-        return AGENTOS_SUCCESS;
+        return AGENTOS_EINVAL;
     }
 
     cJSON* item;

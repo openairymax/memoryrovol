@@ -83,6 +83,12 @@ agentos_error_t agentos_layer2_feature_stats(
     agentos_layer2_feature_t* l2,
     size_t* out_count);
 
+agentos_error_t agentos_layer2_feature_get_vector_by_id(
+    agentos_layer2_feature_t* l2,
+    const char* id,
+    float** out_vector,
+    size_t* out_dim);
+
 typedef struct agentos_bm25_index agentos_bm25_index_t;
 
 agentos_bm25_index_t* agentos_bm25_index_create(size_t capacity);

@@ -249,7 +249,7 @@ static int verify_signature(const char* json_data,
 
     return license_openssl_verify(json_data, sig_bytes, decoded_len);
 #else
-    (void)base64_decode;
+    __attribute__((unused)) base64_decode;
     return 0;
 #endif
 }
@@ -631,8 +631,7 @@ static void license_auto_cleanup(void) {
     agentos_license_shutdown();
 }
 #elif defined(_WIN32)
-BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
-    (void)hinst; (void)reserved;
+BOOL WINAPI DllMain(HINSTANCE hinst __attribute__((unused)), DWORD reason, LPVOID reserved __attribute__((unused))) {
     switch (reason) {
         case DLL_PROCESS_ATTACH:
             agentos_license_init(NULL);

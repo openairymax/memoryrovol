@@ -19,8 +19,7 @@ struct agentos_token_counter {
 };
 typedef struct agentos_token_counter agentos_token_counter_t;
 
-static size_t agentos_token_counter_count(void* counter, const char* text) {
-    (void)counter;
+static size_t agentos_token_counter_count(void* counter __attribute__((unused)), const char* text) {
     if (!text) return 0;
     size_t count = 0;
     int in_word = 0;
@@ -119,7 +118,11 @@ agentos_error_t agentos_mounter_mount(
 
     // 假设数据是文本，转换为字符串
     char* text = (char*)data;
-    // 确保以零结尾（原始数据可能不是字符串，但我们假设�?
+    if (len == 0) {
+        *out_content = AGENTOS_STRDUP("");
+        AGENTOS_FREE(data);
+        return AGENTOS_SUCCESS;
+    }
     if (text[len - 1] != '\0') {
         char* new_text = (char*)AGENTOS_MALLOC(len + 1);
         if (!new_text) {

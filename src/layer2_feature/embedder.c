@@ -73,6 +73,7 @@ typedef struct embedder_instance {
 static embedder_instance_t* g_embedder = NULL;
 
 static agentos_mutex_t* g_init_lock = NULL;
+static volatile int g_initialized = 0;
 
 /**
  * @brief JSON字符串转义（防止注入）
@@ -147,10 +148,17 @@ static ssize_t json_escape_string(const char* src, char** out) {
 
 /* 确保初始化 */
 static void ensure_initialized(void) {
-    if (g_embedder) return;
+    if (__atomic_load_n(&g_initialized, __ATOMIC_ACQUIRE)) return;
 
-    if (!g_init_lock) {
-        g_init_lock = agentos_mutex_create();
+    static agentos_mutex_t* local_lock = NULL;
+    if (!local_lock) {
+        agentos_mutex_t* new_lock = agentos_mutex_create();
+        if (!new_lock) return;
+        if (!__atomic_compare_exchange_n(&g_init_lock, &local_lock, new_lock, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+            agentos_mutex_destroy(new_lock);
+        } else {
+            local_lock = g_init_lock;
+        }
     }
     agentos_mutex_lock(g_init_lock);
 
@@ -160,7 +168,10 @@ static void ensure_initialized(void) {
             g_embedder->type = EMBEDDER_OPENAI;
             g_embedder->dimension = 1536;
             g_embedder->lock = agentos_mutex_create();
+            __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
         }
+    } else {
+        __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
     }
 
     agentos_mutex_unlock(g_init_lock);
