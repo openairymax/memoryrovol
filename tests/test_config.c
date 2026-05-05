@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <unistd.h>
 
 #include "config.h"
 
@@ -101,10 +102,17 @@ int test_config_load_null_output(void) {
 }
 
 int test_config_load_valid_json(void) {
-    const char* tmp_path = "/tmp/mr_test_config.json";
-    FILE* f = fopen(tmp_path, "w");
+    const char* tmpdir = getenv("TMPDIR");
+    if (!tmpdir) tmpdir = "/tmp";
+    size_t tlen = strlen(tmpdir) + 32;
+    char* tmp_path = (char*)malloc(tlen);
+    if (!tmp_path) return -1;
+    snprintf(tmp_path, tlen, "%s/mr_test_cfg_XXXXXX", tmpdir);
+    int fd = mkstemp(tmp_path);
+    if (fd < 0) { free(tmp_path); return -1; }
+    FILE* f = fdopen(fd, "w");
     TEST_ASSERT(f != NULL, "should be able to create temp config file");
-    if (!f) return -1;
+    if (!f) { close(fd); free(tmp_path); return -1; }
 
     fprintf(f, "{\n");
     fprintf(f, "  \"embedding_dim\": 1024,\n");
@@ -131,6 +139,7 @@ int test_config_load_valid_json(void) {
     }
 
     remove(tmp_path);
+    free(tmp_path);
     TEST_PASS("config_load_valid_json");
     return 0;
 }

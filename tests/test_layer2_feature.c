@@ -8,6 +8,17 @@
 static int tests_passed = 0;
 static int tests_failed = 0;
 
+static char* make_temp_dir(const char* prefix) {
+    const char* tmpdir = getenv("TMPDIR");
+    if (!tmpdir) tmpdir = "/tmp";
+    size_t len = strlen(tmpdir) + strlen(prefix) + 16;
+    char* dir = (char*)malloc(len);
+    if (!dir) return NULL;
+    snprintf(dir, len, "%s/%s_XXXXXX", tmpdir, prefix);
+    if (!mkdtemp(dir)) { free(dir); return NULL; }
+    return dir;
+}
+
 #define TEST(name) static void test_##name(void)
 #define RUN_TEST(name) do { \
     printf("  [L2] %-50s", #name); \
@@ -173,8 +184,9 @@ TEST(bm25_null_params) {
 }
 
 TEST(feature_create_destroy) {
+    char* tmp_dir = make_temp_dir("mr_l2");
     agentos_layer2_feature_config_t config = {
-        .index_path = "/tmp/mr_test_l2",
+        .index_path = tmp_dir,
         .embedding_model = "default",
         .dimension = 128,
         .index_type = AGENTOS_INDEX_FLAT,
@@ -186,11 +198,14 @@ TEST(feature_create_destroy) {
     if (rc == AGENTOS_SUCCESS && l2) {
         agentos_layer2_feature_destroy(l2);
     }
+    rmdir(tmp_dir);
+    free(tmp_dir);
 }
 
 TEST(feature_add_search) {
+    char* tmp_dir = make_temp_dir("mr_l2s");
     agentos_layer2_feature_config_t config = {
-        .index_path = "/tmp/mr_test_l2_search",
+        .index_path = tmp_dir,
         .embedding_model = "default",
         .dimension = 64,
         .index_type = AGENTOS_INDEX_FLAT,
@@ -200,6 +215,8 @@ TEST(feature_add_search) {
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
     if (rc != AGENTOS_SUCCESS || !l2) {
+        rmdir(tmp_dir);
+        free(tmp_dir);
         return;
     }
 
@@ -220,11 +237,14 @@ TEST(feature_add_search) {
     free(scores);
 
     agentos_layer2_feature_destroy(l2);
+    rmdir(tmp_dir);
+    free(tmp_dir);
 }
 
 TEST(feature_remove) {
+    char* tmp_dir = make_temp_dir("mr_l2r");
     agentos_layer2_feature_config_t config = {
-        .index_path = "/tmp/mr_test_l2_remove",
+        .index_path = tmp_dir,
         .embedding_model = "default",
         .dimension = 64,
         .index_type = AGENTOS_INDEX_FLAT,
@@ -233,7 +253,7 @@ TEST(feature_remove) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_SUCCESS || !l2) return;
+    if (rc != AGENTOS_SUCCESS || !l2) { rmdir(tmp_dir); free(tmp_dir); return; }
 
     agentos_layer2_feature_add(l2, "mem1", "test data");
     agentos_layer2_feature_remove(l2, "mem1");
@@ -242,11 +262,14 @@ TEST(feature_remove) {
     agentos_layer2_feature_stats(l2, &count);
 
     agentos_layer2_feature_destroy(l2);
+    rmdir(tmp_dir);
+    free(tmp_dir);
 }
 
 TEST(feature_stats) {
+    char* tmp_dir = make_temp_dir("mr_l2st");
     agentos_layer2_feature_config_t config = {
-        .index_path = "/tmp/mr_test_l2_stats",
+        .index_path = tmp_dir,
         .embedding_model = "default",
         .dimension = 64,
         .index_type = AGENTOS_INDEX_FLAT,
@@ -255,7 +278,7 @@ TEST(feature_stats) {
     };
     agentos_layer2_feature_t* l2 = NULL;
     agentos_error_t rc = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_SUCCESS || !l2) return;
+    if (rc != AGENTOS_SUCCESS || !l2) { rmdir(tmp_dir); free(tmp_dir); return; }
 
     agentos_layer2_feature_add(l2, "mem1", "data one");
     agentos_layer2_feature_add(l2, "mem2", "data two");
@@ -265,6 +288,8 @@ TEST(feature_stats) {
     ASSERT_EQ(count >= 2, true);
 
     agentos_layer2_feature_destroy(l2);
+    rmdir(tmp_dir);
+    free(tmp_dir);
 }
 
 TEST(feature_null_params) {

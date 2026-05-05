@@ -108,6 +108,13 @@ static agentos_error_t attractor_iterate(
         if (err != AGENTOS_SUCCESS) {
             goto cleanup;
         }
+        if (vec->dim != dim) {
+            AGENTOS_LOG_ERROR("Dimension mismatch for candidate %s: expected %zu, got %zu",
+                             candidate_ids[i], dim, vec->dim);
+            agentos_feature_vector_free(vec);
+            err = AGENTOS_EINVAL;
+            goto cleanup;
+        }
         memcpy(patterns + i * dim, vec->data, dim * sizeof(float));
         agentos_feature_vector_free(vec);
     }
