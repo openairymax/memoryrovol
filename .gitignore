@@ -1,7 +1,7 @@
 # =============================================================================
 # MemoryRovol .gitignore
-# 版本: 1.0.0
-# 最后更新: 2026-05-04
+# 版本: 1.1.0
+# 最后更新: 2026-05-06
 # 用途: 排除构建产物、依赖目录、环境配置文件及本地开发临时文件
 # 模块定位: 独立的记忆卷载模块，核心商业价值资产
 # 所有权: SPHARX Ltd
@@ -102,6 +102,17 @@ venv/
 *.pem
 *.key
 *.crt
+*.cer
+*.der
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets.json
+secrets.yaml
+secrets.yml
+credentials.json
+.token
 
 # -----------------------------------------------------------------------------
 # License files (PRO edition)
@@ -143,6 +154,8 @@ logs/
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+*.db.sqlite
 *.sqlite
 *.sqlite3
 
@@ -163,3 +176,8 @@ temp/
 pro/
 commercial/
 private/
+
+# -----------------------------------------------------------------------------
+# Exceptions (project-required files to keep)
+# -----------------------------------------------------------------------------
+!.env.example
