@@ -8,9 +8,18 @@
 static int tests_passed = 0;
 static int tests_failed = 0;
 
-static char* make_temp_dir(const char* prefix) {
+static const char* get_tmp_dir(void) {
     const char* tmpdir = getenv("TMPDIR");
-    if (!tmpdir) tmpdir = "/tmp";
+    if (tmpdir && *tmpdir) return tmpdir;
+#ifdef P_tmpdir
+    return P_tmpdir;
+#else
+    return "/tmp";
+#endif
+}
+
+static char* make_temp_dir(const char* prefix) {
+    const char* tmpdir = get_tmp_dir();
     size_t len = strlen(tmpdir) + strlen(prefix) + 16;
     char* dir = (char*)malloc(len);
     if (!dir) return NULL;

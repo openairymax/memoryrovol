@@ -185,7 +185,7 @@ agentos_error_t agentos_pattern_analyze(
         confidence += 0.05f;
     }
 
-    float avg_support = (float)(count / matcher->pattern_count);
+    float avg_support = (matcher->pattern_count > 0) ? (float)count / (float)matcher->pattern_count : 0.0f;
     if (avg_support > 3.0f) {
         confidence += 0.20f;
     } else if (avg_support > 1.5f) {

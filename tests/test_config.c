@@ -101,9 +101,18 @@ int test_config_load_null_output(void) {
     return 0;
 }
 
-int test_config_load_valid_json(void) {
+static const char* get_tmp_dir(void) {
     const char* tmpdir = getenv("TMPDIR");
-    if (!tmpdir) tmpdir = "/tmp";
+    if (tmpdir && *tmpdir) return tmpdir;
+#ifdef P_tmpdir
+    return P_tmpdir;
+#else
+    return "/tmp";
+#endif
+}
+
+int test_config_load_valid_json(void) {
+    const char* tmpdir = get_tmp_dir();
     size_t tlen = strlen(tmpdir) + 32;
     char* tmp_path = (char*)malloc(tlen);
     if (!tmp_path) return -1;

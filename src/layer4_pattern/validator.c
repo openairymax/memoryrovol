@@ -15,10 +15,9 @@
 #include <math.h>
 
 agentos_error_t agentos_pattern_validator_create(
-    const void* manager,
+    const void* manager __attribute__((unused)),
     agentos_pattern_validator_t** out_validator) {
 
-    __attribute__((unused)) manager;
     if (!out_validator) return AGENTOS_EINVAL;
     agentos_pattern_validator_t* val = (agentos_pattern_validator_t*)AGENTOS_CALLOC(1, sizeof(agentos_pattern_validator_t));
     if (!val) return AGENTOS_ENOMEM;

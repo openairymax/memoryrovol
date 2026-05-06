@@ -104,41 +104,21 @@ agentos_error_t agentos_layer2_feature_get_vector(
 
     agentos_layer2_feature_t* l2 = (agentos_layer2_feature_t*)layer2;
 
-    char** result_ids = NULL;
-    float* scores = NULL;
-    size_t count = 0;
-    agentos_error_t err = agentos_layer2_feature_search(l2, id, 1, &result_ids, &scores, &count);
-    if (err != AGENTOS_SUCCESS || count == 0) {
-        if (result_ids) AGENTOS_FREE(result_ids);
-        if (scores) AGENTOS_FREE(scores);
-        return AGENTOS_ENOENT;
+    float* raw_vec = NULL;
+    size_t dim = 0;
+    agentos_error_t err = agentos_layer2_feature_get_vector_by_id(l2, id, &raw_vec, &dim);
+    if (err != AGENTOS_SUCCESS) {
+        return err;
     }
 
     agentos_feature_vector_t* vec = (agentos_feature_vector_t*)AGENTOS_CALLOC(1, sizeof(agentos_feature_vector_t));
     if (!vec) {
-        for (size_t i = 0; i < count; i++) AGENTOS_FREE(result_ids[i]);
-        AGENTOS_FREE(result_ids);
-        AGENTOS_FREE(scores);
+        AGENTOS_FREE(raw_vec);
         return AGENTOS_ENOMEM;
     }
 
-    vec->dim = 768;
-    vec->data = (float*)AGENTOS_CALLOC(vec->dim, sizeof(float));
-    if (!vec->data) {
-        AGENTOS_FREE(vec);
-        for (size_t i = 0; i < count; i++) AGENTOS_FREE(result_ids[i]);
-        AGENTOS_FREE(result_ids);
-        AGENTOS_FREE(scores);
-        return AGENTOS_ENOMEM;
-    }
-
-    for (size_t i = 0; i < vec->dim && i < count; i++) {
-        vec->data[i] = scores[i];
-    }
-
-    for (size_t i = 0; i < count; i++) AGENTOS_FREE(result_ids[i]);
-    AGENTOS_FREE(result_ids);
-    AGENTOS_FREE(scores);
+    vec->dim = dim;
+    vec->data = raw_vec;
 
     *out_vec = vec;
     return AGENTOS_SUCCESS;

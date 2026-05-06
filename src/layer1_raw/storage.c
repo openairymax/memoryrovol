@@ -94,9 +94,21 @@ agentos_error_t agentos_layer1_raw_create_async(
         snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path), "%s", path);
     } else {
         const char* tmpdir = getenv("TMPDIR");
-        if (!tmpdir || !*tmpdir) tmpdir = "/tmp";
-        snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
-                 "%s/agentos_l1_test_XXXXXX", tmpdir);
+        if (tmpdir && *tmpdir) {
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     "%s/agentos_l1_test_XXXXXX", tmpdir);
+        }
+#ifdef P_tmpdir
+        else {
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     "%s/agentos_l1_test_XXXXXX", P_tmpdir);
+        }
+#else
+        else {
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     "/tmp/agentos_l1_test_XXXXXX");
+        }
+#endif
 
 #ifdef _WIN32
         _mkdir(l1->inner->storage_path);

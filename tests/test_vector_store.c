@@ -36,9 +36,18 @@ static int g_tests_failed = 0;
 
 #define TEST_DIM 8
 
-static char* make_temp_db_path(void) {
+static const char* get_tmp_dir(void) {
     const char* tmpdir = getenv("TMPDIR");
-    if (!tmpdir) tmpdir = "/tmp";
+    if (tmpdir && *tmpdir) return tmpdir;
+#ifdef P_tmpdir
+    return P_tmpdir;
+#else
+    return "/tmp";
+#endif
+}
+
+static char* make_temp_db_path(void) {
+    const char* tmpdir = get_tmp_dir();
     size_t len = strlen(tmpdir) + 32;
     char* path = (char*)malloc(len);
     if (!path) return NULL;

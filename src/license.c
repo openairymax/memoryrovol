@@ -249,7 +249,7 @@ static int verify_signature(const char* json_data,
 
     return license_openssl_verify(json_data, sig_bytes, decoded_len);
 #else
-    __attribute__((unused)) base64_decode;
+    (void)base64_decode;
     return 0;
 #endif
 }
@@ -540,7 +540,20 @@ static const char* get_trial_marker_path(void) {
         snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", tmpdir);
         return path;
     }
-    return "/var/tmp/memoryrovol/.trial_marker";
+#ifdef P_tmpdir
+    {
+        static char path[512];
+        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", P_tmpdir);
+        return path;
+    }
+#else
+    {
+        static char path[512];
+        const char* tmp = "/tmp";
+        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", tmp);
+        return path;
+    }
+#endif
 #endif
 }
 

@@ -907,30 +907,22 @@ agentos_error_t agentos_llm_dual_think_simple(
 #else /* !MEMORYROVOL_OSS or missing coreloopthree */
 
 agentos_error_t agentos_llm_dual_think(
-    agentos_llm_service_t* service,
-    const agentos_dual_think_config_t* config,
-    const char* user_prompt,
-    agentos_dual_think_result_t** out_result)
+    agentos_llm_service_t* service __attribute__((unused)),
+    const agentos_dual_think_config_t* config __attribute__((unused)),
+    const char* user_prompt __attribute__((unused)),
+    agentos_dual_think_result_t** out_result __attribute__((unused)))
 {
-    __attribute__((unused)) service;
-    __attribute__((unused)) config;
-    __attribute__((unused)) user_prompt;
-    __attribute__((unused)) out_result;
     return AGENTOS_ENOSYS;
 }
 
-void agentos_llm_dual_result_free(agentos_dual_think_result_t* result) {
-    __attribute__((unused)) result;
+void agentos_llm_dual_result_free(agentos_dual_think_result_t* result __attribute__((unused))) {
 }
 
 agentos_error_t agentos_llm_dual_think_simple(
-    agentos_llm_service_t* service,
-    const char* user_prompt,
-    char** out_response)
+    agentos_llm_service_t* service __attribute__((unused)),
+    const char* user_prompt __attribute__((unused)),
+    char** out_response __attribute__((unused)))
 {
-    __attribute__((unused)) service;
-    __attribute__((unused)) user_prompt;
-    __attribute__((unused)) out_response;
     return AGENTOS_ENOSYS;
 }
 
