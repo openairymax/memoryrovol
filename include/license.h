@@ -96,10 +96,70 @@ int agentos_license_reload(const char* license_path);
 #define AGENTOS_TRIAL_DELAY_SEC         3          /* Trial 写入延迟(秒) */
 #define AGENTOS_TRIAL_DURATION_DAYS     14         /* Trial 试用期(天) */
 
+/* ========== 许可证吊销检查 (CRL/OCSP) ========== */
+
+#define AGENTOS_REVOCATION_CHECK_INTERVAL_SEC 3600
+#define AGENTOS_CRL_MAX_ENTRIES             4096
+#define AGENTOS_CRL_MAX_FILE_SIZE        (4*1024*1024)
+#define AGENTOS_OCSP_TIMEOUT_SEC              10
+
+typedef enum {
+    AGENTOS_REVOCATION_UNKNOWN = 0,
+    AGENTOS_REVOCATION_VALID = 1,
+    AGENTOS_REVOCATION_REVOKED = 2,
+    AGENTOS_REVOCATION_UNAVAILABLE = 3
+} agentos_revocation_status_t;
+
+typedef struct {
+    agentos_revocation_status_t status;
+    time_t last_checked;
+    char revocation_reason[128];
+} agentos_revocation_result_t;
+
+int agentos_license_check_revocation(agentos_revocation_result_t* result);
+int agentos_license_load_crl(const char* crl_path);
+int agentos_license_set_ocsp_url(const char* ocsp_url);
+int agentos_license_is_revoked(void);
+
+/* ========== 使用量计量与配额限制 ========== */
+
+#define AGENTOS_METERING_VERSION          1
+#define AGENTOS_METERING_MAX_DIMENSIONS   8
+#define AGENTOS_QUOTA_UNLIMITED           ((uint64_t)-1)
+
+typedef enum {
+    AGENTOS_METER_RECORDS = 0,
+    AGENTOS_METER_API_CALLS = 1,
+    AGENTOS_METER_STORAGE_BYTES = 2,
+    AGENTOS_METER_VECTOR_DIMENSION = 3,
+    AGENTOS_METER_RETRIEVAL_OPS = 4,
+    AGENTOS_METER_EMBEDDING_OPS = 5,
+    AGENTOS_METER_FORGETTING_OPS = 6,
+    AGENTOS_METER_LLM_CALLS = 7
+} agentos_meter_type_t;
+
+typedef struct {
+    uint64_t limits[AGENTOS_METERING_MAX_DIMENSIONS];
+    uint64_t usage[AGENTOS_METERING_MAX_DIMENSIONS];
+} agentos_quota_t;
+
+int agentos_metering_init(void);
+void agentos_metering_shutdown(void);
+int agentos_metering_increment(agentos_meter_type_t type, uint64_t count);
+int agentos_metering_check_quota(agentos_meter_type_t type);
+uint64_t agentos_metering_get_usage(agentos_meter_type_t type);
+uint64_t agentos_metering_get_limit(agentos_meter_type_t type);
+const agentos_quota_t* agentos_metering_get_quota(void);
+int agentos_metering_persist(const char* path);
+int agentos_metering_restore(const char* path);
+int agentos_metering_reset(void);
+
 #ifdef MEMORYROVOL_OSS
 #define MR_LICENSE_CHECK(feature) (0)
 #define MR_LICENSE_GUARD(feature, ret_var) do { ret_var = AGENTOS_ELICENSE; return AGENTOS_ELICENSE; } while(0)
 #define MR_LICENSE_GUARD_VOID(feature) do { return; } while(0)
+#define MR_REVOCATION_CHECK(result) do { (result)->status = AGENTOS_REVOCATION_VALID; (result)->last_checked = time(NULL); (result)->revocation_reason[0] = '\0'; } while(0)
+#define MR_METERING_CHECK(type) (0)
 #else
 #define MR_LICENSE_CHECK(feature) agentos_license_check_feature(feature)
 #define MR_LICENSE_GUARD(feature, ret_var) do { \
@@ -113,6 +173,8 @@ int agentos_license_reload(const char* license_path);
         return; \
     } \
 } while(0)
+#define MR_REVOCATION_CHECK(result) agentos_license_check_revocation(result)
+#define MR_METERING_CHECK(type) agentos_metering_check_quota(type)
 #endif
 
 int agentos_license_is_trial(void);

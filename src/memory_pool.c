@@ -173,13 +173,14 @@ void* memory_pool_alloc(memory_pool_t* pool, size_t size) {
 void memory_pool_free(memory_pool_t* pool, void* ptr) {
     if (!pool || !ptr) return;
 
+    if (pool->lock) agentos_mutex_lock(pool->lock);
+
     memory_block_header_t* block = (memory_block_header_t*)((uint8_t*)ptr - sizeof(memory_block_header_t));
     if (block->magic != 0xDEADBEEF) {
         AGENTOS_LOG_ERROR("Invalid memory block magic: %p", (void*)ptr);
+        if (pool->lock) agentos_mutex_unlock(pool->lock);
         return;
     }
-
-    if (pool->lock) agentos_mutex_lock(pool->lock);
 
     if (block->ref_count > 1) {
         block->ref_count--;

@@ -245,6 +245,13 @@ agentos_error_t agentos_knowledge_graph_add_relation(
 
     rel->from_id = AGENTOS_STRDUP(from_id);
     rel->to_id = AGENTOS_STRDUP(to_id);
+    if (!rel->from_id || !rel->to_id) {
+        if (rel->from_id) AGENTOS_FREE(rel->from_id);
+        if (rel->to_id) AGENTOS_FREE(rel->to_id);
+        AGENTOS_FREE(rel);
+        agentos_mutex_unlock(kg->mutex);
+        return AGENTOS_ENOMEM;
+    }
     rel->type = type;
     rel->weight = weight;
     rel->next = from_node->relations;
@@ -274,7 +281,7 @@ agentos_error_t agentos_knowledge_graph_query(
         agentos_mutex_unlock(kg->mutex);
         *out_related_ids = NULL;
         *out_count = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTOS_ENOENT;
     }
 
     size_t max_related = node->relation_count;
@@ -441,6 +448,12 @@ static int explore_neighbors(agentos_knowledge_graph_t* kg,
 
             visited[neighbor_idx].id = AGENTOS_STRDUP(rel->to_id);
             visited[neighbor_idx].prev = AGENTOS_STRDUP(current);
+            if (!visited[neighbor_idx].id || !visited[neighbor_idx].prev) {
+                if (visited[neighbor_idx].id) { AGENTOS_FREE(visited[neighbor_idx].id); visited[neighbor_idx].id = NULL; }
+                if (visited[neighbor_idx].prev) { AGENTOS_FREE(visited[neighbor_idx].prev); visited[neighbor_idx].prev = NULL; }
+                rel = rel->next;
+                continue;
+            }
 
             if (neighbor_idx == end_idx) {
                 found = 1;

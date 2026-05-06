@@ -12,9 +12,13 @@
 #include "memory_provider.h"
 #include "memoryrovol.h"
 #include "license.h"
+#include "memory_compat.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#ifdef AGENTOS_HAS_CJSON
+#include <cjson/cJSON.h>
+#endif
 
 typedef struct memoryrovol_provider_impl {
     agentos_memoryrov_handle_t* handle;
@@ -40,7 +44,7 @@ static void mr_provider_destroy(agentos_memory_provider_t* provider) {
         agentos_memoryrov_destroy(impl->handle);
         impl->handle = NULL;
     }
-    free(impl);
+    AGENTOS_FREE(impl);
     provider->impl = NULL;
 }
 
@@ -105,9 +109,13 @@ static agentos_error_t mr_evolve(
     if (!provider || !provider->impl) return AGENTOS_EINVAL;
     if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING))
         return AGENTOS_ELICENSE;
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+    if (agentos_metering_check_quota(AGENTOS_METER_FORGETTING_OPS) < 0) return AGENTOS_ELICENSE;
     memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
     if (!impl->handle) return AGENTOS_ENOTINIT;
-    return agentos_memoryrov_evolve(impl->handle, force);
+    agentos_error_t err = agentos_memoryrov_evolve(impl->handle, force);
+    if (err == AGENTOS_SUCCESS) agentos_metering_increment(AGENTOS_METER_FORGETTING_OPS, 1);
+    return err;
 }
 
 static agentos_error_t mr_forget(
@@ -115,9 +123,13 @@ static agentos_error_t mr_forget(
     if (!provider || !provider->impl) return AGENTOS_EINVAL;
     if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING))
         return AGENTOS_ELICENSE;
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+    if (agentos_metering_check_quota(AGENTOS_METER_FORGETTING_OPS) < 0) return AGENTOS_ELICENSE;
     memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
     if (!impl->handle) return AGENTOS_ENOTINIT;
-    return agentos_memoryrov_forget(impl->handle);
+    agentos_error_t err = agentos_memoryrov_forget(impl->handle);
+    if (err == AGENTOS_SUCCESS) agentos_metering_increment(AGENTOS_METER_FORGETTING_OPS, 1);
+    return err;
 }
 
 static agentos_error_t mr_stats(
@@ -136,6 +148,27 @@ static agentos_error_t mr_stats(
     snprintf(out_stats->provider_version, sizeof(out_stats->provider_version), "2.0.0");
 
     if (rov_stats) {
+#ifdef AGENTOS_HAS_CJSON
+        cJSON* root = cJSON_Parse(rov_stats);
+        if (root) {
+            cJSON* item;
+            item = cJSON_GetObjectItem(root, "total_records");
+            if (item && cJSON_IsNumber(item)) out_stats->total_records = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "total_bytes");
+            if (item && cJSON_IsNumber(item)) out_stats->total_bytes = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "l1_count");
+            if (item && cJSON_IsNumber(item)) out_stats->l1_count = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "l2_indexed");
+            if (item && cJSON_IsNumber(item)) out_stats->l2_indexed = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "l3_relations");
+            if (item && cJSON_IsNumber(item)) out_stats->l3_relations = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "l4_patterns");
+            if (item && cJSON_IsNumber(item)) out_stats->l4_patterns = (uint64_t)item->valuedouble;
+            item = cJSON_GetObjectItem(root, "index_utilization");
+            if (item && cJSON_IsNumber(item)) out_stats->index_utilization = item->valuedouble;
+            cJSON_Delete(root);
+        }
+#endif
         AGENTOS_FREE(rov_stats);
     }
 
@@ -156,14 +189,14 @@ static agentos_error_t mr_mount(
 __attribute__((constructor(65535)))
 static void memoryrovol_provider_auto_register(void) {
     static agentos_memory_provider_t provider;
-    static memoryrovol_provider_impl_t impl;
+    memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)AGENTOS_CALLOC(1, sizeof(memoryrovol_provider_impl_t));
+    if (!impl) return;
 
     memset(&provider, 0, sizeof(provider));
-    memset(&impl, 0, sizeof(impl));
 
     provider.name = "memoryrovol";
     provider.version = "2.0.0";
-    provider.impl = &impl;
+    provider.impl = impl;
 
     provider.capabilities.l1_raw = 1;
     provider.capabilities.l2_feature = 1;

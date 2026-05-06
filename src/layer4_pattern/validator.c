@@ -57,7 +57,7 @@ agentos_error_t agentos_pattern_validator_validate(
         valid = 0;
     }
 
-    if (test_vectors && test_count > 0 && pattern->centroid) {
+    if (test_vectors && test_count > 0 && pattern->centroid && pattern->dimension > 0) {
         int dim = pattern->dimension;
         double avg_dist = 0.0;
         for (size_t i = 0; i < test_count; i++) {

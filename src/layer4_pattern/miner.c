@@ -18,6 +18,10 @@
 #include "string_compat.h"
 #include <string.h>
 #include <stdio.h>
+
+#ifndef MINER_DEFAULT_EMBEDDING_DIM
+#define MINER_DEFAULT_EMBEDDING_DIM 384
+#endif
 #include <math.h>
 #include "platform.h"
 #include <unistd.h>
@@ -59,6 +63,8 @@ struct agentos_layer4_pattern {
     int auto_running;
     void* data_source_ctx;
     agentos_error_t (*get_vectors_func)(void* ctx, float** out_vectors, char*** out_ids, size_t* out_count);
+    agentos_pattern_t** last_discovered_patterns;
+    size_t last_discovered_count;
 };
 typedef struct agentos_layer4_pattern agentos_layer4_pattern_t;
 
@@ -71,6 +77,7 @@ static void agentos_pattern_miner_stop_auto(agentos_layer4_pattern_t* miner);
  */
 static float* compute_distance_matrix(const float* vectors, size_t count, size_t dim) {
     if (count == 0) return NULL;
+    if (count > 10000) return NULL;
     if (count > SIZE_MAX / count) return NULL;
     size_t matrix_size = count * count;
     if (matrix_size > SIZE_MAX / sizeof(float)) return NULL;
@@ -140,7 +147,7 @@ static agentos_error_t generate_rules_for_clusters(
 
     if (!miner->rule_gen) return AGENTOS_ENOTSUP;
 
-    size_t dim = 384;  // 应从配置获取，这里简�?
+    size_t dim = MINER_DEFAULT_EMBEDDING_DIM;
     size_t pattern_cap = 16;
     size_t pattern_cnt = 0;
     agentos_pattern_t** patterns = (agentos_pattern_t**)AGENTOS_MALLOC(pattern_cap * sizeof(agentos_pattern_t*));
@@ -327,7 +334,7 @@ agentos_error_t agentos_pattern_miner_mine(
     agentos_mutex_lock(miner->lock);
 
     // 1. 计算距离矩阵
-    size_t dim = 384; // 实际应从上下文获取，这里简�?
+    size_t dim = MINER_DEFAULT_EMBEDDING_DIM;
     float* distance_matrix = compute_distance_matrix(vectors, count, dim);
     if (!distance_matrix) {
         agentos_mutex_unlock(miner->lock);
@@ -417,9 +424,13 @@ static void* auto_miner_thread_func(void* arg) {
         err = agentos_pattern_miner_mine(miner, vectors, (const char**)ids, count, &patterns, &pattern_count);
         if (err == AGENTOS_SUCCESS && pattern_count > 0) {
             AGENTOS_LOG_INFO("Auto mining discovered %zu patterns", pattern_count);
-            // 这里可以通知进化委员会或存储模式
-            // 暂不实现
-            agentos_patterns_free(patterns, pattern_count);
+            agentos_mutex_lock(miner->lock);
+            if (miner->last_discovered_patterns) {
+                agentos_patterns_free(miner->last_discovered_patterns, miner->last_discovered_count);
+            }
+            miner->last_discovered_patterns = patterns;
+            miner->last_discovered_count = pattern_count;
+            agentos_mutex_unlock(miner->lock);
         }
 
         AGENTOS_FREE(vectors);

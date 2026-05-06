@@ -49,6 +49,35 @@ static CRITICAL_SECTION g_license_cs;
 static pthread_mutex_t g_license_mutex = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
+/* ========== CRL 吊销列表 ========== */
+
+typedef struct {
+    char license_id[64];
+    char reason[128];
+    time_t revoked_at;
+} crl_entry_t;
+
+static void crl_free_entries(void);
+
+static struct {
+    crl_entry_t* entries;
+    size_t count;
+    size_t capacity;
+    time_t last_loaded;
+    char ocsp_url[512];
+    agentos_revocation_status_t cached_status;
+    time_t last_revocation_check;
+    char cached_reason[128];
+} g_revocation_ctx = {0};
+
+/* ========== 使用量计量 ========== */
+
+static struct {
+    agentos_quota_t quota;
+    int initialized;
+    char persist_path[512];
+} g_metering_ctx = {0};
+
 /* ========== RSA-4096 公钥 (SPHARX, .rodata 段) ==========
  *
  * DER 编码的 SubjectPublicKeyInfo 格式 (RFC 5280)。
@@ -111,7 +140,15 @@ static const char* get_default_license_path(void) {
     const char* env_path = getenv("MEMORYROVOL_LICENSE");
     if (env_path && *env_path) return env_path;
 #ifdef _WIN32
-    return "C:\\ProgramData\\MemoryRovol\\license.lic";
+    {
+        const char* progdata = getenv("PROGRAMDATA");
+        if (progdata && *progdata) {
+            static char path[512];
+            snprintf(path, sizeof(path), "%s\\MemoryRovol\\license.lic", progdata);
+            return path;
+        }
+        return "license.lic";
+    }
 #else
     const char* xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && xdg[0]) {
@@ -489,12 +526,44 @@ int agentos_license_init(const char* license_path) {
     }
 
     g_license_initialized = 1;
+
+    const char* crl_path = getenv("MEMORYROVOL_CRL_PATH");
+    if (crl_path && *crl_path) {
+        agentos_license_load_crl(crl_path);
+    }
+
+    const char* ocsp_url = getenv("MEMORYROVOL_OCSP_URL");
+    if (ocsp_url && *ocsp_url) {
+        agentos_license_set_ocsp_url(ocsp_url);
+    }
+
+    if (g_license_status.valid) {
+        agentos_revocation_result_t rev_result;
+        if (agentos_license_check_revocation(&rev_result) == 0 &&
+            rev_result.status == AGENTOS_REVOCATION_REVOKED) {
+            g_license_status.valid = 0;
+            g_license_status.level = AGENTOS_LICENSE_INVALID;
+            g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW;
+        }
+    }
+
+    agentos_metering_init();
+
+    const char* metering_path = getenv("MEMORYROVOL_METERING_PATH");
+    if (metering_path && *metering_path) {
+        snprintf(g_metering_ctx.persist_path, sizeof(g_metering_ctx.persist_path), "%s", metering_path);
+        agentos_metering_restore(metering_path);
+    }
+
     return 0;
 }
 
 void agentos_license_shutdown(void) {
+    agentos_metering_shutdown();
+    crl_free_entries();
     g_license_initialized = 0;
     memset(&g_license_status, 0, sizeof(g_license_status));
+    memset(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
 #ifdef _WIN32
     DeleteCriticalSection(&g_license_cs);
 #endif
@@ -520,7 +589,21 @@ static time_t g_trial_first_run = 0;
 
 static const char* get_trial_marker_path(void) {
 #ifdef _WIN32
-    return "C:\\ProgramData\\MemoryRovol\\.trial_marker";
+    {
+        const char* progdata = getenv("PROGRAMDATA");
+        if (progdata && *progdata) {
+            static char path[512];
+            snprintf(path, sizeof(path), "%s\\MemoryRovol\\.trial_marker", progdata);
+            return path;
+        }
+        const char* tmpdir = getenv("TMP");
+        if (tmpdir && *tmpdir) {
+            static char path[512];
+            snprintf(path, sizeof(path), "%s\\memoryrovol\\.trial_marker", tmpdir);
+            return path;
+        }
+        return ".trial_marker";
+    }
 #else
     const char* xdg = getenv("XDG_DATA_HOME");
     if (xdg && xdg[0]) {
@@ -628,6 +711,566 @@ void agentos_license_trial_delay(void) {
 int agentos_license_reload(const char* license_path) {
     const char* path = license_path ? license_path : get_default_license_path();
     do_license_verify(path);
+
+    agentos_revocation_result_t rev_result;
+    if (agentos_license_check_revocation(&rev_result) == 0) {
+        if (rev_result.status == AGENTOS_REVOCATION_REVOKED) {
+            g_license_status.valid = 0;
+            g_license_status.level = AGENTOS_LICENSE_INVALID;
+            g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW;
+        }
+    }
+
+    return 0;
+}
+
+/* ========== CRL 吊销检查实现 ========== */
+
+static void crl_free_entries(void) {
+    if (g_revocation_ctx.entries) {
+        AGENTOS_FREE(g_revocation_ctx.entries);
+        g_revocation_ctx.entries = NULL;
+    }
+    g_revocation_ctx.count = 0;
+    g_revocation_ctx.capacity = 0;
+}
+
+static int crl_parse_line(const char* line, size_t line_len, crl_entry_t* entry) {
+    if (!line || !entry || line_len == 0) return -1;
+
+    memset(entry, 0, sizeof(*entry));
+
+    const char* p = line;
+    while (*p == ' ' || *p == '\t') p++;
+
+    if (*p == '#' || *p == '\n' || *p == '\r' || *p == '\0') return 1;
+
+    const char* id_start = p;
+    while (*p && *p != ',' && *p != '\n' && *p != '\r') p++;
+    size_t id_len = (size_t)(p - id_start);
+    if (id_len == 0 || id_len >= sizeof(entry->license_id)) return -1;
+    memcpy(entry->license_id, id_start, id_len);
+    entry->license_id[id_len] = '\0';
+
+    if (*p == ',') {
+        p++;
+        const char* reason_start = p;
+        while (*p && *p != ',' && *p != '\n' && *p != '\r') p++;
+        size_t reason_len = (size_t)(p - reason_start);
+        if (reason_len > 0) {
+            if (reason_len >= sizeof(entry->reason)) reason_len = sizeof(entry->reason) - 1;
+            memcpy(entry->reason, reason_start, reason_len);
+            entry->reason[reason_len] = '\0';
+        }
+
+        if (*p == ',') {
+            p++;
+            entry->revoked_at = (time_t)strtoull(p, NULL, 10);
+        }
+    }
+
+    return 0;
+}
+
+int agentos_license_load_crl(const char* crl_path) {
+    if (!crl_path) return -1;
+
+    FILE* fp = fopen(crl_path, "r");
+    if (!fp) return -1;
+
+    fseek(fp, 0, SEEK_END);
+    long fsize = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+
+    if (fsize <= 0 || (size_t)fsize > AGENTOS_CRL_MAX_FILE_SIZE) {
+        fclose(fp);
+        return -2;
+    }
+
+    crl_entry_t* new_entries = (crl_entry_t*)AGENTOS_MALLOC(AGENTOS_CRL_MAX_ENTRIES * sizeof(crl_entry_t));
+    if (!new_entries) {
+        fclose(fp);
+        return -3;
+    }
+
+    size_t entry_count = 0;
+    char line[512];
+    while (fgets(line, sizeof(line), fp) && entry_count < AGENTOS_CRL_MAX_ENTRIES) {
+        crl_entry_t entry;
+        int parse_result = crl_parse_line(line, strlen(line), &entry);
+        if (parse_result == 0) {
+            memcpy(&new_entries[entry_count], &entry, sizeof(crl_entry_t));
+            entry_count++;
+        }
+    }
+    fclose(fp);
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    crl_free_entries();
+    g_revocation_ctx.entries = new_entries;
+    g_revocation_ctx.count = entry_count;
+    g_revocation_ctx.capacity = AGENTOS_CRL_MAX_ENTRIES;
+    g_revocation_ctx.last_loaded = time(NULL);
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
+    return 0;
+}
+
+int agentos_license_set_ocsp_url(const char* ocsp_url) {
+    if (!ocsp_url) return -1;
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    snprintf(g_revocation_ctx.ocsp_url, sizeof(g_revocation_ctx.ocsp_url), "%s", ocsp_url);
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
+    return 0;
+}
+
+static int check_crl_revocation(const char* license_id) {
+    if (!g_revocation_ctx.entries || g_revocation_ctx.count == 0) return 0;
+
+    for (size_t i = 0; i < g_revocation_ctx.count; i++) {
+        if (strcmp(g_revocation_ctx.entries[i].license_id, license_id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+#ifdef AGENTOS_USE_OPENSSL
+#include <openssl/ocsp.h>
+#include <openssl/bio.h>
+#include <openssl/err.h>
+
+static int perform_ocsp_check(const char* license_id, const char* ocsp_url,
+                              agentos_revocation_result_t* result) {
+    if (!license_id || !ocsp_url || !result) return -1;
+
+    BIO* cbio = BIO_new_connect(ocsp_url);
+    if (!cbio) {
+        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+        return -2;
+    }
+
+    BIO_ctrl(cbio, BIO_C_SET_CONNECT, 0, NULL);
+
+    if (BIO_do_connect(cbio) <= 0) {
+        BIO_free(cbio);
+        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+        return -2;
+    }
+
+    char request_body[512];
+    snprintf(request_body, sizeof(request_body),
+             "{\"license_id\":\"%s\",\"action\":\"check\"}", license_id);
+
+    char http_request[1024];
+    snprintf(http_request, sizeof(http_request),
+             "POST /revocation/check HTTP/1.1\r\n"
+             "Host: %s\r\n"
+             "Content-Type: application/json\r\n"
+             "Content-Length: %zu\r\n"
+             "Connection: close\r\n\r\n%s",
+             ocsp_url, strlen(request_body), request_body);
+
+    BIO_write(cbio, http_request, (int)strlen(http_request));
+
+    char response[4096] = {0};
+    int bytes_read = BIO_read(cbio, response, sizeof(response) - 1);
+    BIO_free(cbio);
+
+    if (bytes_read <= 0) {
+        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+        return -2;
+    }
+    response[bytes_read] = '\0';
+
+    const char* body = strstr(response, "\r\n\r\n");
+    if (body) {
+        body += 4;
+    } else {
+        body = response;
+    }
+
+    if (strstr(body, "\"revoked\":true") || strstr(body, "\"status\":\"revoked\"")) {
+        result->status = AGENTOS_REVOCATION_REVOKED;
+        const char* reason_start = strstr(body, "\"reason\":\"");
+        if (reason_start) {
+            reason_start += 10;
+            const char* reason_end = strchr(reason_start, '"');
+            if (reason_end) {
+                size_t rlen = (size_t)(reason_end - reason_start);
+                if (rlen >= sizeof(result->revocation_reason)) rlen = sizeof(result->revocation_reason) - 1;
+                memcpy(result->revocation_reason, reason_start, rlen);
+                result->revocation_reason[rlen] = '\0';
+            }
+        }
+        return 1;
+    }
+
+    if (strstr(body, "\"revoked\":false") || strstr(body, "\"status\":\"valid\"")) {
+        result->status = AGENTOS_REVOCATION_VALID;
+        return 0;
+    }
+
+    result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+    return -3;
+}
+#endif
+
+int agentos_license_check_revocation(agentos_revocation_result_t* result) {
+    if (!result) return -1;
+
+    memset(result, 0, sizeof(*result));
+    result->status = AGENTOS_REVOCATION_UNKNOWN;
+
+    if (!g_license_initialized || !g_license_status.valid) {
+        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+        return 0;
+    }
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    time_t now = time(NULL);
+    if (g_revocation_ctx.cached_status != AGENTOS_REVOCATION_UNKNOWN &&
+        (now - g_revocation_ctx.last_revocation_check) < AGENTOS_REVOCATION_CHECK_INTERVAL_SEC) {
+        result->status = g_revocation_ctx.cached_status;
+        result->last_checked = g_revocation_ctx.last_revocation_check;
+        strncpy(result->revocation_reason, g_revocation_ctx.cached_reason,
+                sizeof(result->revocation_reason) - 1);
+#ifdef _WIN32
+        LeaveCriticalSection(&g_license_cs);
+#else
+        pthread_mutex_unlock(&g_license_mutex);
+#endif
+        return 0;
+    }
+
+    int crl_revoked = check_crl_revocation(g_license_status.license_id);
+    if (crl_revoked > 0) {
+        result->status = AGENTOS_REVOCATION_REVOKED;
+        result->last_checked = now;
+        for (size_t i = 0; i < g_revocation_ctx.count; i++) {
+            if (strcmp(g_revocation_ctx.entries[i].license_id, g_license_status.license_id) == 0) {
+                strncpy(result->revocation_reason, g_revocation_ctx.entries[i].reason,
+                        sizeof(result->revocation_reason) - 1);
+                break;
+            }
+        }
+    } else if (g_revocation_ctx.ocsp_url[0] != '\0') {
+#ifdef AGENTOS_USE_OPENSSL
+        perform_ocsp_check(g_license_status.license_id, g_revocation_ctx.ocsp_url, result);
+#else
+        result->status = AGENTOS_REVOCATION_VALID;
+        result->last_checked = now;
+#endif
+    } else {
+        result->status = AGENTOS_REVOCATION_VALID;
+        result->last_checked = now;
+    }
+
+    g_revocation_ctx.cached_status = result->status;
+    g_revocation_ctx.last_revocation_check = now;
+    strncpy(g_revocation_ctx.cached_reason, result->revocation_reason,
+            sizeof(g_revocation_ctx.cached_reason) - 1);
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
+    return 0;
+}
+
+int agentos_license_is_revoked(void) {
+    agentos_revocation_result_t result;
+    if (agentos_license_check_revocation(&result) != 0) return 0;
+    return (result.status == AGENTOS_REVOCATION_REVOKED) ? 1 : 0;
+}
+
+/* ========== 使用量计量与配额限制实现 ========== */
+
+static void metering_set_limits_for_level(agentos_license_level_t level) {
+    switch (level) {
+        case AGENTOS_LICENSE_TRIAL:
+            g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS] = AGENTOS_TRIAL_MAX_RECORDS;
+            g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS] = 1000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES] = 10 * 1024 * 1024;
+            g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 384;
+            g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS] = 500;
+            g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS] = 500;
+            g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS] = 0;
+            g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS] = 50;
+            break;
+        case AGENTOS_LICENSE_PRO:
+            g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS] = 100000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS] = 1000000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES] = 1024 * 1024 * 1024;
+            g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 1536;
+            g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS] = 1000000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS] = 500000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS] = 100000;
+            g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS] = 100000;
+            break;
+        case AGENTOS_LICENSE_ENTERPRISE:
+            g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES] = 100ULL * 1024 * 1024 * 1024;
+            g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 8192;
+            g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS] = AGENTOS_QUOTA_UNLIMITED;
+            break;
+        case AGENTOS_LICENSE_ENTERPRISE_PLUS:
+            for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+                g_metering_ctx.quota.limits[i] = AGENTOS_QUOTA_UNLIMITED;
+            }
+            break;
+        default:
+            g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS] = AGENTOS_TRIAL_MAX_RECORDS;
+            for (int i = 1; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+                g_metering_ctx.quota.limits[i] = 0;
+            }
+            break;
+    }
+}
+
+int agentos_metering_init(void) {
+    if (g_metering_ctx.initialized) return 0;
+
+    memset(&g_metering_ctx.quota, 0, sizeof(g_metering_ctx.quota));
+
+    agentos_license_level_t level = g_license_status.level;
+    metering_set_limits_for_level(level);
+
+    g_metering_ctx.initialized = 1;
+    return 0;
+}
+
+void agentos_metering_shutdown(void) {
+    if (g_metering_ctx.persist_path[0] != '\0') {
+        agentos_metering_persist(g_metering_ctx.persist_path);
+    }
+    memset(&g_metering_ctx, 0, sizeof(g_metering_ctx));
+}
+
+int agentos_metering_increment(agentos_meter_type_t type, uint64_t count) {
+    if (!g_metering_ctx.initialized) return -1;
+    if (type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    g_metering_ctx.quota.usage[type] += count;
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
+    return 0;
+}
+
+int agentos_metering_check_quota(agentos_meter_type_t type) {
+    if (!g_metering_ctx.initialized) return -1;
+    if (type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
+
+    if (g_metering_ctx.quota.limits[type] == AGENTOS_QUOTA_UNLIMITED) return 0;
+
+    return (g_metering_ctx.quota.usage[type] >= g_metering_ctx.quota.limits[type]) ? -1 : 0;
+}
+
+uint64_t agentos_metering_get_usage(agentos_meter_type_t type) {
+    if (!g_metering_ctx.initialized || type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS)
+        return 0;
+    return g_metering_ctx.quota.usage[type];
+}
+
+uint64_t agentos_metering_get_limit(agentos_meter_type_t type) {
+    if (!g_metering_ctx.initialized || type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS)
+        return 0;
+    return g_metering_ctx.quota.limits[type];
+}
+
+const agentos_quota_t* agentos_metering_get_quota(void) {
+    if (!g_metering_ctx.initialized) return NULL;
+    return &g_metering_ctx.quota;
+}
+
+int agentos_metering_persist(const char* path) {
+    if (!path || !g_metering_ctx.initialized) return -1;
+
+    FILE* fp = fopen(path, "w");
+    if (!fp) return -2;
+
+    fprintf(fp, "# MemoryRovol Usage Metering v%d\n", AGENTOS_METERING_VERSION);
+    fprintf(fp, "# Auto-generated - do not edit manually\n");
+    fprintf(fp, "license_id=%s\n", g_license_status.license_id);
+    fprintf(fp, "timestamp=%llu\n", (unsigned long long)time(NULL));
+
+    static const char* meter_names[] = {
+        "records", "api_calls", "storage_bytes", "vector_dimension",
+        "retrieval_ops", "embedding_ops", "forgetting_ops", "llm_calls"
+    };
+
+    for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+        fprintf(fp, "usage_%s=%llu\n", meter_names[i],
+                (unsigned long long)g_metering_ctx.quota.usage[i]);
+        fprintf(fp, "limit_%s=%llu\n", meter_names[i],
+                (unsigned long long)g_metering_ctx.quota.limits[i]);
+    }
+
+    size_t data_len = 0;
+    char data_buf[1024];
+    FILE* mem_fp = fmemopen(data_buf, sizeof(data_buf), "w");
+    if (mem_fp) {
+        fprintf(mem_fp, "license_id=%s\n", g_license_status.license_id);
+        for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+            fprintf(mem_fp, "usage_%s=%llu\n", meter_names[i],
+                    (unsigned long long)g_metering_ctx.quota.usage[i]);
+        }
+        fflush(mem_fp);
+        data_len = (size_t)ftell(mem_fp);
+        fclose(mem_fp);
+    }
+
+    uint32_t crc = crc32_compute((const unsigned char*)data_buf, data_len);
+    fprintf(fp, "crc32=%08x\n", crc);
+
+    fclose(fp);
+    return 0;
+}
+
+int agentos_metering_restore(const char* path) {
+    if (!path || !g_metering_ctx.initialized) return -1;
+
+    FILE* fp = fopen(path, "r");
+    if (!fp) return -2;
+
+    char line[256];
+    uint64_t restored_usage[AGENTOS_METERING_MAX_DIMENSIONS] = {0};
+    char stored_license_id[64] = {0};
+    uint32_t stored_crc = 0;
+
+    static const char* meter_names[] = {
+        "records", "api_calls", "storage_bytes", "vector_dimension",
+        "retrieval_ops", "embedding_ops", "forgetting_ops", "llm_calls"
+    };
+
+    char verify_buf[1024];
+    size_t verify_len = 0;
+    FILE* mem_fp = fmemopen(verify_buf, sizeof(verify_buf), "w");
+
+    while (fgets(line, sizeof(line), fp)) {
+        if (line[0] == '#' || line[0] == '\n') continue;
+
+        char* nl = strchr(line, '\n');
+        if (nl) *nl = '\0';
+
+        if (strncmp(line, "license_id=", 11) == 0) {
+            strncpy(stored_license_id, line + 11, sizeof(stored_license_id) - 1);
+            if (mem_fp) fprintf(mem_fp, "%s\n", line);
+        } else if (strncmp(line, "crc32=", 6) == 0) {
+            stored_crc = (uint32_t)strtoul(line + 6, NULL, 16);
+        } else if (strncmp(line, "timestamp=", 10) == 0) {
+            continue;
+        } else {
+            for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+                char prefix_usage[64], prefix_limit[64];
+                snprintf(prefix_usage, sizeof(prefix_usage), "usage_%s=", meter_names[i]);
+                snprintf(prefix_limit, sizeof(prefix_limit), "limit_%s=", meter_names[i]);
+
+                if (strncmp(line, prefix_usage, strlen(prefix_usage)) == 0) {
+                    restored_usage[i] = strtoull(line + strlen(prefix_usage), NULL, 10);
+                    if (mem_fp) fprintf(mem_fp, "%s\n", line);
+                }
+            }
+        }
+    }
+    fclose(fp);
+
+    if (mem_fp) {
+        fflush(mem_fp);
+        verify_len = (size_t)ftell(mem_fp);
+        fclose(mem_fp);
+    }
+
+    if (stored_crc != 0 && verify_len > 0) {
+        uint32_t actual_crc = crc32_compute((const unsigned char*)verify_buf, verify_len);
+        if (actual_crc != stored_crc) {
+            return -3;
+        }
+    }
+
+    if (stored_license_id[0] != '\0' &&
+        strcmp(stored_license_id, g_license_status.license_id) != 0) {
+        return -4;
+    }
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    memcpy(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage));
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
+    return 0;
+}
+
+int agentos_metering_reset(void) {
+    if (!g_metering_ctx.initialized) return -1;
+
+#ifdef _WIN32
+    EnterCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_lock(&g_license_mutex);
+#endif
+
+    memset(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
+
+#ifdef _WIN32
+    LeaveCriticalSection(&g_license_cs);
+#else
+    pthread_mutex_unlock(&g_license_mutex);
+#endif
+
     return 0;
 }
 

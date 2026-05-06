@@ -115,6 +115,9 @@ add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
 
 # 独立构建模式：编译 AgentOS 平台工具源文件
 if(NOT TARGET agentos_atoms)
+    if(NOT AGENTOS_ROOT)
+        set(AGENTOS_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../")
+    endif()
     set(AGENTOS_PLATFORM_SOURCES
         ${AGENTOS_ROOT}/AgentOS/agentos/commons/platform/platform.c
         ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/memory/src/memory.c

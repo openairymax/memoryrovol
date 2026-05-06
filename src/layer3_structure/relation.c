@@ -20,21 +20,6 @@
 
 
 
-static float* random_unit_vector(size_t dim) {
-    float* vec = (float*)AGENTOS_MALLOC(dim * sizeof(float));
-    if (!vec) return NULL;
-    float norm = 0;
-    for (size_t i = 0; i < dim; i++) {
-        vec[i] = (float)agentos_random_float() * 2.0f - 1.0f;
-        norm += vec[i] * vec[i];
-    }
-    if (norm > 0) {
-        float inv = 1.0f / sqrtf(norm);
-        for (size_t i = 0; i < dim; i++) vec[i] *= inv;
-    }
-    return vec;
-}
-
 static const char* create_relations_table_sql =
     "CREATE TABLE IF NOT EXISTS relations ("
     "from_id TEXT,"
@@ -66,9 +51,9 @@ agentos_relation_encoder_t* agentos_relation_encoder_create(
     }
 
     size_t dim = binder->dimension;
-    enc->role_subject = random_unit_vector(dim);
-    enc->role_predicate = random_unit_vector(dim);
-    enc->role_object = random_unit_vector(dim);
+    enc->role_subject = deterministic_basis_vector(dim, 0);
+    enc->role_predicate = deterministic_basis_vector(dim, 1);
+    enc->role_object = deterministic_basis_vector(dim, 2);
 
     if (!enc->role_subject || !enc->role_predicate || !enc->role_object) {
         if (enc->role_subject) AGENTOS_FREE(enc->role_subject);
@@ -196,23 +181,29 @@ agentos_error_t agentos_relation_encode_event(
         float from_vec_buf[768];
         float to_vec_buf[768];
         size_t vec_dim = dim > 768 ? 768 : dim;
-        for (size_t j = 0; j < vec_dim; j++) {
-            from_vec_buf[j] = (float)agentos_random_float() * 0.01f - 0.005f;
-            to_vec_buf[j] = (float)agentos_random_float() * 0.01f - 0.005f;
-        }
+        memset(from_vec_buf, 0, sizeof(float) * vec_dim);
+        memset(to_vec_buf, 0, sizeof(float) * vec_dim);
 
         if (rel->from_id) {
             const char* id_str = rel->from_id;
             size_t id_len = strlen(id_str);
             for (size_t j = 0; j < vec_dim; j++) {
-                from_vec_buf[j] += (float)(id_str[j % id_len] * 0.001);
+                from_vec_buf[j] = (float)(id_str[j % id_len]) / 255.0f;
+            }
+        } else {
+            for (size_t j = 0; j < vec_dim; j++) {
+                from_vec_buf[j] = (float)(j + 1) / (float)vec_dim * 0.1f;
             }
         }
         if (rel->to_id) {
             const char* id_str = rel->to_id;
             size_t id_len = strlen(id_str);
             for (size_t j = 0; j < vec_dim; j++) {
-                to_vec_buf[j] += (float)(id_str[j % id_len] * 0.001);
+                to_vec_buf[j] = (float)(id_str[j % id_len]) / 255.0f;
+            }
+        } else {
+            for (size_t j = 0; j < vec_dim; j++) {
+                to_vec_buf[j] = (float)(j + 1) / (float)vec_dim * 0.1f;
             }
         }
 

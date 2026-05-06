@@ -106,7 +106,7 @@ agentos_error_t agentos_layer1_raw_create_async(
 #else
         else {
             snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
-                     "/tmp/agentos_l1_test_XXXXXX");
+                     AGENTOS_TMP_DIR "/agentos_l1_test_XXXXXX");
         }
 #endif
 

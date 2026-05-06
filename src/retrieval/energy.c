@@ -36,8 +36,7 @@ float agentos_energy_memory(
     if (!forgetting || !record_id) return 0.0f;
     float weight = 0.0f;
     if (agentos_forgetting_get_weight(forgetting, record_id, &weight) == AGENTOS_SUCCESS) {
-        // 能量 = 1 - 权重（权重高则能量低，稳定）
         return 1.0f - weight;
     }
-    return 0.5f; // 默认
+    return 0.0f;
 }

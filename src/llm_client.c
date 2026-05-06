@@ -11,6 +11,7 @@
  */
 
 #include "../include/llm_client.h"
+#include "../include/license.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
@@ -188,9 +189,36 @@ agentos_error_t agentos_llm_complete(
     }
 
     resp->text = response_text;
-    resp->usage_tokens = strlen(response_text) / 4; /* 近似估算：平均每个token 4个字符 */
-    resp->total_tokens = resp->usage_tokens + 100;  /* 粗略估算总token数 */
-    resp->finish_reason = 1;  /* 假设正常完成 */
+    resp->usage_tokens = 0;
+    resp->total_tokens = 0;
+    resp->finish_reason = 1;
+
+#ifdef AGENTOS_HAS_CJSON
+    cJSON* resp_json = cJSON_Parse(response_text);
+    if (resp_json) {
+        cJSON* usage = cJSON_GetObjectItem(resp_json, "usage");
+        if (usage) {
+            cJSON* pt = cJSON_GetObjectItem(usage, "prompt_tokens");
+            cJSON* ct = cJSON_GetObjectItem(usage, "completion_tokens");
+            cJSON* tt = cJSON_GetObjectItem(usage, "total_tokens");
+            if (pt && cJSON_IsNumber(pt)) resp->usage_tokens = (uint32_t)pt->valuedouble;
+            if (ct && cJSON_IsNumber(ct)) resp->usage_tokens += (uint32_t)ct->valuedouble;
+            if (tt && cJSON_IsNumber(tt)) resp->total_tokens = (uint32_t)tt->valuedouble;
+            else resp->total_tokens = resp->usage_tokens;
+        }
+        cJSON* choices = cJSON_GetObjectItem(resp_json, "choices");
+        if (choices && cJSON_IsArray(choices) && cJSON_GetArraySize(choices) > 0) {
+            cJSON* first = cJSON_GetArrayItem(choices, 0);
+            cJSON* fr = cJSON_GetObjectItem(first, "finish_reason");
+            if (fr && cJSON_IsString(fr)) {
+                if (strcmp(fr->valuestring, "stop") == 0) resp->finish_reason = 1;
+                else if (strcmp(fr->valuestring, "length") == 0) resp->finish_reason = 2;
+                else resp->finish_reason = 0;
+            }
+        }
+        cJSON_Delete(resp_json);
+    }
+#endif
 
     *out_response = resp;
     return AGENTOS_SUCCESS;
@@ -248,6 +276,9 @@ agentos_error_t agentos_llm_service_call(
         return AGENTOS_ENOTINIT;
     }
 
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+    if (agentos_metering_check_quota(AGENTOS_METER_LLM_CALLS) < 0) return AGENTOS_ELICENSE;
+
     /* 严格模式：无CURL支持时返回明确错误 (SEC-017) */
     if (!service->curl) {
         AGENTOS_LOG_ERROR("LLM service call attempted but CURL not available");
@@ -262,6 +293,7 @@ agentos_error_t agentos_llm_service_call(
     /* 构建请求 JSON */
     cJSON* root = cJSON_CreateObject();
     if (!root) {
+        AGENTOS_FREE(url);
         return AGENTOS_ENOMEM;
     }
     cJSON_AddStringToObject(root, "model", service->config.model_name);
@@ -367,6 +399,8 @@ agentos_error_t agentos_llm_service_call(
     if (!*out_response) {
         return AGENTOS_ENOMEM;
     }
+
+    agentos_metering_increment(AGENTOS_METER_LLM_CALLS, 1);
 
     return AGENTOS_SUCCESS;
 }
@@ -869,8 +903,8 @@ cleanup_fail:
     agentos_mc_destroy(meta);
     agentos_tc_chain_stop(chain);
     agentos_tc_chain_destroy(chain);
-    result->final_output = AGENTOS_STRDUP("(dual-think failed)");
-    result->final_output_len = 17;
+    result->final_output = NULL;
+    result->final_output_len = 0;
     *out_result = result;
     return err;
 }

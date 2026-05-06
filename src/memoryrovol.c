@@ -143,7 +143,13 @@ agentos_error_t agentos_memoryrov_init(
         }
     }
 
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    if (err != AGENTOS_SUCCESS || !handle->meta_db) {
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return AGENTOS_ENOMEM;
+    }
 
     if (!agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
         handle->forgetting = NULL;
@@ -162,6 +168,7 @@ agentos_error_t agentos_memoryrov_init(
             agentos_knowledge_graph_destroy(handle->l3_struct);
             agentos_layer2_feature_destroy(handle->l2_feature);
             agentos_layer1_raw_destroy(handle->l1_raw);
+            agentos_raw_metadata_db_destroy(handle->meta_db);
             AGENTOS_FREE(handle);
             return AGENTOS_ENOMEM;
         }
@@ -314,6 +321,10 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
         agentos_license_trial_delay();
     }
 
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+
+    if (agentos_metering_check_quota(AGENTOS_METER_RECORDS) < 0) return AGENTOS_ELICENSE;
+
     char id[64];
     
 #ifdef AGENTOS_HAS_UUID
@@ -331,19 +342,23 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
         return err;
     }
 
-    /* 添加到 L2 特征层 */
     err = agentos_layer2_feature_add(handle->l2_feature, id, content);
     if (err != AGENTOS_SUCCESS) {
+        agentos_layer1_raw_delete(handle->l1_raw, id);
         return err;
     }
 
-    /* 添加到 L3 结构层（作为实体） */
     if (handle->l3_struct) {
         err = agentos_knowledge_graph_add_entity(handle->l3_struct, id);
         if (err != AGENTOS_SUCCESS) {
+            agentos_layer2_feature_remove(handle->l2_feature, id);
+            agentos_layer1_raw_delete(handle->l1_raw, id);
             return err;
         }
     }
+
+    agentos_metering_increment(AGENTOS_METER_RECORDS, 1);
+    agentos_metering_increment(AGENTOS_METER_STORAGE_BYTES, (uint64_t)content_len);
 
     return AGENTOS_SUCCESS;
 }
@@ -468,7 +483,10 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
                 if (rule_text) AGENTOS_FREE(rule_text);
             }
 
-            if (sim_ids) AGENTOS_FREE(sim_ids);
+            if (sim_ids) {
+                for (size_t si = 0; si < sim_count; si++) AGENTOS_FREE(sim_ids[si]);
+                AGENTOS_FREE(sim_ids);
+            }
             if (sim_scores) AGENTOS_FREE(sim_scores);
             AGENTOS_FREE(data);
         }
@@ -537,7 +555,7 @@ agentos_error_t agentos_memoryrov_retrieve(agentos_memoryrov_handle_t* handle,
 
     /* 填充结果 */
     for (size_t i = 0; i < result_count; i++) {
-        (*out_results)[i].record_id = AGENTOS_STRDUP(result_ids[i]);
+        (*out_results)[i].record_id = result_ids[i] ? AGENTOS_STRDUP(result_ids[i]) : NULL;
         if (!(*out_results)[i].record_id) {
             for (size_t j = 0; j < i; j++) {
                 AGENTOS_FREE((*out_results)[j].record_id);
@@ -604,6 +622,10 @@ agentos_error_t agentos_memoryrov_write_raw(
         agentos_sleep_ms(AGENTOS_TRIAL_DELAY_SEC * 1000);
     }
 
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+
+    if (agentos_metering_check_quota(AGENTOS_METER_RECORDS) < 0) return AGENTOS_ELICENSE;
+
     char id[64];
 #ifdef AGENTOS_HAS_UUID
     agentos_uuid_error_t uuid_err = agentos_uuid_with_prefix("raw_", id, sizeof(id));
@@ -619,16 +641,17 @@ agentos_error_t agentos_memoryrov_write_raw(
     }
     *out_record_id = AGENTOS_STRDUP(id);
     if (!*out_record_id) {
+        agentos_layer1_raw_delete(handle->l1_raw, id);
         return AGENTOS_ENOMEM;
     }
 
     if (metadata && metadata[0] && handle->meta_db) {
         agentos_raw_metadata_t meta;
         memset(&meta, 0, sizeof(meta));
-        meta.record_id = id;
+        meta.record_id = AGENTOS_STRDUP(id);
         meta.data_len = len;
         meta.data_size = len;
-        meta.content_type = (char*)metadata;
+        meta.content_type = AGENTOS_STRDUP(metadata);
         meta.created_ns = agentos_time_ns();
         meta.modified_ns = meta.created_ns;
         meta.last_access = meta.created_ns;
@@ -637,6 +660,9 @@ agentos_error_t agentos_memoryrov_write_raw(
         meta.importance = 1.0;
         agentos_raw_metadata_db_upsert(handle->meta_db, &meta);
     }
+
+    agentos_metering_increment(AGENTOS_METER_RECORDS, 1);
+    agentos_metering_increment(AGENTOS_METER_STORAGE_BYTES, (uint64_t)len);
 
     return AGENTOS_SUCCESS;
 }
@@ -752,7 +778,7 @@ agentos_error_t agentos_memoryrov_mount(
         agentos_raw_metadata_t* existing = NULL;
         agentos_raw_metadata_db_query(handle->meta_db, record_id, &existing);
         if (existing) {
-            existing->source = (char*)context;
+            existing->source = AGENTOS_STRDUP(context);
             existing->access_count++;
             existing->last_access = agentos_time_ns();
             agentos_raw_metadata_db_upsert(handle->meta_db, existing);
@@ -760,8 +786,8 @@ agentos_error_t agentos_memoryrov_mount(
         } else {
             agentos_raw_metadata_t meta;
             memset(&meta, 0, sizeof(meta));
-            meta.record_id = (char*)record_id;
-            meta.source = (char*)context;
+            meta.record_id = AGENTOS_STRDUP(record_id);
+            meta.source = AGENTOS_STRDUP(context);
             meta.data_len = len;
             meta.data_size = len;
             meta.access_count = 1;

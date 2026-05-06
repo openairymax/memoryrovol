@@ -28,11 +28,13 @@ static float* sinusoidal_position(size_t index, size_t dim) {
     return vec;
 }
 
-static float* random_position(size_t index, size_t dim) {
+static float* linear_position(size_t index, size_t dim) {
     float* vec = (float*)AGENTOS_MALLOC(dim * sizeof(float));
     if (!vec) return NULL;
+    float base = (float)index * 0.01f;
     for (size_t i = 0; i < dim; i++) {
-        vec[i] = (float)agentos_random_float() * 2.0f - 1.0f;
+        float theta = (float)(i + 1) / (float)dim;
+        vec[i] = base + sinf(theta * 3.14159265358979f) + cosf(theta * 2.718281828f * (float)index);
     }
     return vec;
 }
@@ -64,7 +66,7 @@ agentos_sequence_encoder_t* agentos_sequence_encoder_create(
         if (position_encoding == 1) {
             enc->position_vectors[i] = sinusoidal_position(i, dim);
         } else {
-            enc->position_vectors[i] = random_position(i, dim);
+            enc->position_vectors[i] = linear_position(i, dim);
         }
         if (!enc->position_vectors[i]) {
             for (size_t j = 0; j < i; j++) AGENTOS_FREE(enc->position_vectors[j]);

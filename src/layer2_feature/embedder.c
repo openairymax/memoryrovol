@@ -440,9 +440,7 @@ static size_t generate_local_embedding(const char* text, float** out_embedding, 
 static size_t generate_sentence_transformers_embedding(const char* text, float** out_embedding, int dimension) {
     if (!text || dimension <= 0) return 0;
 
-    /* Sentence-Transformers via local ONNX runtime or HTTP API */
-    /* Currently uses enhanced TF-IDF as local fallback */
-    /* In production, this would load an ONNX model and run inference */
+    AGENTOS_LOG_WARN("Sentence-Transformers model not loaded, using hash-based fallback (no semantic quality)");
 
     float* emb = (float*)AGENTOS_CALLOC(dimension, sizeof(float));
     if (!emb) return 0;

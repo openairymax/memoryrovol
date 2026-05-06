@@ -75,9 +75,34 @@ agentos_error_t agentos_forgetting_create(
         eng->manager.min_access = 1;
         eng->manager.check_interval_sec = 3600;
 #ifdef _WIN32
-        eng->manager.archive_path = AGENTOS_STRDUP("C:\\ProgramData\\AgentOS\\archive");
+        {
+            const char* progdata = getenv("PROGRAMDATA");
+            if (progdata && *progdata) {
+                char buf[512];
+                snprintf(buf, sizeof(buf), "%s\\AgentOS\\archive", progdata);
+                eng->manager.archive_path = AGENTOS_STRDUP(buf);
+            } else {
+                eng->manager.archive_path = AGENTOS_STRDUP("AgentOS\\archive");
+            }
+        }
 #else
-        eng->manager.archive_path = AGENTOS_STRDUP("/var/agentos/archive");
+        {
+            const char* xdg = getenv("XDG_DATA_HOME");
+            if (xdg && *xdg) {
+                char buf[512];
+                snprintf(buf, sizeof(buf), "%s/agentos/archive", xdg);
+                eng->manager.archive_path = AGENTOS_STRDUP(buf);
+            } else {
+                const char* home = getenv("HOME");
+                if (home && *home) {
+                    char buf[512];
+                    snprintf(buf, sizeof(buf), "%s/.local/share/agentos/archive", home);
+                    eng->manager.archive_path = AGENTOS_STRDUP(buf);
+                } else {
+                    eng->manager.archive_path = AGENTOS_STRDUP("agentos/archive");
+                }
+            }
+        }
 #endif
     }
 

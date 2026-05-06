@@ -272,7 +272,29 @@ agentos_error_t agentos_memory_optimizer_defragment(
 
     agentos_mutex_lock(opt->lock);
     opt->defrag_operations++;
+
+    memory_block_header_t* block = pool->used_list;
+    size_t compacted = 0;
+    while (block) {
+        memory_block_header_t* next = block->next;
+        if (!block->in_use) {
+            if (block->prev) block->prev->next = next;
+            else pool->used_list = next;
+            if (next) next->prev = block->prev;
+
+            block->next = pool->free_list;
+            block->prev = NULL;
+            if (pool->free_list) pool->free_list->prev = block;
+            pool->free_list = block;
+            compacted++;
+        }
+        block = next;
+    }
+
     agentos_mutex_unlock(opt->lock);
+
+    AGENTOS_LOG_INFO("Defragmented pool %u: %zu blocks compacted (frag=%.1f%%)",
+                     pool_id, compacted, frag * 100);
 
     return AGENTOS_SUCCESS;
 }
