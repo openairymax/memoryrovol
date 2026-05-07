@@ -36,6 +36,7 @@ typedef enum {
     EMBEDDER_OPENAI,
     EMBEDDER_DEEPSEEK,
     EMBEDDER_SENTENCE_TRANSFORMERS,
+    EMBEDDER_ONNX_RUNTIME,
     EMBEDDER_LOCAL
 } embedder_type_t;
 
@@ -67,6 +68,9 @@ typedef struct embedder_instance {
     char* api_key;
     char* base_url;
     int dimension;
+    char* model_path;
+    int enable_fallback;
+    float timeout_sec;
     agentos_mutex_t* lock;
 } embedder_instance_t;
 
@@ -504,6 +508,107 @@ static size_t generate_sentence_transformers_embedding(const char* text, float**
     return (size_t)dimension;
 }
 
+static size_t generate_onnx_embedding(const char* text, float** out_embedding, int dimension) {
+    if (!text || dimension <= 0) return 0;
+
+#ifdef AGENTOS_HAS_ONNXRUNTIME
+    if (g_embedder && g_embedder->model_path) {
+        OrtEnv* env = NULL;
+        OrtSession* session = NULL;
+        OrtSessionOptions* opts = NULL;
+
+        const OrtApi* ort = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+        if (!ort) goto onnx_fallback;
+
+        if (ort->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "memoryrovol", &env) != NULL)
+            goto onnx_fallback;
+        if (ort->CreateSessionOptions(&opts) != NULL)
+            goto onnx_fallback;
+        if (ort->SetIntraOpNumThreads(opts, 1) != NULL)
+            goto onnx_fallback;
+        if (ort->CreateSession(env, g_embedder->model_path, opts, &session) != NULL)
+            goto onnx_fallback;
+
+        size_t text_len = strlen(text);
+        const char* input_names[] = {"input_ids"};
+        const char* output_names[] = {"last_hidden_state"};
+
+        OrtValue* input_tensor = NULL;
+        int64_t input_shape[] = {1, (int64_t)text_len};
+        int64_t* input_ids = (int64_t*)AGENTOS_CALLOC(text_len, sizeof(int64_t));
+        if (!input_ids) goto onnx_fallback;
+
+        for (size_t i = 0; i < text_len; i++) {
+            input_ids[i] = (int64_t)(unsigned char)text[i];
+        }
+
+        OrtMemoryInfo* mem_info = NULL;
+        if (ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mem_info) != NULL) {
+            AGENTOS_FREE(input_ids);
+            goto onnx_fallback;
+        }
+
+        if (ort->CreateTensorWithDataAsOrtValue(
+                mem_info, input_ids, text_len * sizeof(int64_t),
+                input_shape, 2, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
+                &input_tensor) != NULL) {
+            AGENTOS_FREE(input_ids);
+            ort->ReleaseMemoryInfo(mem_info);
+            goto onnx_fallback;
+        }
+
+        AGENTOS_FREE(input_ids);
+        ort->ReleaseMemoryInfo(mem_info);
+
+        OrtValue* output_tensor = NULL;
+        if (ort->Run(session, NULL, input_names, (const OrtValue* const*)&input_tensor, 1,
+                      output_names, 1, &output_tensor) != NULL) {
+            ort->ReleaseValue(input_tensor);
+            goto onnx_fallback;
+        }
+
+        float* output_data = NULL;
+        ort->GetTensorMutableData(output_tensor, (void**)&output_data);
+        if (!output_data) {
+            ort->ReleaseValue(input_tensor);
+            ort->ReleaseValue(output_tensor);
+            goto onnx_fallback;
+        }
+
+        float* emb = (float*)AGENTOS_MALLOC(dimension * sizeof(float));
+        if (emb) {
+            size_t model_dim = (size_t)dimension;
+            if (model_dim > (size_t)dimension) model_dim = (size_t)dimension;
+            memcpy(emb, output_data, model_dim * sizeof(float));
+
+            float norm = 0.0f;
+            for (int i = 0; i < dimension; i++) norm += emb[i] * emb[i];
+            if (norm > 0.0f) {
+                float inv_norm = 1.0f / sqrtf(norm);
+                for (int i = 0; i < dimension; i++) emb[i] *= inv_norm;
+            }
+            *out_embedding = emb;
+        }
+
+        ort->ReleaseValue(input_tensor);
+        ort->ReleaseValue(output_tensor);
+        ort->ReleaseSession(session);
+        ort->ReleaseSessionOptions(opts);
+        ort->ReleaseEnv(env);
+
+        return emb ? (size_t)dimension : 0;
+    }
+
+onnx_fallback:
+    if (session) ort->ReleaseSession(session);
+    if (opts) ort->ReleaseSessionOptions(opts);
+    if (env) ort->ReleaseEnv(env);
+#endif
+
+    AGENTOS_LOG_WARN("ONNX Runtime not available, using local hash fallback");
+    return generate_local_embedding(text, out_embedding, dimension);
+}
+
 /* 公共 API */
 agentos_error_t agentos_embedder_init(const char* api_key, const char* base_url, int dimension) {
     ensure_initialized();
@@ -547,10 +652,18 @@ agentos_error_t agentos_embedder_embed(const char* text, float** out_embedding, 
         case EMBEDDER_SENTENCE_TRANSFORMERS:
             dim = generate_sentence_transformers_embedding(text, &emb, g_embedder->dimension);
             break;
+        case EMBEDDER_ONNX_RUNTIME:
+            dim = generate_onnx_embedding(text, &emb, g_embedder->dimension);
+            break;
         case EMBEDDER_LOCAL:
         default:
             dim = generate_local_embedding(text, &emb, g_embedder->dimension);
             break;
+    }
+
+    if ((dim == 0 || !emb) && g_embedder->enable_fallback && g_embedder->type != EMBEDDER_LOCAL) {
+        AGENTOS_LOG_WARN("Embedder backend %d failed, falling back to local hash", g_embedder->type);
+        dim = generate_local_embedding(text, &emb, g_embedder->dimension);
     }
 
     if (dim == 0 || !emb) {
@@ -573,6 +686,10 @@ void agentos_embedder_cleanup(void) {
             AGENTOS_FREE(g_embedder->base_url);
             g_embedder->base_url = NULL;
         }
+        if (g_embedder->model_path) {
+            AGENTOS_FREE(g_embedder->model_path);
+            g_embedder->model_path = NULL;
+        }
         if (g_embedder->lock) {
             agentos_mutex_destroy(g_embedder->lock);
             g_embedder->lock = NULL;
@@ -585,4 +702,54 @@ void agentos_embedder_cleanup(void) {
         agentos_mutex_destroy(g_init_lock);
         g_init_lock = NULL;
     }
+
+    __atomic_store_n(&g_initialized, 0, __ATOMIC_RELEASE);
+}
+
+agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t* config) {
+    if (!config) return AGENTOS_EINVAL;
+
+    ensure_initialized();
+    if (!g_embedder) return AGENTOS_ENOMEM;
+
+    agentos_mutex_lock(g_embedder->lock);
+
+    g_embedder->type = (embedder_type_t)config->type;
+    g_embedder->dimension = config->dimension > 0 ? config->dimension : 384;
+    g_embedder->enable_fallback = config->enable_fallback;
+    g_embedder->timeout_sec = config->timeout_sec > 0 ? config->timeout_sec : 30.0f;
+
+    if (config->api_key) {
+        if (g_embedder->api_key) AGENTOS_FREE(g_embedder->api_key);
+        g_embedder->api_key = AGENTOS_STRDUP(config->api_key);
+    }
+
+    if (config->base_url) {
+        if (g_embedder->base_url) AGENTOS_FREE(g_embedder->base_url);
+        g_embedder->base_url = AGENTOS_STRDUP(config->base_url);
+    }
+
+    if (config->model_path) {
+        if (g_embedder->model_path) AGENTOS_FREE(g_embedder->model_path);
+        g_embedder->model_path = AGENTOS_STRDUP(config->model_path);
+    }
+
+    agentos_mutex_unlock(g_embedder->lock);
+    return AGENTOS_SUCCESS;
+}
+
+agentos_error_t agentos_embedder_set_type(agentos_embedder_type_t type) {
+    ensure_initialized();
+    if (!g_embedder) return AGENTOS_ENOMEM;
+
+    agentos_mutex_lock(g_embedder->lock);
+    g_embedder->type = (embedder_type_t)type;
+    agentos_mutex_unlock(g_embedder->lock);
+
+    return AGENTOS_SUCCESS;
+}
+
+agentos_embedder_type_t agentos_embedder_get_type(void) {
+    if (!g_embedder) return AGENTOS_EMBEDDER_LOCAL;
+    return (agentos_embedder_type_t)g_embedder->type;
 }

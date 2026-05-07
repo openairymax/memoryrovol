@@ -60,6 +60,8 @@ agentos_error_t agentos_forgetting_create(
 
     if (!layer1 || !out_engine) return AGENTOS_EINVAL;
 
+    MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING);
+
     agentos_forgetting_engine_t* eng = (agentos_forgetting_engine_t*)AGENTOS_CALLOC(1, sizeof(agentos_forgetting_engine_t));
     if (!eng) {
         AGENTOS_LOG_ERROR("Failed to allocate forgetting engine");
@@ -376,6 +378,8 @@ agentos_error_t agentos_forgetting_enable_adaptive(
     float learning_rate) {
     
     if (!engine) return AGENTOS_EINVAL;
+
+    MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING);
     
     agentos_mutex_lock(engine->lock);
     

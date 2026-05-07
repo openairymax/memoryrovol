@@ -56,9 +56,23 @@ agentos_error_t agentos_rule_generator_create(
         return AGENTOS_ENOMEM;
     }
     gen->system_prompt = AGENTOS_STRDUP(
-        "You are a pattern analyzer. Given a set of memory IDs that belong to the same cluster, "
-        "generate a JSON rule that captures the commons characteristics of this cluster. "
-        "The rule should have fields: 'name', 'description', 'condition', 'action', and 'confidence'.");
+        "You are a memory pattern analyzer for the AgentOS MemoryRovol system. "
+        "Your task is to analyze clusters of memory records and extract meaningful patterns.\n\n"
+        "Given a set of memory IDs that belong to the same semantic cluster, generate a JSON rule "
+        "that captures the common characteristics of this cluster.\n\n"
+        "The rule MUST be valid JSON with these fields:\n"
+        "- \"name\": A concise descriptive name for the pattern (string)\n"
+        "- \"description\": A detailed explanation of what this pattern represents (string)\n"
+        "- \"condition\": An object describing when this rule applies, with keys like "
+        "\"cluster_size\", \"similarity_threshold\", \"keyword_presence\" (object)\n"
+        "- \"action\": The recommended action when this pattern is detected, e.g. "
+        "\"consolidate\", \"archive\", \"prioritize\", \"link-related\" (string)\n"
+        "- \"confidence\": A float between 0 and 1 indicating rule reliability (number)\n\n"
+        "Guidelines:\n"
+        "- Larger clusters (>10) should have higher confidence\n"
+        "- If IDs suggest temporal patterns, note them in description\n"
+        "- Prefer specific, actionable rules over vague ones\n"
+        "- Output ONLY the JSON object, no additional text");
 
     *out_gen = gen;
     return AGENTOS_SUCCESS;
@@ -111,9 +125,35 @@ agentos_error_t agentos_rule_generator_from_cluster(
     }
 
     written = snprintf(prompt + pos, sizeof(prompt) - pos,
-        "\nGenerate a JSON rule with fields: name, description, condition, action, confidence(0-1).");
+        "\nAnalyze this cluster and generate a JSON rule. "
+        "Total cluster size: %zu. Output ONLY valid JSON.", count);
     if (written >= 0 && (size_t)written < sizeof(prompt) - pos) {
         pos += written;
+    }
+
+    if (gen->llm) {
+        char* llm_response = NULL;
+        agentos_error_t llm_err = agentos_llm_service_call(gen->llm, prompt, &llm_response);
+        if (llm_err == AGENTOS_SUCCESS && llm_response) {
+            const char* json_start = strchr(llm_response, '{');
+            if (json_start) {
+                const char* json_end = strrchr(json_start, '}');
+                if (json_end && json_end > json_start) {
+                    size_t json_len = (size_t)(json_end - json_start + 1);
+                    char* rule = AGENTOS_MALLOC(json_len + 1);
+                    if (rule) {
+                        memcpy(rule, json_start, json_len);
+                        rule[json_len] = '\0';
+                        *out_rule = rule;
+                        gen->rule_count++;
+                        AGENTOS_FREE(llm_response);
+                        agentos_mutex_unlock(gen->lock);
+                        return AGENTOS_SUCCESS;
+                    }
+                }
+            }
+            AGENTOS_FREE(llm_response);
+        }
     }
 
     {

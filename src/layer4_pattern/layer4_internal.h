@@ -9,6 +9,7 @@
 
 #include "layer4_pattern.h"
 #include "agentos.h"
+#include "llm_client.h"
 #include <stddef.h>
 #include <stdint.h>
 

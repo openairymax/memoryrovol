@@ -17,10 +17,12 @@
 #include "memoryrovol.h"
 #include "layer1_raw.h"
 #include "layer2_feature.h"
+#ifndef MEMORYROVOL_OSS
 #include "layer3_structure/layer3_internal.h"
 #include "layer4_pattern/layer4_internal.h"
-#include "retrieval.h"
 #include "forgetting/forgetting_internal.h"
+#endif
+#include "retrieval.h"
 #include "license.h"
 #include "agentos.h"
 #include "platform.h"
@@ -52,9 +54,15 @@
 struct agentos_memoryrov_handle {
     agentos_layer1_raw_t* l1_raw;           /**< L1 原始卷 */
     agentos_layer2_feature_t* l2_feature;    /**< L2 特征层 */
+#ifndef MEMORYROVOL_OSS
     agentos_knowledge_graph_t* l3_struct;   /**< L3 结构层（知识图谱） */
     agentos_rule_generator_t* l4_pattern;   /**< L4 模式层（规则生成器） */
     agentos_forgetting_engine_t* forgetting; /**< 遗忘模块 */
+#else
+    void* l3_struct;
+    void* l4_pattern;
+    void* forgetting;
+#endif
     agentos_raw_metadata_db_t* meta_db;     /**< 元数据数据库 */
     int initialized;                        /**< 初始化标志 */
 };
@@ -287,6 +295,7 @@ void agentos_memoryrov_destroy(agentos_memoryrov_handle_t* handle) {
     if (handle->meta_db) {
         agentos_raw_metadata_db_destroy(handle->meta_db);
     }
+#ifndef MEMORYROVOL_OSS
     if (handle->forgetting) {
         agentos_forgetting_destroy(handle->forgetting);
     }
@@ -297,6 +306,7 @@ void agentos_memoryrov_destroy(agentos_memoryrov_handle_t* handle) {
         agentos_binder_cleanup();
         agentos_knowledge_graph_destroy(handle->l3_struct);
     }
+#endif
     if (handle->l2_feature) {
         agentos_layer2_feature_destroy(handle->l2_feature);
     }
@@ -348,6 +358,7 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
         return err;
     }
 
+#ifndef MEMORYROVOL_OSS
     if (handle->l3_struct) {
         err = agentos_knowledge_graph_add_entity(handle->l3_struct, id);
         if (err != AGENTOS_SUCCESS) {
@@ -356,6 +367,7 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
             return err;
         }
     }
+#endif
 
     agentos_metering_increment(AGENTOS_METER_RECORDS, 1);
     agentos_metering_increment(AGENTOS_METER_STORAGE_BYTES, (uint64_t)content_len);
@@ -376,6 +388,7 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
     }
 
     /* ========== L3 语义关系抽取 ========== */
+#ifndef MEMORYROVOL_OSS
     if (handle->l3_struct) {
     for (size_t i = 0; i < count; i++) {
         void* data_i = NULL;
@@ -458,8 +471,10 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
         AGENTOS_FREE(data_i);
     }
     } /* end if (handle->l3_struct) */
+#endif
 
     /* ========== L4 规则挖掘 ========== */
+#ifndef MEMORYROVOL_OSS
     if (handle->l4_pattern && count >= 3) {
         /* 使用L2特征聚类驱动L4规则发现 */
         for (size_t i = 0; i < count; i++) {
@@ -491,12 +506,15 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t* handle, int
             AGENTOS_FREE(data);
         }
     }
+#endif
 
     /* ========== 遗忘裁剪 ========== */
+#ifndef MEMORYROVOL_OSS
     if (handle->forgetting && !force) {
         uint32_t pruned = 0;
         agentos_forgetting_prune(handle->forgetting, &pruned);
     }
+#endif
 
     if (ids) {
         agentos_free_string_array(ids, count);
@@ -602,8 +620,12 @@ agentos_error_t agentos_memoryrov_forget(agentos_memoryrov_handle_t* handle) {
 
     if (!handle->forgetting) return AGENTOS_SUCCESS;
 
+#ifndef MEMORYROVOL_OSS
     uint32_t pruned_count = 0;
     return agentos_forgetting_prune(handle->forgetting, &pruned_count);
+#else
+    return AGENTOS_SUCCESS;
+#endif
 }
 
 agentos_error_t agentos_memoryrov_write_raw(
@@ -731,14 +753,18 @@ agentos_error_t agentos_memoryrov_stats(
 
     size_t l3_entity_count = 0;
     size_t l3_relation_count = 0;
+#ifndef MEMORYROVOL_OSS
     if (handle->l3_struct) {
         agentos_knowledge_graph_stats(handle->l3_struct, &l3_entity_count, &l3_relation_count);
     }
+#endif
 
     size_t l4_rule_count = 0;
+#ifndef MEMORYROVOL_OSS
     if (handle->l4_pattern) {
         agentos_rule_generator_stats(handle->l4_pattern, &l4_rule_count);
     }
+#endif
 
     char buf[1024];
     int len = snprintf(buf, sizeof(buf),

@@ -51,6 +51,8 @@ agentos_error_t agentos_layer3_bind_entities(
     float weight) {
     if (!entity_a || !entity_b) return AGENTOS_EINVAL;
 
+    MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE);
+
     agentos_error_t err = ensure_binding_context();
     if (err != AGENTOS_SUCCESS) return err;
 
