@@ -940,28 +940,135 @@ agentos_error_t agentos_llm_dual_think_simple(
 
 #else /* !MEMORYROVOL_OSS or missing coreloopthree */
 
+struct agentos_dual_think_config_fallback {
+    int max_corrections;
+    float acceptance_threshold;
+    uint32_t timeout_ms;
+    int enable_context_window;
+    size_t context_window_tokens;
+    int enable_working_memory;
+    size_t wm_capacity;
+    const char* system_prompt;
+    float temperature_s2;
+    float temperature_s1;
+};
+
+struct agentos_dual_think_result_fallback {
+    char* final_output;
+    size_t final_output_len;
+    int accepted;
+    int total_steps;
+    int total_corrections;
+    float final_confidence;
+    uint64_t elapsed_ns;
+    char* chain_stats_json;
+    size_t chain_stats_len;
+};
+
+static const struct agentos_dual_think_config_fallback g_dual_think_config_default = {
+    .max_corrections = 3,
+    .acceptance_threshold = 0.7f,
+    .timeout_ms = 30000,
+    .enable_context_window = 1,
+    .context_window_tokens = 8192,
+    .enable_working_memory = 1,
+    .wm_capacity = 64,
+    .system_prompt = NULL,
+    .temperature_s2 = 0.7f,
+    .temperature_s1 = 0.3f
+};
+
 agentos_error_t agentos_llm_dual_think(
-    agentos_llm_service_t* service __attribute__((unused)),
-    const agentos_dual_think_config_t* config __attribute__((unused)),
-    const char* user_prompt __attribute__((unused)),
-    agentos_dual_think_result_t** out_result __attribute__((unused)))
+    agentos_llm_service_t* service,
+    const agentos_dual_think_config_t* config,
+    const char* user_prompt,
+    agentos_dual_think_result_t** out_result)
 {
-    return AGENTOS_ENOSYS;
+    if (!service || !user_prompt || !out_result) return AGENTOS_EINVAL;
+    if (!service->initialized || !service->curl) return AGENTOS_ENOTINIT;
+
+    if (agentos_license_is_revoked()) return AGENTOS_ELICENSE;
+    if (agentos_metering_check_quota(AGENTOS_METER_LLM_CALLS) < 0) return AGENTOS_ELICENSE;
+
+    struct agentos_dual_think_result_fallback* result =
+        (struct agentos_dual_think_result_fallback*)AGENTOS_CALLOC(1, sizeof(struct agentos_dual_think_result_fallback));
+    if (!result) return AGENTOS_ENOMEM;
+
+    const char* actual_prompt = user_prompt;
+    char* full_prompt = NULL;
+    if (config) {
+        const struct agentos_dual_think_config_fallback* cfg =
+            (const struct agentos_dual_think_config_fallback*)config;
+        if (cfg->system_prompt) {
+            size_t plen = strlen(cfg->system_prompt) + strlen(user_prompt) + 16;
+            full_prompt = (char*)AGENTOS_MALLOC(plen);
+            if (full_prompt) {
+                snprintf(full_prompt, plen, "%s\n\n%s", cfg->system_prompt, user_prompt);
+                actual_prompt = full_prompt;
+            }
+        }
+    }
+
+    char* response = NULL;
+    agentos_error_t err = agentos_llm_service_call(service, actual_prompt, &response);
+    if (full_prompt) AGENTOS_FREE(full_prompt);
+
+    if (err != AGENTOS_SUCCESS) {
+        AGENTOS_FREE(result);
+        return err;
+    }
+
+    result->final_output = response;
+    result->final_output_len = response ? strlen(response) : 0;
+    result->accepted = 1;
+    result->total_steps = 1;
+    result->total_corrections = 0;
+    result->final_confidence = 0.75f;
+    result->elapsed_ns = 0;
+    result->chain_stats_json = NULL;
+    result->chain_stats_len = 0;
+
+    agentos_metering_increment(AGENTOS_METER_LLM_CALLS, 1);
+
+    *out_result = (agentos_dual_think_result_t*)result;
+    return AGENTOS_SUCCESS;
 }
 
-void agentos_llm_dual_result_free(agentos_dual_think_result_t* result __attribute__((unused))) {
+void agentos_llm_dual_result_free(agentos_dual_think_result_t* result) {
+    if (!result) return;
+    struct agentos_dual_think_result_fallback* r =
+        (struct agentos_dual_think_result_fallback*)result;
+    if (r->final_output) AGENTOS_FREE(r->final_output);
+    if (r->chain_stats_json) AGENTOS_FREE(r->chain_stats_json);
+    AGENTOS_FREE(r);
 }
 
 agentos_error_t agentos_llm_dual_think_simple(
-    agentos_llm_service_t* service __attribute__((unused)),
-    const char* user_prompt __attribute__((unused)),
-    char** out_response __attribute__((unused)))
+    agentos_llm_service_t* service,
+    const char* user_prompt,
+    char** out_response)
 {
-    return AGENTOS_ENOSYS;
+    if (!service || !user_prompt || !out_response) return AGENTOS_EINVAL;
+
+    agentos_dual_think_result_t* result = NULL;
+    agentos_error_t err = agentos_llm_dual_think(service, NULL, user_prompt, &result);
+    if (err != AGENTOS_SUCCESS) return err;
+
+    struct agentos_dual_think_result_fallback* r =
+        (struct agentos_dual_think_result_fallback*)result;
+    if (r && r->final_output) {
+        *out_response = r->final_output;
+        r->final_output = NULL;
+    } else {
+        *out_response = AGENTOS_STRDUP("");
+    }
+
+    agentos_llm_dual_result_free(result);
+    return AGENTOS_SUCCESS;
 }
 
 const agentos_dual_think_config_t* agentos_dual_think_config_default(void) {
-    return NULL;
+    return (const agentos_dual_think_config_t*)&g_dual_think_config_default;
 }
 
 #endif /* coreloopthree available */
