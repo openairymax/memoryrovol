@@ -787,15 +787,34 @@ int agentos_license_load_crl(const char* crl_path) {
         return -2;
     }
 
-    crl_entry_t* new_entries = (crl_entry_t*)AGENTOS_MALLOC(AGENTOS_CRL_MAX_ENTRIES * sizeof(crl_entry_t));
+    size_t valid_count = 0;
+    char line[512];
+    long saved_pos = ftell(fp);
+    while (fgets(line, sizeof(line), fp)) {
+        crl_entry_t entry;
+        if (crl_parse_line(line, strlen(line), &entry) == 0) {
+            valid_count++;
+        }
+    }
+
+    if (valid_count == 0) {
+        fclose(fp);
+        return 0;
+    }
+
+    if (valid_count > AGENTOS_CRL_MAX_ENTRIES) {
+        valid_count = AGENTOS_CRL_MAX_ENTRIES;
+    }
+
+    crl_entry_t* new_entries = (crl_entry_t*)AGENTOS_MALLOC(valid_count * sizeof(crl_entry_t));
     if (!new_entries) {
         fclose(fp);
         return -3;
     }
 
+    fseek(fp, saved_pos, SEEK_SET);
     size_t entry_count = 0;
-    char line[512];
-    while (fgets(line, sizeof(line), fp) && entry_count < AGENTOS_CRL_MAX_ENTRIES) {
+    while (fgets(line, sizeof(line), fp) && entry_count < valid_count) {
         crl_entry_t entry;
         int parse_result = crl_parse_line(line, strlen(line), &entry);
         if (parse_result == 0) {
@@ -814,7 +833,7 @@ int agentos_license_load_crl(const char* crl_path) {
     crl_free_entries();
     g_revocation_ctx.entries = new_entries;
     g_revocation_ctx.count = entry_count;
-    g_revocation_ctx.capacity = AGENTOS_CRL_MAX_ENTRIES;
+    g_revocation_ctx.capacity = valid_count;
     g_revocation_ctx.last_loaded = time(NULL);
 
 #ifdef _WIN32
@@ -871,8 +890,6 @@ static int perform_ocsp_check(const char* license_id, const char* ocsp_url,
         result->status = AGENTOS_REVOCATION_UNAVAILABLE;
         return -2;
     }
-
-    BIO_ctrl(cbio, BIO_C_SET_CONNECT, 0, NULL);
 
     if (BIO_do_connect(cbio) <= 0) {
         BIO_free(cbio);
@@ -1082,7 +1099,7 @@ void agentos_metering_shutdown(void) {
 
 int agentos_metering_increment(agentos_meter_type_t type, uint64_t count) {
     if (!g_metering_ctx.initialized) return -1;
-    if (type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
+    if ((unsigned)type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
 
 #ifdef _WIN32
     EnterCriticalSection(&g_license_cs);
@@ -1103,7 +1120,7 @@ int agentos_metering_increment(agentos_meter_type_t type, uint64_t count) {
 
 int agentos_metering_check_quota(agentos_meter_type_t type) {
     if (!g_metering_ctx.initialized) return -1;
-    if (type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
+    if ((unsigned)type >= AGENTOS_METERING_MAX_DIMENSIONS) return -1;
 
     if (g_metering_ctx.quota.limits[type] == AGENTOS_QUOTA_UNLIMITED) return 0;
 
@@ -1111,13 +1128,13 @@ int agentos_metering_check_quota(agentos_meter_type_t type) {
 }
 
 uint64_t agentos_metering_get_usage(agentos_meter_type_t type) {
-    if (!g_metering_ctx.initialized || type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS)
+    if (!g_metering_ctx.initialized || (unsigned)type >= AGENTOS_METERING_MAX_DIMENSIONS)
         return 0;
     return g_metering_ctx.quota.usage[type];
 }
 
 uint64_t agentos_metering_get_limit(agentos_meter_type_t type) {
-    if (!g_metering_ctx.initialized || type < 0 || type >= AGENTOS_METERING_MAX_DIMENSIONS)
+    if (!g_metering_ctx.initialized || (unsigned)type >= AGENTOS_METERING_MAX_DIMENSIONS)
         return 0;
     return g_metering_ctx.quota.limits[type];
 }
@@ -1152,6 +1169,18 @@ int agentos_metering_persist(const char* path) {
 
     size_t data_len = 0;
     char data_buf[1024];
+#ifdef _WIN32
+    {
+        data_len = 0;
+        data_len += snprintf(data_buf + data_len, sizeof(data_buf) - data_len,
+                            "license_id=%s\n", g_license_status.license_id);
+        for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++) {
+            data_len += snprintf(data_buf + data_len, sizeof(data_buf) - data_len,
+                                "usage_%s=%llu\n", meter_names[i],
+                                (unsigned long long)g_metering_ctx.quota.usage[i]);
+        }
+    }
+#else
     FILE* mem_fp = fmemopen(data_buf, sizeof(data_buf), "w");
     if (mem_fp) {
         fprintf(mem_fp, "license_id=%s\n", g_license_status.license_id);
@@ -1163,6 +1192,7 @@ int agentos_metering_persist(const char* path) {
         data_len = (size_t)ftell(mem_fp);
         fclose(mem_fp);
     }
+#endif
 
     uint32_t crc = crc32_compute((const unsigned char*)data_buf, data_len);
     fprintf(fp, "crc32=%08x\n", crc);
@@ -1189,7 +1219,11 @@ int agentos_metering_restore(const char* path) {
 
     char verify_buf[1024];
     size_t verify_len = 0;
+#ifdef _WIN32
+    verify_len = 0;
+#else
     FILE* mem_fp = fmemopen(verify_buf, sizeof(verify_buf), "w");
+#endif
 
     while (fgets(line, sizeof(line), fp)) {
         if (line[0] == '#' || line[0] == '\n') continue;
@@ -1199,7 +1233,12 @@ int agentos_metering_restore(const char* path) {
 
         if (strncmp(line, "license_id=", 11) == 0) {
             strncpy(stored_license_id, line + 11, sizeof(stored_license_id) - 1);
+#ifdef _WIN32
+            verify_len += snprintf(verify_buf + verify_len, sizeof(verify_buf) - verify_len,
+                                  "%s\n", line);
+#else
             if (mem_fp) fprintf(mem_fp, "%s\n", line);
+#endif
         } else if (strncmp(line, "crc32=", 6) == 0) {
             stored_crc = (uint32_t)strtoul(line + 6, NULL, 16);
         } else if (strncmp(line, "timestamp=", 10) == 0) {
@@ -1212,18 +1251,25 @@ int agentos_metering_restore(const char* path) {
 
                 if (strncmp(line, prefix_usage, strlen(prefix_usage)) == 0) {
                     restored_usage[i] = strtoull(line + strlen(prefix_usage), NULL, 10);
+#ifdef _WIN32
+                    verify_len += snprintf(verify_buf + verify_len, sizeof(verify_buf) - verify_len,
+                                          "%s\n", line);
+#else
                     if (mem_fp) fprintf(mem_fp, "%s\n", line);
+#endif
                 }
             }
         }
     }
     fclose(fp);
 
+#ifndef _WIN32
     if (mem_fp) {
         fflush(mem_fp);
         verify_len = (size_t)ftell(mem_fp);
         fclose(mem_fp);
     }
+#endif
 
     if (stored_crc != 0 && verify_len > 0) {
         uint32_t actual_crc = crc32_compute((const unsigned char*)verify_buf, verify_len);
