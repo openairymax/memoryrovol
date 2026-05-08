@@ -141,6 +141,50 @@ if(USE_SENTENCE_TRANSFORMERS AND PkgConfig_FOUND)
     endif()
 endif()
 
+# CPack packaging configuration
+set(CPACK_PACKAGE_NAME "agentos-memoryrovol")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_VENDOR "SPHARX")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "AgentOS MemoryRovol - Multi-layer memory system")
+set(CPACK_PACKAGE_DESCRIPTION "MemoryRovol provides a 4-layer memory architecture (L1 Raw, L2 Feature, L3 Structure, L4 Pattern) with forgetting, retrieval, and commercial licensing support for AgentOS.")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/spharx/agentos-memoryrovol")
+set(CPACK_PACKAGE_CONTACT "agentos@spharx.com")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "agentos/memoryrovol")
+
+if(MEMORYROVOL_OSS)
+    set(CPACK_PACKAGE_NAME "agentos-memoryrovol-oss")
+    set(CPACK_DEBIAN_PACKAGE_NAME "agentos-memoryrovol-oss")
+    set(CPACK_RPM_PACKAGE_NAME "agentos-memoryrovol-oss")
+else()
+    set(CPACK_DEBIAN_PACKAGE_NAME "agentos-memoryrovol")
+    set(CPACK_RPM_PACKAGE_NAME "agentos-memoryrovol")
+endif()
+
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6 (>= 2.31), libcurl4 (>= 7.68), libcjson1 (>= 1.7)")
+set(CPACK_DEBIAN_PACKAGE_SECTION "libs")
+set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "SPHARX <agentos@spharx.com>")
+
+set(CPACK_RPM_PACKAGE_LICENSE "Proprietary")
+set(CPACK_RPM_PACKAGE_GROUP "System Environment/Libraries")
+set(CPACK_RPM_PACKAGE_REQUIRES "libcurl >= 7.68, cjson >= 1.7")
+
+set(CPACK_SOURCE_GENERATOR "TGZ")
+set(CPACK_SOURCE_IGNORE_FILES
+    "/build/"
+    "/build_*/"
+    "/\\.git/"
+    "/\\.vscode/"
+    "\\.o$"
+    "\\.a$"
+    "\\.so$"
+    "~$"
+)
+
+include(CPack)
+
 # 包含子目录
 add_subdirectory(src)
 
@@ -161,7 +205,7 @@ if(TARGET agentos_memoryrovol)
         target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic )
         # GCC/Clang安全选项
         target_compile_options(agentos_memoryrovol PRIVATE -fstack-protector-strong)
-        target_compile_options(agentos_memoryrovol PRIVATE -D_FORTIFY_SOURCE=2)
+        target_compile_definitions(agentos_memoryrovol PRIVATE _FORTIFY_SOURCE=2)
         target_compile_options(agentos_memoryrovol PRIVATE -fPIE)
         target_compile_options(agentos_memoryrovol PRIVATE -Wformat -Wformat-security)
         target_compile_options(agentos_memoryrovol PRIVATE -fno-omit-frame-pointer)

@@ -127,7 +127,17 @@ agentos_error_t agentos_layer1_raw_serialize(
     if (!meta_json) return AGENTOS_ENOMEM;
 
     size_t meta_len = strlen(meta_json);
-    uint32_t meta_len_be = meta_len;  // 网络字节序？暂不处理
+    uint32_t meta_len_be;
+    uint32_t meta_len_u32 = (uint32_t)meta_len;
+    if (meta_len_u32 != meta_len) {
+        AGENTOS_FREE(meta_json);
+        return AGENTOS_EINVAL;
+    }
+    unsigned char* p = (unsigned char*)&meta_len_be;
+    p[0] = (meta_len_u32 >> 24) & 0xFF;
+    p[1] = (meta_len_u32 >> 16) & 0xFF;
+    p[2] = (meta_len_u32 >> 8) & 0xFF;
+    p[3] = meta_len_u32 & 0xFF;
 
     size_t total_len = sizeof(uint32_t) + meta_len + data_len;
     void* buf = AGENTOS_MALLOC(total_len);
@@ -164,8 +174,10 @@ agentos_error_t agentos_layer1_raw_deserialize(
 
     if (!bytes || len < sizeof(uint32_t) || !out_meta || !out_data || !out_data_len) return AGENTOS_EINVAL;
 
-    uint32_t meta_len;
-    memcpy(&meta_len, bytes, sizeof(uint32_t));
+    uint32_t meta_len_be;
+    memcpy(&meta_len_be, bytes, sizeof(uint32_t));
+    unsigned char* bp = (unsigned char*)&meta_len_be;
+    uint32_t meta_len = ((uint32_t)bp[0] << 24) | ((uint32_t)bp[1] << 16) | ((uint32_t)bp[2] << 8) | (uint32_t)bp[3];
     if (sizeof(uint32_t) + meta_len > len) return AGENTOS_EINVAL;
 
     const char* meta_json = (const char*)bytes + sizeof(uint32_t);

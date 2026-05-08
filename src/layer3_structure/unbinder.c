@@ -5,6 +5,7 @@
  */
 
 #include "layer3_internal.h"
+#include "license.h"
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
@@ -16,6 +17,7 @@
 
 agentos_unbinder_t* agentos_unbinder_create(agentos_binder_t* binder) {
     if (!binder) return NULL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return NULL;
     agentos_unbinder_t* unb = (agentos_unbinder_t*)AGENTOS_CALLOC(1, sizeof(agentos_unbinder_t));
     if (!unb) return NULL;
     unb->binder = binder;

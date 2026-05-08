@@ -133,6 +133,10 @@ void agentos_forgetting_destroy(agentos_forgetting_engine_t* engine) {
     if (!engine) return;
     agentos_forgetting_stop_auto(engine);
     if (engine->adaptive) AGENTOS_FREE(engine->adaptive);
+    if (engine->manager.archive_path) {
+        char* p = (char*)engine->manager.archive_path;
+        AGENTOS_FREE(p);
+    }
     if (engine->lock) agentos_mutex_destroy(engine->lock);
     AGENTOS_FREE(engine);
 }
@@ -322,7 +326,6 @@ agentos_error_t agentos_forgetting_get_weight(
     switch (engine->manager.strategy) {
     case AGENTOS_FORGET_EBBINGHAUS:
     case AGENTOS_FORGET_LINEAR:
-        /* 无元数据时假设记录是全新的，权重为 1.0 */
         weight = 1.0;
         break;
     case AGENTOS_FORGET_ACCESS_BASED:

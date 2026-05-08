@@ -4,6 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
 #include "layer4_internal.h"
 #include <stdlib.h>
 
@@ -35,7 +36,8 @@ agentos_error_t agentos_clustering_engine_create(
     const char* method,
     const char* manager,
     agentos_clustering_engine_t** out_engine) {
-    if (!method || !out_engine) return AGENTOS_EINVAL;
+    
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;if (!method || !out_engine) return AGENTOS_EINVAL;
 
     agentos_clustering_engine_t* eng = (agentos_clustering_engine_t*)AGENTOS_CALLOC(1, sizeof(agentos_clustering_engine_t));
     if (!eng) return AGENTOS_ENOMEM;
@@ -83,9 +85,9 @@ agentos_error_t agentos_clustering_engine_cluster(
 #ifdef HAVE_HDBSCAN
     // Use HDBSCAN for clustering
     hdbscan_input input;
-    input.data = (double*)vectors; // 假设可以转换
+    input.data = (double*)vectors;
     input.num_points = count;
-    input.dim = dim;
+    input.dim = (int)engine->dim;
     input.min_cluster_size = 5;
     input.min_samples = 1;
 
@@ -104,17 +106,16 @@ agentos_error_t agentos_clustering_engine_cluster(
     int num_clusters = output.num_clusters;
 
     hdbscan_free_output(&output);
-#else
-    // Without HDBSCAN, return single-cluster labels (fallback)
-    int* labels = (int*)AGENTOS_MALLOC(count * sizeof(int));
-    if (!labels) return AGENTOS_ENOMEM;
-    for (size_t i = 0; i < count; i++) labels[i] = 0;
-    float* centroids = NULL;
-    int num_clusters = 1;
-#endif
 
     *out_labels = labels;
     *out_centroids = centroids;
     *out_num_clusters = num_clusters;
     return AGENTOS_SUCCESS;
+#else
+    AGENTOS_FREE(vectors);
+    *out_labels = NULL;
+    *out_centroids = NULL;
+    *out_num_clusters = 0;
+    return AGENTOS_ENOTSUP;
+#endif
 }

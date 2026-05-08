@@ -4,6 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
 #include "layer4_internal.h"
 #include "persistence.h"
 #include "clustering.h"
@@ -196,6 +197,12 @@ static agentos_error_t generate_rules_for_clusters(
                     centroid[k] /= cluster_size;
                 }
             }
+            if (!centroid) {
+                AGENTOS_FREE(rule_json);
+                AGENTOS_FREE(cluster_vectors);
+                AGENTOS_FREE(cluster_ids);
+                continue;
+            }
             agentos_pattern_t* pat = agentos_pattern_create(
                 "Auto-mined pattern", rule_json, 0.8f, centroid, dim);
             if (pat) {
@@ -232,7 +239,8 @@ agentos_error_t agentos_pattern_miner_create(
     const agentos_layer4_pattern_config_t* manager,
     agentos_layer4_pattern_t** out_miner) {
 
-    if (!out_miner) return AGENTOS_EINVAL;
+    
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;if (!out_miner) return AGENTOS_EINVAL;
 
     agentos_layer4_pattern_t* miner = (agentos_layer4_pattern_t*)AGENTOS_CALLOC(1, sizeof(agentos_layer4_pattern_t));
     if (!miner) {
@@ -305,7 +313,6 @@ agentos_error_t agentos_pattern_miner_create(
 void agentos_pattern_miner_destroy(agentos_layer4_pattern_t* miner) {
     if (!miner) return;
 
-    // 停止自动线程
     agentos_pattern_miner_stop_auto(miner);
 
     agentos_mutex_lock(miner->lock);
@@ -314,6 +321,14 @@ void agentos_pattern_miner_destroy(agentos_layer4_pattern_t* miner) {
     if (miner->cluster_engine) agentos_clustering_engine_destroy(miner->cluster_engine);
     if (miner->rule_gen) agentos_rule_generator_destroy(miner->rule_gen);
     if (miner->validator) agentos_pattern_validator_destroy(miner->validator);
+
+    if (miner->last_discovered_patterns) {
+        for (size_t i = 0; i < miner->last_discovered_count; i++) {
+            agentos_pattern_free(miner->last_discovered_patterns[i]);
+        }
+        AGENTOS_FREE(miner->last_discovered_patterns);
+    }
+    if (miner->manager.pattern_storage_path) AGENTOS_FREE(miner->manager.pattern_storage_path);
 
     agentos_mutex_unlock(miner->lock);
     agentos_mutex_destroy(miner->lock);

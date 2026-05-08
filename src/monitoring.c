@@ -224,6 +224,12 @@ void agentos_monitoring_destroy(agentos_monitoring_t* monitoring) {
 
     agentos_monitoring_stop(monitoring);
 
+    if (monitoring->obs) {
+        agentos_observability_destroy(monitoring->obs);
+    }
+    if (monitoring->monitoring_thread) {
+        agentos_thread_destroy(monitoring->monitoring_thread);
+    }
     if (monitoring->metrics) {
         monitoring_metrics_destroy(monitoring->metrics);
     }

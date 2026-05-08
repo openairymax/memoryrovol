@@ -5,6 +5,7 @@
  */
 
 #include "../../include/layer2_feature.h"
+#include "embedder.h"
 #include "agentos.h"
 #include "logging_compat.h"
 #include <curl/curl.h>

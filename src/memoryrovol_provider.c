@@ -185,6 +185,88 @@ static agentos_error_t mr_mount(
     return agentos_memoryrov_mount(impl->handle, record_id, context);
 }
 
+static agentos_error_t mr_sync_push(
+    agentos_memory_provider_t* provider,
+    const char* record_id) {
+    if (!provider || !provider->impl) return AGENTOS_EINVAL;
+    memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
+    if (!impl->handle) return AGENTOS_ENOTINIT;
+    if (!record_id) return AGENTOS_EINVAL;
+
+    if (!provider->sync_target) return AGENTOS_ENOTSUP;
+
+    void* data = NULL;
+    size_t data_len = 0;
+    agentos_error_t err = agentos_memoryrov_get_raw(impl->handle, record_id, &data, &data_len);
+    if (err != AGENTOS_SUCCESS || !data) return err;
+
+    char* target_id = NULL;
+    err = provider->sync_target->write_raw(provider->sync_target, data, data_len, NULL, &target_id);
+    AGENTOS_FREE(data);
+    AGENTOS_FREE(target_id);
+    return err;
+}
+
+static agentos_error_t mr_sync_pull(
+    agentos_memory_provider_t* provider,
+    const char* filter_json,
+    char*** out_record_ids,
+    size_t* out_count) {
+    if (!provider || !provider->impl) return AGENTOS_EINVAL;
+    memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
+    if (!impl->handle) return AGENTOS_ENOTINIT;
+    if (!out_record_ids || !out_count) return AGENTOS_EINVAL;
+
+    if (!provider->sync_target) return AGENTOS_ENOTSUP;
+
+    char** source_ids = NULL;
+    float* scores = NULL;
+    size_t source_count = 0;
+    agentos_error_t err = provider->sync_target->query(
+        provider->sync_target, filter_json ? filter_json : "*", 100,
+        &source_ids, &scores, &source_count);
+    if (err != AGENTOS_SUCCESS) {
+        agentos_memory_provider_free_query_results(source_ids, scores, source_count);
+        return err;
+    }
+
+    size_t pulled = 0;
+    char** pulled_ids = (char**)AGENTOS_CALLOC(source_count, sizeof(char*));
+    if (!pulled_ids) {
+        agentos_memory_provider_free_query_results(source_ids, scores, source_count);
+        return AGENTOS_ENOMEM;
+    }
+
+    for (size_t i = 0; i < source_count; i++) {
+        void* data = NULL;
+        size_t data_len = 0;
+        err = provider->sync_target->get_raw(provider->sync_target, source_ids[i], &data, &data_len);
+        if (err != AGENTOS_SUCCESS || !data) {
+            AGENTOS_FREE(data);
+            continue;
+        }
+        char* new_id = NULL;
+        err = agentos_memoryrov_add_memory(impl->handle, (const char*)data, data_len);
+        AGENTOS_FREE(data);
+        if (err == AGENTOS_SUCCESS) {
+            pulled_ids[pulled] = source_ids[i];
+            source_ids[i] = NULL;
+            pulled++;
+        }
+    }
+
+    agentos_memory_provider_free_query_results(source_ids, scores, source_count);
+    *out_record_ids = pulled_ids;
+    *out_count = pulled;
+    return AGENTOS_SUCCESS;
+}
+
+static int mr_has_active_sync(agentos_memory_provider_t* provider) {
+    if (!provider || !provider->impl) return 0;
+    memoryrovol_provider_impl_t* impl = (memoryrovol_provider_impl_t*)provider->impl;
+    return impl->handle ? 1 : 0;
+}
+
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((constructor(65535)))
 static void memoryrovol_provider_auto_register(void) {
@@ -195,7 +277,7 @@ static void memoryrovol_provider_auto_register(void) {
     memset(&provider, 0, sizeof(provider));
 
     provider.name = "memoryrovol";
-    provider.version = "2.0.0";
+    provider.version = "0.0.5";
     provider.impl = impl;
 
     provider.capabilities.l1_raw = 1;
@@ -234,8 +316,16 @@ static void memoryrovol_provider_auto_register(void) {
     provider.forget = mr_forget;
     provider.stats = mr_stats;
     provider.mount = mr_mount;
+    provider.sync_push = mr_sync_push;
+    provider.sync_pull = mr_sync_pull;
+    provider.has_active_sync = mr_has_active_sync;
 
     if (provider.init(&provider, NULL) == AGENTOS_SUCCESS) {
+        agentos_memory_provider_t* builtin = agentos_builtin_provider_create();
+        if (builtin) {
+            provider.sync_target = builtin;
+            builtin->sync_target = &provider;
+        }
         agentos_memory_provider_register(&provider);
     }
 }

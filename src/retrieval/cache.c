@@ -271,6 +271,7 @@ agentos_error_t agentos_retrieval_cache_put(
             // 复制新结�?
             node->result_ids = (char**)AGENTOS_MALLOC(result_count * sizeof(char*));
             if (!node->result_ids) {
+                node->result_count = 0;
                 agentos_mutex_unlock(cache->lock);
                 return AGENTOS_ENOMEM;
             }
@@ -379,7 +380,13 @@ agentos_error_t agentos_retrieval_cache_get_stats(
     }
     
     agentos_mutex_lock(cache->lock);
-    *stats = &cache->stats;
+    cache_stats_t* copy = (cache_stats_t*)AGENTOS_MALLOC(sizeof(cache_stats_t));
+    if (!copy) {
+        agentos_mutex_unlock(cache->lock);
+        return AGENTOS_ENOMEM;
+    }
+    memcpy(copy, &cache->stats, sizeof(cache_stats_t));
+    *stats = copy;
     agentos_mutex_unlock(cache->lock);
     
     return AGENTOS_SUCCESS;

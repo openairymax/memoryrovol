@@ -8,16 +8,19 @@ set(MEMORYROVOL_TEST_TARGETS
     test_lru_cache
     test_memoryrovol_core
     test_layer1_raw
-    test_forgetting
     test_layer2_feature
-    test_layer3_structure
-    test_layer4_pattern
     test_retrieval
     test_config
     test_license
     test_license_gating
     test_vector_store
 )
+
+if(NOT MEMORYROVOL_OSS)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_layer3_structure)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_layer4_pattern)
+endif()
 
 if(NOT MEMORYROVOL_EMBEDDED)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_frag_monitor)

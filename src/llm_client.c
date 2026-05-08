@@ -1020,10 +1020,10 @@ agentos_error_t agentos_llm_dual_think(
 
     result->final_output = response;
     result->final_output_len = response ? strlen(response) : 0;
-    result->accepted = 1;
+    result->accepted = 0;
     result->total_steps = 1;
     result->total_corrections = 0;
-    result->final_confidence = 0.75f;
+    result->final_confidence = 0.0f;
     result->elapsed_ns = 0;
     result->chain_stats_json = NULL;
     result->chain_stats_len = 0;

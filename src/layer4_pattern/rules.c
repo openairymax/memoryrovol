@@ -4,6 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
 #include "layer4_internal.h"
 #include "llm_client.h"
 #include <stdlib.h>
@@ -24,7 +25,8 @@ agentos_error_t agentos_rule_generator_create(
     void* llm_service,
     agentos_rule_generator_t** out_gen) {
 
-    if (!out_gen) return AGENTOS_EINVAL;
+    
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;if (!out_gen) return AGENTOS_EINVAL;
     agentos_rule_generator_t* gen = (agentos_rule_generator_t*)AGENTOS_CALLOC(1, sizeof(agentos_rule_generator_t));
     if (!gen) return AGENTOS_ENOMEM;
 

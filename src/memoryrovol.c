@@ -143,7 +143,7 @@ agentos_error_t agentos_memoryrov_init(
     } else {
         err = agentos_rule_generator_create(NULL, &handle->l4_pattern);
         if (err != AGENTOS_SUCCESS || !handle->l4_pattern) {
-            agentos_knowledge_graph_destroy(handle->l3_struct);
+            if (handle->l3_struct) agentos_knowledge_graph_destroy(handle->l3_struct);
             agentos_layer2_feature_destroy(handle->l2_feature);
             agentos_layer1_raw_destroy(handle->l1_raw);
             AGENTOS_FREE(handle);
@@ -153,6 +153,8 @@ agentos_error_t agentos_memoryrov_init(
 
     err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
     if (err != AGENTOS_SUCCESS || !handle->meta_db) {
+        agentos_rule_generator_destroy(handle->l4_pattern);
+        agentos_knowledge_graph_destroy(handle->l3_struct);
         agentos_layer2_feature_destroy(handle->l2_feature);
         agentos_layer1_raw_destroy(handle->l1_raw);
         AGENTOS_FREE(handle);
@@ -185,7 +187,13 @@ agentos_error_t agentos_memoryrov_init(
     handle->l3_struct = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    if (err != AGENTOS_SUCCESS || !handle->meta_db) {
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return AGENTOS_ENOMEM;
+    }
 #endif
 
     handle->initialized = 1;
@@ -252,7 +260,15 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
         handle->l4_pattern = NULL;
     }
 
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    if (err != AGENTOS_SUCCESS || !handle->meta_db) {
+        agentos_rule_generator_destroy(handle->l4_pattern);
+        agentos_knowledge_graph_destroy(handle->l3_struct);
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return NULL;
+    }
 
     if (agentos_license_check_feature(AGENTOS_FEATURE_FORGETTING)) {
         agentos_forgetting_config_t forget_config = {
@@ -267,6 +283,7 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
         if (err != AGENTOS_SUCCESS || !handle->forgetting) {
             agentos_rule_generator_destroy(handle->l4_pattern);
             agentos_knowledge_graph_destroy(handle->l3_struct);
+            agentos_raw_metadata_db_destroy(handle->meta_db);
             agentos_layer2_feature_destroy(handle->l2_feature);
             agentos_layer1_raw_destroy(handle->l1_raw);
             AGENTOS_FREE(handle);
@@ -279,7 +296,13 @@ agentos_memoryrov_handle_t* agentos_memoryrov_create(void) {
     handle->l3_struct = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
-    agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    if (err != AGENTOS_SUCCESS || !handle->meta_db) {
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return NULL;
+    }
 #endif
 
     handle->initialized = 1;
@@ -336,14 +359,15 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t* handle,
     if (agentos_metering_check_quota(AGENTOS_METER_RECORDS) < 0) return AGENTOS_ELICENSE;
 
     char id[64];
+    static volatile uint64_t id_counter = 0;
     
 #ifdef AGENTOS_HAS_UUID
     agentos_uuid_error_t uuid_err = agentos_uuid_with_prefix("mem_", id, sizeof(id));
     if (uuid_err != AGENTOS_UUID_SUCCESS) {
-        snprintf(id, sizeof(id), "mem_%lu_%zu", (unsigned long)time(NULL), (size_t)handle);
+        snprintf(id, sizeof(id), "mem_%lu_%zu_%llu", (unsigned long)time(NULL), (size_t)handle, (unsigned long long)++id_counter);
     }
 #else
-    snprintf(id, sizeof(id), "mem_%lu_%zu", (unsigned long)time(NULL), (size_t)handle);
+    snprintf(id, sizeof(id), "mem_%lu_%zu_%llu", (unsigned long)time(NULL), (size_t)handle, (unsigned long long)++id_counter);
 #endif
 
     /* 写入 L1 原始卷 */
@@ -556,17 +580,24 @@ agentos_error_t agentos_memoryrov_retrieve(agentos_memoryrov_handle_t* handle,
     if (err != AGENTOS_SUCCESS || result_count == 0) {
         *out_results = NULL;
         *out_count = 0;
-        /* 释放临时数组（如果已分配） */
-        if (result_ids) AGENTOS_FREE(result_ids);
+        if (result_ids) {
+            for (size_t i = 0; i < result_count; i++) {
+                if (result_ids[i]) AGENTOS_FREE(result_ids[i]);
+            }
+            AGENTOS_FREE(result_ids);
+        }
         if (scores) AGENTOS_FREE(scores);
         return err;
     }
 
-    /* 分配结果数组 */
     *out_results = (agentos_memory_t*)AGENTOS_CALLOC(result_count, sizeof(agentos_memory_t));
     if (!*out_results) {
-        /* 释放临时数组 */
-        if (result_ids) AGENTOS_FREE(result_ids);
+        if (result_ids) {
+            for (size_t i = 0; i < result_count; i++) {
+                if (result_ids[i]) AGENTOS_FREE(result_ids[i]);
+            }
+            AGENTOS_FREE(result_ids);
+        }
         if (scores) AGENTOS_FREE(scores);
         return AGENTOS_ENOMEM;
     }
@@ -581,6 +612,9 @@ agentos_error_t agentos_memoryrov_retrieve(agentos_memoryrov_handle_t* handle,
             }
             AGENTOS_FREE(*out_results);
             *out_results = NULL;
+            for (size_t k = 0; k < result_count; k++) {
+                if (result_ids[k]) AGENTOS_FREE(result_ids[k]);
+            }
             AGENTOS_FREE(result_ids);
             AGENTOS_FREE(scores);
             return AGENTOS_ENOMEM;
@@ -606,7 +640,9 @@ agentos_error_t agentos_memoryrov_retrieve(agentos_memoryrov_handle_t* handle,
 
     *out_count = result_count;
 
-    /* 释放临时数组（ID 已转移给结果） */
+    for (size_t i = 0; i < result_count; i++) {
+        if (result_ids[i]) AGENTOS_FREE(result_ids[i]);
+    }
     AGENTOS_FREE(result_ids);
     AGENTOS_FREE(scores);
 
@@ -618,13 +654,13 @@ agentos_error_t agentos_memoryrov_forget(agentos_memoryrov_handle_t* handle) {
         return AGENTOS_EINVAL;
     }
 
-    if (!handle->forgetting) return AGENTOS_SUCCESS;
+    if (!handle->forgetting) return AGENTOS_ENOTSUP;
 
 #ifndef MEMORYROVOL_OSS
     uint32_t pruned_count = 0;
     return agentos_forgetting_prune(handle->forgetting, &pruned_count);
 #else
-    return AGENTOS_SUCCESS;
+    return AGENTOS_ENOTSUP;
 #endif
 }
 
@@ -681,6 +717,8 @@ agentos_error_t agentos_memoryrov_write_raw(
         meta.access_count = 0;
         meta.importance = 1.0;
         agentos_raw_metadata_db_upsert(handle->meta_db, &meta);
+        AGENTOS_FREE(meta.record_id);
+        AGENTOS_FREE(meta.content_type);
     }
 
     agentos_metering_increment(AGENTOS_METER_RECORDS, 1);
@@ -804,6 +842,7 @@ agentos_error_t agentos_memoryrov_mount(
         agentos_raw_metadata_t* existing = NULL;
         agentos_raw_metadata_db_query(handle->meta_db, record_id, &existing);
         if (existing) {
+            if (existing->source) AGENTOS_FREE(existing->source);
             existing->source = AGENTOS_STRDUP(context);
             existing->access_count++;
             existing->last_access = agentos_time_ns();
@@ -822,6 +861,8 @@ agentos_error_t agentos_memoryrov_mount(
             meta.last_access = meta.created_ns;
             meta.timestamp = meta.created_ns;
             agentos_raw_metadata_db_upsert(handle->meta_db, &meta);
+            AGENTOS_FREE(meta.record_id);
+            AGENTOS_FREE(meta.source);
         }
     }
 

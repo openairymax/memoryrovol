@@ -4,6 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
 #include "layer4_internal.h"
 #include "validator.h"
 #include <stdlib.h>
@@ -19,6 +20,7 @@ agentos_error_t agentos_pattern_validator_create(
     agentos_pattern_validator_t** out_validator) {
 
     if (!out_validator) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
     agentos_pattern_validator_t* val = (agentos_pattern_validator_t*)AGENTOS_CALLOC(1, sizeof(agentos_pattern_validator_t));
     if (!val) return AGENTOS_ENOMEM;
 

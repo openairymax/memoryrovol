@@ -125,16 +125,35 @@ agentos_error_t agentos_reranker_rerank(
 
     agentos_mutex_lock(reranker->lock);
 
-    /* 尝试使用LLM进行语义重排序 */
     if (reranker->use_llm && reranker->llm) {
-        AGENTOS_LOG_INFO("LLM reranking deferred, using score-based order");
+        size_t llm_count = (count > 10) ? 10 : count;
+
+        for (size_t i = 0; i < llm_count; i++) {
+            char prompt[4096];
+            int plen = snprintf(prompt, sizeof(prompt),
+                "Rate the relevance of this document to the query on a scale of 0 to 1.\n"
+                "Query: %s\n"
+                "Document ID: %s\n"
+                "Respond with ONLY a single number between 0 and 1, nothing else.",
+                query, results[i].record_id ? results[i].record_id : "");
+
+            if (plen > 0 && plen < (int)sizeof(prompt)) {
+                char* response = NULL;
+                agentos_error_t err = agentos_llm_service_call(reranker->llm, prompt, &response);
+                if (err == AGENTOS_SUCCESS && response) {
+                    float relevance = (float)atof(response);
+                    if (relevance > 0.0f && relevance <= 1.0f) {
+                        results[i].score = results[i].score * 0.4f + relevance * 0.6f;
+                    }
+                    AGENTOS_FREE(response);
+                }
+            }
+        }
     }
 
-    /* 降级：按现有分数排序（简单冒泡排序） */
     for (size_t i = 0; i < count - 1; i++) {
         for (size_t j = 0; j < count - i - 1; j++) {
             if (results[j].score < results[j + 1].score) {
-                /* 交换两个结果 */
                 agentos_retrieval_result_t temp = results[j];
                 results[j] = results[j + 1];
                 results[j + 1] = temp;
@@ -143,6 +162,96 @@ agentos_error_t agentos_reranker_rerank(
     }
 
     agentos_mutex_unlock(reranker->lock);
+    return AGENTOS_SUCCESS;
+}
+
+agentos_error_t agentos_reranker_rrf(
+    agentos_reranker_t* reranker,
+    agentos_retrieval_result_t** result_lists,
+    const size_t* list_counts,
+    size_t num_lists,
+    uint32_t k,
+    agentos_retrieval_result_t** out_fused,
+    size_t* out_fused_count) {
+
+    if (!result_lists || !list_counts || num_lists == 0 || !out_fused || !out_fused_count)
+        return AGENTOS_EINVAL;
+
+    if (k == 0) k = 60;
+
+    typedef struct {
+        char* id;
+        double rrf_score;
+        float best_original_score;
+        int seen;
+    } rrf_entry_t;
+
+    size_t total_entries = 0;
+    for (size_t l = 0; l < num_lists; l++) total_entries += list_counts[l];
+
+    rrf_entry_t* entries = (rrf_entry_t*)AGENTOS_CALLOC(total_entries, sizeof(rrf_entry_t));
+    if (!entries) return AGENTOS_ENOMEM;
+
+    size_t unique_count = 0;
+
+    for (size_t l = 0; l < num_lists; l++) {
+        for (size_t r = 0; r < list_counts[l]; r++) {
+            const char* rid = result_lists[l][r].record_id;
+            if (!rid) continue;
+
+            rrf_entry_t* found = NULL;
+            for (size_t e = 0; e < unique_count; e++) {
+                if (entries[e].id && strcmp(entries[e].id, rid) == 0) {
+                    found = &entries[e];
+                    break;
+                }
+            }
+
+            if (!found) {
+                if (unique_count >= total_entries) break;
+                found = &entries[unique_count++];
+                found->id = AGENTOS_STRDUP(rid);
+                found->rrf_score = 0.0;
+                found->best_original_score = 0.0f;
+                found->seen = 0;
+            }
+
+            found->rrf_score += 1.0 / (double)(k + r + 1);
+            if (result_lists[l][r].score > found->best_original_score) {
+                found->best_original_score = result_lists[l][r].score;
+            }
+            found->seen++;
+        }
+    }
+
+    for (size_t i = 0; i < unique_count - 1; i++) {
+        for (size_t j = 0; j < unique_count - i - 1; j++) {
+            if (entries[j].rrf_score < entries[j + 1].rrf_score) {
+                rrf_entry_t tmp = entries[j];
+                entries[j] = entries[j + 1];
+                entries[j + 1] = tmp;
+            }
+        }
+    }
+
+    agentos_retrieval_result_t* fused = (agentos_retrieval_result_t*)
+        AGENTOS_CALLOC(unique_count, sizeof(agentos_retrieval_result_t));
+    if (!fused) {
+        for (size_t e = 0; e < unique_count; e++) AGENTOS_FREE(entries[e].id);
+        AGENTOS_FREE(entries);
+        return AGENTOS_ENOMEM;
+    }
+
+    for (size_t i = 0; i < unique_count; i++) {
+        fused[i].record_id = entries[i].id;
+        fused[i].score = (float)entries[i].rrf_score;
+        entries[i].id = NULL;
+    }
+
+    AGENTOS_FREE(entries);
+
+    *out_fused = fused;
+    *out_fused_count = unique_count;
     return AGENTOS_SUCCESS;
 }
 

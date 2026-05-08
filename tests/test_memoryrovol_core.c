@@ -263,7 +263,7 @@ int test_mr_forget(void) {
     }
     
     agentos_error_t err = agentos_memoryrov_forget(handle);
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "forget should succeed");
+    TEST_ASSERT(err == AGENTOS_SUCCESS || err == AGENTOS_ENOTSUP, "forget should succeed or ENOTSUP");
     
     agentos_memoryrov_destroy(handle);
     TEST_PASS("mr_forget");

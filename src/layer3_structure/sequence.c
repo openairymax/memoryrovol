@@ -5,6 +5,7 @@
  */
 
 #include "layer3_internal.h"
+#include "license.h"
 #include "platform.h"
 #include <stdlib.h>
 
@@ -44,6 +45,7 @@ agentos_sequence_encoder_t* agentos_sequence_encoder_create(
     int position_encoding) {
 
     if (!binder) return NULL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return NULL;
     agentos_sequence_encoder_t* enc = (agentos_sequence_encoder_t*)AGENTOS_CALLOC(1, sizeof(agentos_sequence_encoder_t));
     if (!enc) return NULL;
 

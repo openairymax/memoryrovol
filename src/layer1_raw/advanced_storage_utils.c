@@ -158,8 +158,8 @@ agentos_error_t advanced_storage_decompress(const void* compressed_data, size_t 
         case COMPRESSION_ZSTD: {
             size_t decompressed_size = original_len > 0 ? original_len : ZSTD_getFrameContentSize(compressed_data, compressed_len);
             if (decompressed_size == ZSTD_CONTENTSIZE_ERROR || decompressed_size == ZSTD_CONTENTSIZE_UNKNOWN) {
-                /* 尝试猜测大小 */
-                decompressed_size = compressed_len * 4;  /* 保守估计 */
+                if (compressed_len > SIZE_MAX / 4) return AGENTOS_EINVAL;
+                decompressed_size = compressed_len * 4;
             }
 
             void* decompressed = AGENTOS_MALLOC(decompressed_size);
@@ -300,7 +300,7 @@ agentos_error_t advanced_storage_encrypt(const void* plaintext, size_t plaintext
         void* optimized = AGENTOS_REALLOC(ciphertext, ciphertext_len);
         if (!optimized) {
             AGENTOS_FREE(ciphertext);
-            if (tag) AGENTOS_FREE(tag);
+            if (tag) { AGENTOS_FREE(tag); *out_tag = NULL; }
             return AGENTOS_ENOMEM;
         }
 

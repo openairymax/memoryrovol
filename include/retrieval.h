@@ -72,6 +72,32 @@ void agentos_retrieval_results_free(
     agentos_retrieval_result_t* results,
     size_t count);
 
+typedef struct agentos_reranker agentos_reranker_t;
+typedef struct agentos_llm_service agentos_llm_service_t;
+typedef struct agentos_layer1_raw agentos_layer1_raw_t;
+
+agentos_error_t agentos_reranker_create(
+    agentos_llm_service_t* llm,
+    agentos_layer1_raw_t* layer1,
+    agentos_reranker_t** out_reranker);
+
+void agentos_reranker_destroy(agentos_reranker_t* reranker);
+
+agentos_error_t agentos_reranker_rerank(
+    agentos_reranker_t* reranker,
+    agentos_retrieval_result_t* results,
+    size_t count,
+    const char* query);
+
+agentos_error_t agentos_reranker_rrf(
+    agentos_reranker_t* reranker,
+    agentos_retrieval_result_t** result_lists,
+    const size_t* list_counts,
+    size_t num_lists,
+    uint32_t k,
+    agentos_retrieval_result_t** out_fused,
+    size_t* out_fused_count);
+
 #ifdef __cplusplus
 }
 #endif

@@ -4,6 +4,7 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
 #include "layer4_internal.h"
 #include "persistence.h"
 #include <stdlib.h>
@@ -60,7 +61,8 @@ agentos_error_t agentos_persistence_calculator_create(
     const void* manager,
     agentos_persistence_calculator_t** out_calc) {
 
-    if (!out_calc) return AGENTOS_EINVAL;
+    
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;if (!out_calc) return AGENTOS_EINVAL;
     agentos_persistence_calculator_t* calc = (agentos_persistence_calculator_t*)AGENTOS_CALLOC(1, sizeof(agentos_persistence_calculator_t));
     if (!calc) return AGENTOS_ENOMEM;
 
@@ -94,7 +96,7 @@ agentos_error_t agentos_persistence_calculator_compute(
 
     *out_features = NULL;
     *out_count = 0;
-    return AGENTOS_SUCCESS;
+    return AGENTOS_ENOTSUP;
 }
 
 void agentos_persistence_features_free(
