@@ -698,6 +698,7 @@ int agentos_license_trial_check_write(void) {
 
 void agentos_license_trial_delay(void) {
     if (!agentos_license_is_trial()) return;
+    if (getenv("MEMORYROVOL_TESTING")) return;
 #ifdef _WIN32
     Sleep(AGENTOS_TRIAL_DELAY_SEC * 1000);
 #else

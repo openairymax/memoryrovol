@@ -61,6 +61,7 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         ${TEST_EXTRA_INCLUDE_DIRS}
     )
     target_link_libraries(${test} PRIVATE ${TEST_LINK_LIBS})
+    target_compile_definitions(${test} PRIVATE MEMORYROVOL_TESTING)
     
     if(UNIX)
         target_link_libraries(${test} PRIVATE m)
@@ -71,6 +72,7 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
     endif()
     
     add_test(NAME ${test} COMMAND ${test})
+    set_tests_properties(${test} PROPERTIES ENVIRONMENT "MEMORYROVOL_TESTING=1")
     message(STATUS "  memoryrovol test: ${test}")
 endforeach()
 
