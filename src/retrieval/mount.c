@@ -6,6 +6,7 @@
 
 #include "../include/retrieval.h"
 #include "../include/layer1_raw.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include <stdlib.h>
 
@@ -60,6 +61,7 @@ agentos_error_t agentos_mounter_create(
         AGENTOS_LOG_ERROR("Invalid parameters to mounter_create");
         return AGENTOS_EINVAL;
     }
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mounter_t* m = (agentos_mounter_t*)AGENTOS_CALLOC(1, sizeof(agentos_mounter_t));
     if (!m) {
@@ -106,6 +108,7 @@ agentos_error_t agentos_mounter_mount(
         AGENTOS_LOG_ERROR("Invalid parameters to mount");
         return AGENTOS_EINVAL;
     }
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     // 从原始层读取数据
     void* data = NULL;
@@ -178,6 +181,7 @@ agentos_error_t agentos_mounter_unmount(
     const char* record_id) {
 
     if (!mounter || !record_id) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(mounter->lock);
     mount_entry_t** p = &mounter->mounted;
@@ -203,6 +207,7 @@ agentos_error_t agentos_mounter_list(
     size_t* out_count) {
 
     if (!mounter || !out_ids || !out_count) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(mounter->lock);
     size_t count = 0;

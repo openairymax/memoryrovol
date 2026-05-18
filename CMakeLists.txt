@@ -17,7 +17,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
 endif()
 
 # 选项
-option(BUILD_TESTS "Build tests" OFF)
+option(BUILD_TESTS "Build tests" ON)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
 option(USE_SENTENCE_TRANSFORMERS "Enable Sentence Transformers support" OFF)
 option(MEMORYROVOL_OSS "Build open-source edition (L1+L2 only, no L3/L4/forgetting)" OFF)

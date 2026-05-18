@@ -6,6 +6,7 @@
 
 #include "../include/retrieval.h"
 #include "../include/layer2_feature.h"
+#include "../include/license.h"
 #include "agentos.h"
 #include <stdlib.h>
 
@@ -28,6 +29,7 @@ agentos_error_t agentos_attractor_network_create(
 
 
     if (!layer2 || !out_net) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR)) return AGENTOS_ELICENSE;
 
     agentos_attractor_network_t* net = (agentos_attractor_network_t*)AGENTOS_CALLOC(1, sizeof(agentos_attractor_network_t));
     if (!net) {
@@ -220,5 +222,6 @@ agentos_error_t agentos_attractor_network_retrieve(
     float* out_confidence) {
 
     if (!net || !query_vector || !out_best_id || !out_confidence) return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR)) return AGENTOS_ELICENSE;
     return attractor_iterate(net, query_vector, candidate_ids, candidate_count, out_best_id, out_confidence);
 }

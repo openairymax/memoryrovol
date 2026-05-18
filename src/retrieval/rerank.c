@@ -27,6 +27,7 @@
 #include "../include/retrieval.h"
 #include "../include/llm_client.h"
 #include "../include/layer1_raw.h"
+#include "../include/license.h"
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
@@ -61,6 +62,7 @@ agentos_error_t agentos_reranker_create(
     if (!llm || !layer1 || !out_reranker) {
         return AGENTOS_EINVAL;
     }
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     agentos_reranker_t* r = (agentos_reranker_t*)AGENTOS_CALLOC(1, sizeof(agentos_reranker_t));
     if (!r) {
@@ -122,6 +124,7 @@ agentos_error_t agentos_reranker_rerank(
     if (!reranker || !results || count == 0 || !query) {
         return AGENTOS_EINVAL;
     }
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(reranker->lock);
 
@@ -176,6 +179,7 @@ agentos_error_t agentos_reranker_rrf(
 
     if (!result_lists || !list_counts || num_lists == 0 || !out_fused || !out_fused_count)
         return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     if (k == 0) k = 60;
 
@@ -270,6 +274,7 @@ agentos_error_t agentos_reranker_set_use_llm(
     if (!reranker) {
         return AGENTOS_EINVAL;
     }
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(reranker->lock);
     reranker->use_llm = use_llm;
