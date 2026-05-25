@@ -8,6 +8,8 @@
 #include "logger.h"
 #include "embedder.h"
 #include <stdlib.h>
+#include <float.h>
+#include <time.h>
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
@@ -20,30 +22,28 @@
 #define DEFAULT_EF_CONSTRUCTION 200
 #define DEFAULT_EF_SEARCH 100
 
-/**
- * @brief HNSW 节点
- */
 typedef struct hnsw_node {
     char* id;
     float* vector;
     float norm;
     uint32_t level;
-    struct hnsw_node** neighbors;
+    struct hnsw_node*** neighbors;
     size_t* neighbor_counts;
+    size_t* neighbor_capacities;
     int deleted;
 } hnsw_node_t;
 
-/**
- * @brief HNSW 索引
- */
 typedef struct hnsw_index {
     hnsw_node_t** nodes;
     size_t node_count;
     size_t capacity;
     uint32_t dimension;
     uint32_t m;
+    uint32_t m_max;
     uint32_t ef_construction;
     uint32_t ef_search;
+    struct hnsw_node* entry_point;
+    uint32_t max_level;
     agentos_mutex_t mutex;
 } hnsw_index_t;
 
@@ -64,6 +64,179 @@ static float cosine_similarity_precomputed(const float* a, const float* b, float
     }
     if (a_norm_sq == 0 || b_norm_sq == 0) return 0.0f;
     return dot / (sqrtf(a_norm_sq) * sqrtf(b_norm_sq));
+}
+
+static uint32_t random_level(uint32_t m) {
+    double r = (double)rand() / ((double)RAND_MAX + 1.0);
+    if (r <= 0.0) r = DBL_MIN;
+    double ml = 1.0 / log((double)m);
+    return (uint32_t)floor(-log(r) * ml);
+}
+
+static void search_layer(
+    hnsw_index_t* index, const float* query, float query_norm_sq,
+    hnsw_node_t* entry, uint32_t level, uint32_t ef,
+    hnsw_node_t*** out_candidates, float** out_dists, size_t* out_count)
+{
+    struct { hnsw_node_t* node; float dist; int visited; } *cand = NULL;
+    size_t cand_cap = ef + 64;
+    cand = (void*)AGENTOS_CALLOC(cand_cap, sizeof(*cand));
+    if (!cand) {
+        *out_candidates = NULL;
+        *out_dists = NULL;
+        *out_count = 0;
+        return;
+    }
+    for (size_t i = 0; i < cand_cap; i++) cand[i].dist = 1e9f;
+
+    cand[0].node = entry;
+    cand[0].dist = -cosine_similarity_precomputed(query, entry->vector, query_norm_sq, entry->norm, index->dimension);
+    cand[0].visited = 1;
+    size_t cand_count = 1;
+
+    int progress = 1;
+    while (progress) {
+        progress = 0;
+        float worst_dist = cand[0].dist;
+        size_t worst_idx = 0;
+        for (size_t i = 1; i < cand_count; i++) {
+            if (cand[i].dist > worst_dist) {
+                worst_dist = cand[i].dist;
+                worst_idx = i;
+            }
+        }
+
+        for (size_t i = 0; i < cand_count; i++) {
+            if (cand[i].visited == 2) continue;
+            if (cand[i].dist > worst_dist && cand_count >= ef) continue;
+
+            cand[i].visited = 2;
+            hnsw_node_t* node = cand[i].node;
+            if (!node->neighbors || !node->neighbors[level]) continue;
+            size_t ncnt = node->neighbor_counts[level];
+
+            for (size_t j = 0; j < ncnt; j++) {
+                hnsw_node_t* nb = node->neighbors[level][j];
+                if (!nb || nb->deleted) continue;
+
+                float nb_dist = -cosine_similarity_precomputed(query, nb->vector, query_norm_sq, nb->norm, index->dimension);
+
+                int found = 0;
+                for (size_t k = 0; k < cand_count; k++) {
+                    if (cand[k].node == nb) { found = 1; break; }
+                }
+                if (found) continue;
+
+                if (cand_count < cand_cap) {
+                    cand[cand_count].node = nb;
+                    cand[cand_count].dist = nb_dist;
+                    cand[cand_count].visited = 1;
+                    cand_count++;
+                    progress = 1;
+                } else if (nb_dist < worst_dist) {
+                    cand[worst_idx].node = nb;
+                    cand[worst_idx].dist = nb_dist;
+                    cand[worst_idx].visited = 1;
+                    worst_dist = nb_dist;
+                    for (size_t k = 1; k < cand_count; k++) {
+                        if (cand[k].dist > worst_dist) { worst_dist = cand[k].dist; worst_idx = k; }
+                    }
+                    progress = 1;
+                }
+            }
+        }
+    }
+
+    size_t result_count = cand_count < (size_t)ef ? cand_count : (size_t)ef;
+    hnsw_node_t** results = (hnsw_node_t**)AGENTOS_MALLOC(result_count * sizeof(hnsw_node_t*));
+    float* dists = (float*)AGENTOS_MALLOC(result_count * sizeof(float));
+    if (!results || !dists) {
+        if (results) AGENTOS_FREE(results);
+        if (dists) AGENTOS_FREE(dists);
+        AGENTOS_FREE(cand);
+        *out_candidates = NULL;
+        *out_dists = NULL;
+        *out_count = 0;
+        return;
+    }
+
+    for (size_t i = 0; i < result_count; i++) {
+        float min_dist = 1e9f;
+        size_t min_idx = 0;
+        for (size_t j = 0; j < cand_count; j++) {
+            if (cand[j].visited == 3) continue;
+            if (cand[j].dist < min_dist) { min_dist = cand[j].dist; min_idx = j; }
+        }
+        cand[min_idx].visited = 3;
+        results[i] = cand[min_idx].node;
+        dists[i] = -min_dist;
+    }
+
+    AGENTOS_FREE(cand);
+    *out_candidates = results;
+    *out_dists = dists;
+    *out_count = result_count;
+}
+
+static size_t select_neighbors_heuristic(
+    hnsw_node_t* query_node, float query_norm_sq,
+    hnsw_node_t** candidates, float* candidate_dists, size_t candidate_count,
+    hnsw_node_t** result, size_t max_neighbors,
+    hnsw_index_t* index)
+{
+    if (candidate_count == 0) return 0;
+
+    for (size_t i = 0; i < candidate_count && i < max_neighbors; i++) {
+        float min_dist = 1e9f;
+        size_t min_idx = 0;
+        for (size_t j = 0; j < candidate_count; j++) {
+            if (!candidates[j] || candidate_dists[j] > 999999.0f) continue;
+            if (candidate_dists[j] < min_dist) { min_dist = candidate_dists[j]; min_idx = j; }
+        }
+        if (min_dist > 999999.0f) break;
+
+        result[i] = candidates[min_idx];
+        candidates[min_idx] = NULL;
+        candidate_dists[min_idx] = 1e9f;
+    }
+
+    size_t result_count = 0;
+    for (size_t i = 0; i < max_neighbors && i < candidate_count; i++) {
+        if (result[i]) result_count++;
+    }
+    return result_count;
+}
+
+static void add_bidirectional_edge(hnsw_node_t* a, hnsw_node_t* b, uint32_t level, uint32_t m_max) {
+    if (!a || !b || a == b) return;
+
+    if (!a->neighbors[level]) {
+        a->neighbors[level] = (hnsw_node_t**)AGENTOS_CALLOC(m_max, sizeof(hnsw_node_t*));
+        a->neighbor_capacities[level] = m_max;
+        a->neighbor_counts[level] = 0;
+    }
+
+    int exists_a = 0;
+    for (size_t i = 0; i < a->neighbor_counts[level]; i++) {
+        if (a->neighbors[level][i] == b) { exists_a = 1; break; }
+    }
+    if (!exists_a && a->neighbor_counts[level] < a->neighbor_capacities[level]) {
+        a->neighbors[level][a->neighbor_counts[level]++] = b;
+    }
+
+    if (!b->neighbors[level]) {
+        b->neighbors[level] = (hnsw_node_t**)AGENTOS_CALLOC(m_max, sizeof(hnsw_node_t*));
+        b->neighbor_capacities[level] = m_max;
+        b->neighbor_counts[level] = 0;
+    }
+
+    int exists_b = 0;
+    for (size_t i = 0; i < b->neighbor_counts[level]; i++) {
+        if (b->neighbors[level][i] == a) { exists_b = 1; break; }
+    }
+    if (!exists_b && b->neighbor_counts[level] < b->neighbor_capacities[level]) {
+        b->neighbors[level][b->neighbor_counts[level]++] = a;
+    }
 }
 
 /**
@@ -109,14 +282,18 @@ static hnsw_index_t* hnsw_create(uint32_t dimension, uint32_t m) {
     if (!index) return NULL;
     index->dimension = dimension;
     index->m = m > 0 ? m : DEFAULT_HNSW_M;
+    index->m_max = 2 * index->m;
     index->ef_construction = DEFAULT_EF_CONSTRUCTION;
     index->ef_search = DEFAULT_EF_SEARCH;
     index->capacity = 1024;
+    index->entry_point = NULL;
+    index->max_level = 0;
     index->nodes = (hnsw_node_t**)AGENTOS_CALLOC(index->capacity, sizeof(hnsw_node_t*));
     if (!index->nodes) {
         AGENTOS_FREE(index);
         return NULL;
     }
+    srand((unsigned int)time(NULL));
     agentos_mutex_init(&index->mutex);
     return index;
 }
@@ -131,8 +308,14 @@ static void hnsw_destroy(hnsw_index_t* index) {
         if (node) {
             if (node->id) AGENTOS_FREE(node->id);
             if (node->vector) AGENTOS_FREE(node->vector);
-            if (node->neighbors) AGENTOS_FREE(node->neighbors);
+            if (node->neighbors) {
+                for (uint32_t l = 0; l <= node->level; l++) {
+                    if (node->neighbors[l]) AGENTOS_FREE(node->neighbors[l]);
+                }
+                AGENTOS_FREE(node->neighbors);
+            }
             if (node->neighbor_counts) AGENTOS_FREE(node->neighbor_counts);
+            if (node->neighbor_capacities) AGENTOS_FREE(node->neighbor_capacities);
             AGENTOS_FREE(node);
         }
     }
@@ -180,30 +363,126 @@ static agentos_error_t hnsw_add(hnsw_index_t* index, const char* id, const float
         return AGENTOS_ENOMEM;
     }
     memcpy(node->vector, vector, index->dimension * sizeof(float));
-    /* 预计算向量范数平方 */
+
     float norm_sq = 0.0f;
     for (uint32_t i = 0; i < index->dimension; i++) {
         norm_sq += vector[i] * vector[i];
     }
     node->norm = norm_sq;
-    node->level = 1;
-    node->neighbors = (hnsw_node_t**)AGENTOS_CALLOC(node->level + 1, sizeof(hnsw_node_t*));
+
+    uint32_t new_level = random_level(index->m);
+    node->level = new_level;
+
+    node->neighbors = (hnsw_node_t***)AGENTOS_CALLOC(new_level + 1, sizeof(hnsw_node_t**));
     if (!node->neighbors) {
         AGENTOS_FREE(node->vector);
+        AGENTOS_FREE(node->id);
         AGENTOS_FREE(node);
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
     }
-    node->neighbor_counts = (size_t*)AGENTOS_CALLOC(node->level + 1, sizeof(size_t));
+    node->neighbor_counts = (size_t*)AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_counts) {
         AGENTOS_FREE(node->neighbors);
         AGENTOS_FREE(node->vector);
+        AGENTOS_FREE(node->id);
+        AGENTOS_FREE(node);
+        agentos_mutex_unlock(&index->mutex);
+        return AGENTOS_ENOMEM;
+    }
+    node->neighbor_capacities = (size_t*)AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
+    if (!node->neighbor_capacities) {
+        AGENTOS_FREE(node->neighbor_counts);
+        AGENTOS_FREE(node->neighbors);
+        AGENTOS_FREE(node->vector);
+        AGENTOS_FREE(node->id);
         AGENTOS_FREE(node);
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
     }
 
+    for (uint32_t l = 0; l <= new_level; l++) {
+        node->neighbors[l] = (hnsw_node_t**)AGENTOS_CALLOC(index->m_max, sizeof(hnsw_node_t*));
+        if (!node->neighbors[l]) {
+            for (uint32_t kl = 0; kl < l; kl++) {
+                AGENTOS_FREE(node->neighbors[kl]);
+            }
+            AGENTOS_FREE(node->neighbor_capacities);
+            AGENTOS_FREE(node->neighbor_counts);
+            AGENTOS_FREE(node->neighbors);
+            AGENTOS_FREE(node->vector);
+            AGENTOS_FREE(node->id);
+            AGENTOS_FREE(node);
+            agentos_mutex_unlock(&index->mutex);
+            return AGENTOS_ENOMEM;
+        }
+        node->neighbor_capacities[l] = index->m_max;
+    }
+
     index->nodes[index->node_count++] = node;
+
+    if (index->entry_point == NULL) {
+        index->entry_point = node;
+        index->max_level = new_level;
+        agentos_mutex_unlock(&index->mutex);
+        return AGENTOS_SUCCESS;
+    }
+
+    hnsw_node_t* ep = index->entry_point;
+
+    for (uint32_t lc = index->max_level; lc > new_level; lc--) {
+        hnsw_node_t** cands = NULL;
+        float* cand_dists = NULL;
+        size_t cand_count = 0;
+
+        search_layer(index, vector, norm_sq, ep, lc, 1, &cands, &cand_dists, &cand_count);
+
+        if (cands && cand_count > 0) {
+            ep = cands[0];
+            AGENTOS_FREE(cands);
+            AGENTOS_FREE(cand_dists);
+        }
+    }
+
+    for (int32_t lc = (int32_t)new_level; lc >= 0; lc--) {
+        uint32_t level_l = (uint32_t)lc;
+        hnsw_node_t** cands = NULL;
+        float* cand_dists = NULL;
+        size_t cand_count = 0;
+
+        search_layer(index, vector, norm_sq, ep, level_l, index->ef_construction, &cands, &cand_dists, &cand_count);
+
+        hnsw_node_t* next_ep = cands && cand_count > 0 ? cands[0] : ep;
+
+        hnsw_node_t** selected = (hnsw_node_t**)AGENTOS_CALLOC(index->m, sizeof(hnsw_node_t*));
+        if (!selected) {
+            if (cands) AGENTOS_FREE(cands);
+            if (cand_dists) AGENTOS_FREE(cand_dists);
+            agentos_mutex_unlock(&index->mutex);
+            return AGENTOS_ENOMEM;
+        }
+
+        size_t selected_count = select_neighbors_heuristic(
+            node, norm_sq, cands, cand_dists, cand_count,
+            selected, index->m, index);
+
+        for (size_t s = 0; s < selected_count; s++) {
+            if (selected[s]) {
+                add_bidirectional_edge(node, selected[s], level_l, index->m_max);
+            }
+        }
+
+        AGENTOS_FREE(selected);
+        if (cands) AGENTOS_FREE(cands);
+        if (cand_dists) AGENTOS_FREE(cand_dists);
+
+        ep = next_ep;
+    }
+
+    if (new_level > index->max_level) {
+        index->max_level = new_level;
+        index->entry_point = node;
+    }
 
     agentos_mutex_unlock(&index->mutex);
     return AGENTOS_SUCCESS;
@@ -217,7 +496,7 @@ static agentos_error_t hnsw_search(hnsw_index_t* index, const float* query, uint
 
     agentos_mutex_lock(&index->mutex);
 
-    if (index->node_count == 0) {
+    if (index->node_count == 0 || index->entry_point == NULL) {
         agentos_mutex_unlock(&index->mutex);
         *out_ids = NULL;
         *out_scores = NULL;
@@ -237,46 +516,56 @@ static agentos_error_t hnsw_search(hnsw_index_t* index, const float* query, uint
         return AGENTOS_SUCCESS;
     }
 
-    size_t result_count = k < active_count ? k : active_count;
+    float query_norm_sq = 0.0f;
+    for (uint32_t d = 0; d < index->dimension; d++) {
+        query_norm_sq += query[d] * query[d];
+    }
+
+    hnsw_node_t* ep = index->entry_point;
+
+    for (uint32_t lc = index->max_level; lc > 0; lc--) {
+        hnsw_node_t** candidates = NULL;
+        float* candidate_dists = NULL;
+        size_t candidate_count = 0;
+
+        search_layer(index, query, query_norm_sq, ep, lc, 1, &candidates, &candidate_dists, &candidate_count);
+
+        if (candidates && candidate_count > 0) {
+            ep = candidates[0];
+        }
+        if (candidates) AGENTOS_FREE(candidates);
+        if (candidate_dists) AGENTOS_FREE(candidate_dists);
+    }
+
+    hnsw_node_t** layer0_candidates = NULL;
+    float* layer0_dists = NULL;
+    size_t layer0_count = 0;
+
+    search_layer(index, query, query_norm_sq, ep, 0, index->ef_search, &layer0_candidates, &layer0_dists, &layer0_count);
+
+    size_t result_count = k < layer0_count ? k : layer0_count;
     char** ids = (char**)AGENTOS_CALLOC(result_count, sizeof(char*));
     float* scores = (float*)AGENTOS_CALLOC(result_count, sizeof(float));
 
     if (!ids || !scores) {
         if (ids) AGENTOS_FREE(ids);
         if (scores) AGENTOS_FREE(scores);
+        if (layer0_candidates) AGENTOS_FREE(layer0_candidates);
+        if (layer0_dists) AGENTOS_FREE(layer0_dists);
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
     }
 
     for (size_t i = 0; i < result_count; i++) {
-        scores[i] = -1.0f;
-        ids[i] = NULL;
-    }
-
-    /* 预计算查询向量的范数平方 */
-    float query_norm_sq = 0.0f;
-    for (uint32_t d = 0; d < index->dimension; d++) {
-        query_norm_sq += query[d] * query[d];
-    }
-    
-    for (size_t i = 0; i < index->node_count; i++) {
-        if (index->nodes[i]->deleted) continue;
-        float sim = cosine_similarity_precomputed(query, index->nodes[i]->vector, 
-                                                  query_norm_sq, index->nodes[i]->norm, index->dimension);
-        for (size_t j = 0; j < result_count; j++) {
-            if (sim > scores[j]) {
-                if (ids[result_count - 1]) AGENTOS_FREE(ids[result_count - 1]);
-                memmove(&scores[j + 1], &scores[j], (result_count - 1 - j) * sizeof(float));
-                memmove(&ids[j + 1], &ids[j], (result_count - 1 - j) * sizeof(char*));
-                scores[j] = sim;
-                ids[j] = AGENTOS_STRDUP(index->nodes[i]->id);
-                if (!ids[j]) {
-                    AGENTOS_LOG_WARN("STRDUP failed in HNSW search sort, result may be incomplete");
-                }
-                break;
-            }
+        ids[i] = AGENTOS_STRDUP(layer0_candidates[i]->id);
+        scores[i] = layer0_dists[i];
+        if (!ids[i]) {
+            AGENTOS_LOG_WARN("STRDUP failed in HNSW search result, result may be incomplete");
         }
     }
+
+    if (layer0_candidates) AGENTOS_FREE(layer0_candidates);
+    if (layer0_dists) AGENTOS_FREE(layer0_dists);
 
     agentos_mutex_unlock(&index->mutex);
 

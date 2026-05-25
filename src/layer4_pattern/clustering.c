@@ -112,7 +112,6 @@ agentos_error_t agentos_clustering_engine_cluster(
     *out_num_clusters = num_clusters;
     return AGENTOS_SUCCESS;
 #else
-    AGENTOS_FREE(vectors);
     *out_labels = NULL;
     *out_centroids = NULL;
     *out_num_clusters = 0;
