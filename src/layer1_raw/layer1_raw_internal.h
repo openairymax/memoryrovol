@@ -13,35 +13,38 @@
 
 #include "layer1_raw.h"
 #include "platform.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-typedef struct async_queue async_queue_t;
-typedef struct worker_thread worker_thread_t;
-typedef struct shard_manager shard_manager_t;
+    typedef struct async_queue   async_queue_t;
+    typedef struct worker_thread worker_thread_t;
+    typedef struct shard_manager shard_manager_t;
 
-struct agentos_layer1_raw {
-    char* storage_path;
-    async_queue_t* queue;
-    worker_thread_t* workers;
-    uint32_t worker_count;
-    agentos_mutex_t lock;
-    agentos_cond_t cond;
-    int shutdown;
+    struct agentos_layer1_raw
+    {
+        char            *storage_path;
+        async_queue_t   *queue;
+        worker_thread_t *workers;
+        uint32_t         worker_count;
+        agentos_mutex_t  lock;
+        agentos_cond_t   cond;
+        int              shutdown;
 
-    shard_manager_t* shards;
-    uint32_t shard_count;
+        shard_manager_t *shards;
+        uint32_t         shard_count;
 
-    uint64_t total_writes;
-    uint64_t total_reads;
-    uint64_t total_errors;
+        uint64_t total_writes;
+        uint64_t total_reads;
+        uint64_t total_errors;
 
-    void* metadata_db;
-};
+        void *metadata_db;
+    };
 
 #ifdef __cplusplus
 }

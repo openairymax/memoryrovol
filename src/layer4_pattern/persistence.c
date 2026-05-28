@@ -4,22 +4,26 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "license.h"
-#include "layer4_internal.h"
 #include "persistence.h"
+
+#include "layer4_internal.h"
+#include "license.h"
+
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
 #include "string_compat.h"
-#include <string.h>
+
 #include <math.h>
+#include <string.h>
 
 #ifdef HAVE_RIPSER
-#include <ripser.h>
+    #include <ripser.h>
 
-static void ripser_callback(double birth, double death, int dim, void* user) {
-    feature_collector_t* col = (feature_collector_t*)user;
+static void ripser_callback(double birth, double death, int dim, void *user)
+{
+    feature_collector_t *col = (feature_collector_t *) user;
     collector_add(col, dim, birth, death);
 }
 #endif
@@ -32,44 +36,54 @@ static void ripser_callback(double birth, double death, int dim, void* user) {
  * @param birth 出生时间
  * @param death 死亡时间（持久化特征 death > birth）
  */
-void collector_add(feature_collector_t* col, int dim, double birth, double death) {
-    if (!col || dim < 0 || death <= birth) return;
+void collector_add(feature_collector_t *col, int dim, double birth, double death)
+{
+    if (!col || dim < 0 || death <= birth)
+        return;
 
-    if (col->count >= col->capacity) {
-        size_t new_cap = col->capacity == 0 ? 16 : col->capacity * 2;
-        agentos_persistence_feature_t** new_features = (agentos_persistence_feature_t**)
-            AGENTOS_REALLOC(col->features, new_cap * sizeof(agentos_persistence_feature_t*));
-        if (!new_features) return;
+    if (col->count >= col->capacity)
+    {
+        size_t                          new_cap      = col->capacity == 0 ? 16 : col->capacity * 2;
+        agentos_persistence_feature_t **new_features = (agentos_persistence_feature_t **) AGENTOS_REALLOC(
+            col->features, new_cap * sizeof(agentos_persistence_feature_t *));
+        if (!new_features)
+            return;
         col->features = new_features;
         col->capacity = new_cap;
     }
 
-    agentos_persistence_feature_t* feat = (agentos_persistence_feature_t*)
-        AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
-    if (!feat) return;
+    agentos_persistence_feature_t *feat =
+        (agentos_persistence_feature_t *) AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
+    if (!feat)
+        return;
 
-    feat->dimension = dim;
-    feat->birth = birth;
-    feat->death = death;
+    feat->dimension   = dim;
+    feat->birth       = birth;
+    feat->death       = death;
     feat->persistence = death - birth;
 
     col->features[col->count] = feat;
     col->count++;
 }
 
-agentos_error_t agentos_persistence_calculator_create(
-    const void* manager,
-    agentos_persistence_calculator_t** out_calc) {
+agentos_error_t agentos_persistence_calculator_create(const void *manager, agentos_persistence_calculator_t **out_calc)
+{
+    (void)manager;
 
-    
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;if (!out_calc) return AGENTOS_EINVAL;
-    agentos_persistence_calculator_t* calc = (agentos_persistence_calculator_t*)AGENTOS_CALLOC(1, sizeof(agentos_persistence_calculator_t));
-    if (!calc) return AGENTOS_ENOMEM;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
+    if (!out_calc)
+        return AGENTOS_EINVAL;
+    agentos_persistence_calculator_t *calc =
+        (agentos_persistence_calculator_t *) AGENTOS_CALLOC(1, sizeof(agentos_persistence_calculator_t));
+    if (!calc)
+        return AGENTOS_ENOMEM;
 
     calc->noise_factor = 3.0;
-    calc->max_dim = 2;
-    calc->lock = agentos_mutex_create();
-    if (!calc->lock) {
+    calc->max_dim      = 2;
+    calc->lock         = agentos_mutex_create();
+    if (!calc->lock)
+    {
         AGENTOS_FREE(calc);
         return AGENTOS_ENOMEM;
     }
@@ -78,48 +92,53 @@ agentos_error_t agentos_persistence_calculator_create(
     return AGENTOS_SUCCESS;
 }
 
-void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t* calc) {
-    if (!calc) return;
-    if (calc->lock) agentos_mutex_destroy(calc->lock);
+void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc)
+{
+    if (!calc)
+        return;
+    if (calc->lock)
+        agentos_mutex_destroy(calc->lock);
     AGENTOS_FREE(calc);
 }
 
-agentos_error_t agentos_persistence_calculator_compute(
-    agentos_persistence_calculator_t* calc,
-    const char** memory_ids,
-    size_t count,
-    agentos_persistence_feature_t*** out_features,
-    size_t* out_count) {
+agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
+                                                       const char                      **memory_ids,
+                                                       size_t                            count,
+                                                       agentos_persistence_feature_t  ***out_features,
+                                                       size_t                           *out_count)
+{
 
     if (!calc || !memory_ids || count == 0 || !out_features || !out_count)
         return AGENTOS_EINVAL;
 
     *out_features = NULL;
-    *out_count = 0;
+    *out_count    = 0;
     return AGENTOS_ENOTSUP;
 }
 
-void agentos_persistence_features_free(
-    agentos_persistence_feature_t** features,
-    size_t count) {
+void agentos_persistence_features_free(agentos_persistence_feature_t **features, size_t count)
+{
 
-    if (!features) return;
-    for (size_t i = 0; i < count; i++) AGENTOS_FREE(features[i]);
+    if (!features)
+        return;
+    for (size_t i = 0; i < count; i++)
+        AGENTOS_FREE(features[i]);
     AGENTOS_FREE(features);
 }
 
-double agentos_persistence_noise_threshold(
-    agentos_persistence_calculator_t* calc,
-    const float* distances,
-    size_t count) {
+double agentos_persistence_noise_threshold(agentos_persistence_calculator_t *calc, const float *distances, size_t count)
+{
 
-    if (!calc || !distances || count == 0) return 0.1;
+    if (!calc || !distances || count == 0)
+        return 0.1;
 
     double sum = 0;
-    for (size_t i = 0; i < count; i++) sum += distances[i];
+    for (size_t i = 0; i < count; i++)
+        sum += distances[i];
     double mean = sum / count;
-    double var = 0;
-    for (size_t i = 0; i < count; i++) var += (distances[i] - mean) * (distances[i] - mean);
+    double var  = 0;
+    for (size_t i = 0; i < count; i++)
+        var += (distances[i] - mean) * (distances[i] - mean);
     double std = sqrt(var / count);
     return mean + calc->noise_factor * std;
 }

@@ -7,9 +7,10 @@
 #ifndef AGENTOS_LAYER4_INTERNAL_H
 #define AGENTOS_LAYER4_INTERNAL_H
 
-#include "layer4_pattern.h"
 #include "agentos.h"
+#include "layer4_pattern.h"
 #include "llm_client.h"
+
 #include <stddef.h>
 #include <stdint.h>
 

@@ -4,75 +4,83 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "layer4_internal.h"
 #include "../include/license.h"
+#include "layer4_internal.h"
+
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
 #include "string_compat.h"
-#include <string.h>
-#include <stdio.h>
+
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
-struct agentos_rule_generator {
-    agentos_llm_service_t* llm;
-    agentos_mutex_t* lock;
-    char* system_prompt;
-    size_t rule_count;
+struct agentos_rule_generator
+{
+    agentos_llm_service_t *llm;
+    agentos_mutex_t       *lock;
+    char                  *system_prompt;
+    size_t                 rule_count;
 };
 
-struct agentos_pattern_matcher {
-    uint32_t dimension;
-    float threshold;
-    struct agentos_pattern_local* patterns;
-    uint32_t pattern_count;
-    uint32_t capacity;
-    agentos_mutex_t* lock;
+struct agentos_pattern_matcher
+{
+    uint32_t                      dimension;
+    float                         threshold;
+    struct agentos_pattern_local *patterns;
+    uint32_t                      pattern_count;
+    uint32_t                      capacity;
+    agentos_mutex_t              *lock;
 };
 
-struct agentos_pattern_local {
-    float* centroid;
+struct agentos_pattern_local
+{
+    float *centroid;
 };
 
 /**
  * @brief 创建规则生成器
  */
-agentos_error_t agentos_rule_generator_create(
-    void* llm_service,
-    agentos_rule_generator_t** out_gen) {
-    if (!out_gen) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+agentos_error_t agentos_rule_generator_create(void *llm_service, agentos_rule_generator_t **out_gen)
+{
+    if (!out_gen)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
-    agentos_rule_generator_t* gen = (agentos_rule_generator_t*)
-        AGENTOS_CALLOC(1, sizeof(agentos_rule_generator_t));
-    if (!gen) return AGENTOS_ENOMEM;
+    agentos_rule_generator_t *gen = (agentos_rule_generator_t *) AGENTOS_CALLOC(1, sizeof(agentos_rule_generator_t));
+    if (!gen)
+        return AGENTOS_ENOMEM;
 
-    gen->llm = (agentos_llm_service_t*)llm_service;
+    gen->llm  = (agentos_llm_service_t *) llm_service;
     gen->lock = agentos_mutex_create();
-    if (!gen->lock) {
-        if (gen->system_prompt) AGENTOS_FREE(gen->system_prompt);
+    if (!gen->lock)
+    {
+        if (gen->system_prompt)
+            AGENTOS_FREE(gen->system_prompt);
         AGENTOS_FREE(gen);
         return AGENTOS_ENOMEM;
     }
-    gen->system_prompt = AGENTOS_STRDUP(
-        "You are a memory pattern analyzer for the AgentOS MemoryRovol system. "
-        "Your task is to analyze clusters of memory records and extract meaningful patterns.\n\n"
-        "Given a set of memory IDs that belong to the same semantic cluster, generate a JSON rule "
-        "that captures the common characteristics of this cluster.\n\n"
-        "The rule MUST be valid JSON with these fields:\n"
-        "- \"name\": A concise descriptive name for the pattern (string)\n"
-        "- \"description\": A detailed explanation of what this pattern represents (string)\n"
-        "- \"condition\": An object describing when this rule applies, with keys like "
-        "\"cluster_size\", \"similarity_threshold\", \"keyword_presence\" (object)\n"
-        "- \"action\": The recommended action when this pattern is detected, e.g. "
-        "\"consolidate\", \"archive\", \"prioritize\", \"link-related\" (string)\n"
-        "- \"confidence\": A float between 0 and 1 indicating rule reliability (number)\n\n"
-        "Guidelines:\n"
-        "- Larger clusters (>10) should have higher confidence\n"
-        "- If IDs suggest temporal patterns, note them in description\n"
-        "- Prefer specific, actionable rules over vague ones\n"
-        "- Output ONLY the JSON object, no additional text");
+    gen->system_prompt =
+        AGENTOS_STRDUP("You are a memory pattern analyzer for the AgentOS MemoryRovol system. "
+                       "Your task is to analyze clusters of memory records and extract meaningful patterns.\n\n"
+                       "Given a set of memory IDs that belong to the same semantic cluster, generate a JSON rule "
+                       "that captures the common characteristics of this cluster.\n\n"
+                       "The rule MUST be valid JSON with these fields:\n"
+                       "- \"name\": A concise descriptive name for the pattern (string)\n"
+                       "- \"description\": A detailed explanation of what this pattern represents (string)\n"
+                       "- \"condition\": An object describing when this rule applies, with keys like "
+                       "\"cluster_size\", \"similarity_threshold\", \"keyword_presence\" (object)\n"
+                       "- \"action\": The recommended action when this pattern is detected, e.g. "
+                       "\"consolidate\", \"archive\", \"prioritize\", \"link-related\" (string)\n"
+                       "- \"confidence\": A float between 0 and 1 indicating rule reliability (number)\n\n"
+                       "Guidelines:\n"
+                       "- Larger clusters (>10) should have higher confidence\n"
+                       "- If IDs suggest temporal patterns, note them in description\n"
+                       "- Prefer specific, actionable rules over vague ones\n"
+                       "- Output ONLY the JSON object, no additional text");
 
     *out_gen = gen;
     return AGENTOS_SUCCESS;
@@ -81,10 +89,14 @@ agentos_error_t agentos_rule_generator_create(
 /**
  * @brief 销毁规则生成器
  */
-void agentos_rule_generator_destroy(agentos_rule_generator_t* gen) {
-    if (!gen) return;
-    if (gen->lock) agentos_mutex_destroy(gen->lock);
-    if (gen->system_prompt) AGENTOS_FREE(gen->system_prompt);
+void agentos_rule_generator_destroy(agentos_rule_generator_t *gen)
+{
+    if (!gen)
+        return;
+    if (gen->lock)
+        agentos_mutex_destroy(gen->lock);
+    if (gen->system_prompt)
+        AGENTOS_FREE(gen->system_prompt);
     AGENTOS_FREE(gen);
 }
 
@@ -94,57 +106,74 @@ void agentos_rule_generator_destroy(agentos_rule_generator_t* gen) {
  * 构建完整的 LLM 推理请求，调用 LLM 客户端生成规则。
  * 无 LLM 时使用启发式统计方法降级：提取高频关键词作为规则。
  */
-agentos_error_t agentos_rule_generator_from_cluster(
-    agentos_rule_generator_t* gen,
-    const char** cluster_ids,
-    size_t count,
-    char** out_rule) {
-    if (!gen || !cluster_ids || count == 0 || !out_rule) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+agentos_error_t agentos_rule_generator_from_cluster(agentos_rule_generator_t *gen,
+                                                    const char              **cluster_ids,
+                                                    size_t                    count,
+                                                    char                    **out_rule)
+{
+    if (!gen || !cluster_ids || count == 0 || !out_rule)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(gen->lock);
 
     size_t display_count = (count > 20) ? 20 : count;
 
-    char prompt[8192] = {0};
-    size_t pos = 0;
-    int written;
+    char   prompt[8192] = {0};
+    size_t pos          = 0;
+    int    written;
 
-    written = snprintf(prompt + pos, sizeof(prompt) - pos, "%s\nCluster IDs (%zu of %zu shown):\n",
-        gen->system_prompt ? gen->system_prompt : "", display_count, count);
-    if (written < 0 || (size_t)written >= sizeof(prompt) - pos) {
+    written = snprintf(prompt + pos,
+                       sizeof(prompt) - pos,
+                       "%s\nCluster IDs (%zu of %zu shown):\n",
+                       gen->system_prompt ? gen->system_prompt : "",
+                       display_count,
+                       count);
+    if (written < 0 || (size_t) written >= sizeof(prompt) - pos)
+    {
         agentos_mutex_unlock(gen->lock);
         return AGENTOS_EOVERFLOW;
     }
     pos += written;
 
-    for (size_t i = 0; i < display_count; i++) {
+    for (size_t i = 0; i < display_count; i++)
+    {
         written = snprintf(prompt + pos, sizeof(prompt) - pos, "- %s\n", cluster_ids[i]);
-        if (written < 0 || (size_t)written >= sizeof(prompt) - pos) break;
+        if (written < 0 || (size_t) written >= sizeof(prompt) - pos)
+            break;
         pos += written;
     }
 
-    written = snprintf(prompt + pos, sizeof(prompt) - pos,
-        "\nAnalyze this cluster and generate a JSON rule. "
-        "Total cluster size: %zu. Output ONLY valid JSON.", count);
-    if (written >= 0 && (size_t)written < sizeof(prompt) - pos) {
+    written = snprintf(prompt + pos,
+                       sizeof(prompt) - pos,
+                       "\nAnalyze this cluster and generate a JSON rule. "
+                       "Total cluster size: %zu. Output ONLY valid JSON.",
+                       count);
+    if (written >= 0 && (size_t) written < sizeof(prompt) - pos)
+    {
         pos += written;
     }
 
-    if (gen->llm) {
-        char* llm_response = NULL;
-        agentos_error_t llm_err = agentos_llm_service_call(gen->llm, prompt, &llm_response);
-        if (llm_err == AGENTOS_SUCCESS && llm_response) {
-            const char* json_start = strchr(llm_response, '{');
-            if (json_start) {
-                const char* json_end = strrchr(json_start, '}');
-                if (json_end && json_end > json_start) {
-                    size_t json_len = (size_t)(json_end - json_start + 1);
-                    char* rule = AGENTOS_MALLOC(json_len + 1);
-                    if (rule) {
+    if (gen->llm)
+    {
+        char           *llm_response = NULL;
+        agentos_error_t llm_err      = agentos_llm_service_call(gen->llm, prompt, &llm_response);
+        if (llm_err == AGENTOS_SUCCESS && llm_response)
+        {
+            const char *json_start = strchr(llm_response, '{');
+            if (json_start)
+            {
+                const char *json_end = strrchr(json_start, '}');
+                if (json_end && json_end > json_start)
+                {
+                    size_t json_len = (size_t) (json_end - json_start + 1);
+                    char  *rule     = AGENTOS_MALLOC(json_len + 1);
+                    if (rule)
+                    {
                         memcpy(rule, json_start, json_len);
                         rule[json_len] = '\0';
-                        *out_rule = rule;
+                        *out_rule      = rule;
                         gen->rule_count++;
                         AGENTOS_FREE(llm_response);
                         agentos_mutex_unlock(gen->lock);
@@ -158,21 +187,26 @@ agentos_error_t agentos_rule_generator_from_cluster(
 
     {
         char fallback[2048] = {0};
-        int fb_pos = 0;
-        fb_pos += snprintf(fallback + fb_pos, sizeof(fallback) - fb_pos,
-            "{\"name\":\"cluster-rule-%zu\",\"description\":\"Heuristic rule from %zu memories\",",
-            gen->rule_count + 1, count);
+        int  fb_pos         = 0;
+        fb_pos += snprintf(fallback + fb_pos,
+                           sizeof(fallback) - fb_pos,
+                           "{\"name\":\"cluster-rule-%zu\",\"description\":\"Heuristic rule from %zu memories\",",
+                           gen->rule_count + 1,
+                           count);
 
-        fb_pos += snprintf(fallback + fb_pos, sizeof(fallback) - fb_pos,
-            "\"condition\":{\"cluster_size\":%zu},", count);
+        fb_pos +=
+            snprintf(fallback + fb_pos, sizeof(fallback) - fb_pos, "\"condition\":{\"cluster_size\":%zu},", count);
 
-        fb_pos += snprintf(fallback + fb_pos, sizeof(fallback) - fb_pos,
-            "\"action\":\"apply-pattern-analysis\",\"confidence\":%.2f}",
-            count >= 5 ? 0.72f : 0.45f);
+        fb_pos += snprintf(fallback + fb_pos,
+                           sizeof(fallback) - fb_pos,
+                           "\"action\":\"apply-pattern-analysis\",\"confidence\":%.2f}",
+                           count >= 5 ? 0.72f : 0.45f);
 
-        if (fb_pos > 0 && fb_pos < (int)sizeof(fallback)) {
+        if (fb_pos > 0 && fb_pos < (int) sizeof(fallback))
+        {
             *out_rule = AGENTOS_STRDUP(fallback);
-            if (*out_rule) {
+            if (*out_rule)
+            {
                 gen->rule_count++;
                 agentos_mutex_unlock(gen->lock);
                 return AGENTOS_SUCCESS;
@@ -191,50 +225,71 @@ agentos_error_t agentos_rule_generator_from_cluster(
  * - 大且密集的簇 → 高置信度
  * - 小且分散的簇 → 低置信度
  */
-agentos_error_t agentos_pattern_analyze(
-    agentos_pattern_matcher_t* matcher,
-    const char** cluster_ids,
-    size_t count,
-    float* out_confidence) {
+agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
+                                        const char               **cluster_ids,
+                                        size_t                     count,
+                                        float                     *out_confidence)
+{
 
-    if (!matcher || !cluster_ids || !out_confidence) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!matcher || !cluster_ids || !out_confidence)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
-    if (count == 0) {
+    if (count == 0)
+    {
         *out_confidence = 0.0f;
         return AGENTOS_SUCCESS;
     }
 
     float confidence = 0.0f;
 
-    if (count >= 50) {
+    if (count >= 50)
+    {
         confidence += 0.35f;
-    } else if (count >= 20) {
+    }
+    else if (count >= 20)
+    {
         confidence += 0.25f;
-    } else if (count >= 10) {
+    }
+    else if (count >= 10)
+    {
         confidence += 0.15f;
-    } else if (count >= 5) {
+    }
+    else if (count >= 5)
+    {
         confidence += 0.08f;
     }
 
-    if (matcher->pattern_count > 100) {
+    if (matcher->pattern_count > 100)
+    {
         confidence += 0.20f;
-    } else if (matcher->pattern_count > 30) {
+    }
+    else if (matcher->pattern_count > 30)
+    {
         confidence += 0.12f;
-    } else if (matcher->pattern_count > 10) {
+    }
+    else if (matcher->pattern_count > 10)
+    {
         confidence += 0.05f;
     }
 
-    float avg_support = (matcher->pattern_count > 0) ? (float)count / (float)matcher->pattern_count : 0.0f;
-    if (avg_support > 3.0f) {
+    float avg_support = (matcher->pattern_count > 0) ? (float) count / (float) matcher->pattern_count : 0.0f;
+    if (avg_support > 3.0f)
+    {
         confidence += 0.20f;
-    } else if (avg_support > 1.5f) {
+    }
+    else if (avg_support > 1.5f)
+    {
         confidence += 0.12f;
-    } else if (avg_support > 1.0f) {
+    }
+    else if (avg_support > 1.0f)
+    {
         confidence += 0.05f;
     }
 
-    if (confidence > 1.0f) confidence = 1.0f;
+    if (confidence > 1.0f)
+        confidence = 1.0f;
 
     *out_confidence = confidence;
     return AGENTOS_SUCCESS;
@@ -246,42 +301,61 @@ agentos_error_t agentos_pattern_analyze(
  * 使用 JSON 结构验证规则文本的格式正确性。
  * 检查必需字段 name/condition/action 是否存在且非空。
  */
-agentos_error_t agentos_pattern_validate(
-    const char* rule_text,
-    int* out_valid) {
+agentos_error_t agentos_pattern_validate(const char *rule_text, int *out_valid)
+{
 
-    if (!rule_text || !out_valid) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!rule_text || !out_valid)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
     *out_valid = 0;
 
-    const char* p = rule_text;
-    while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) p++;
-    if (*p != '{') return AGENTOS_SUCCESS;
+    const char *p = rule_text;
+    while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
+        p++;
+    if (*p != '{')
+        return AGENTOS_SUCCESS;
 
-    int has_name = 0, has_condition = 0, has_action = 0, has_braces = 0;
+    int    has_name = 0, has_condition = 0, has_action = 0, has_braces = 0;
     size_t brace_depth = 0;
 
-    for (; *p; p++) {
-        if (*p == '{') { brace_depth++; has_braces++; }
-        else if (*p == '}') { brace_depth--; }
-        else if (*p == '"') {
-            const char* start = ++p;
-            while (*p && *p != '"') p++;
+    for (; *p; p++)
+    {
+        if (*p == '{')
+        {
+            brace_depth++;
+            has_braces++;
+        }
+        else if (*p == '}')
+        {
+            brace_depth--;
+        }
+        else if (*p == '"')
+        {
+            const char *start = ++p;
+            while (*p && *p != '"')
+                p++;
 
-            if (!*p) break;
+            if (!*p)
+                break;
 
-            size_t len = (size_t)(p - start);
+            size_t len = (size_t) (p - start);
 
-            if (len == 4 && strncmp(start, "name", 4) == 0) has_name = 1;
-            else if (len == 9 && strncmp(start, "condition", 9) == 0) has_condition = 1;
-            else if (len == 6 && strncmp(start, "action", 6) == 0) has_action = 1;
+            if (len == 4 && strncmp(start, "name", 4) == 0)
+                has_name = 1;
+            else if (len == 9 && strncmp(start, "condition", 9) == 0)
+                has_condition = 1;
+            else if (len == 6 && strncmp(start, "action", 6) == 0)
+                has_action = 1;
 
-            if (*p) p++;
+            if (*p)
+                p++;
         }
     }
 
-    if (has_braces < 2 || brace_depth != 0) return AGENTOS_SUCCESS;
+    if (has_braces < 2 || brace_depth != 0)
+        return AGENTOS_SUCCESS;
 
     *out_valid = (has_name && has_condition && has_action) ? 1 : 0;
     return AGENTOS_SUCCESS;
@@ -293,97 +367,117 @@ agentos_error_t agentos_pattern_validate(
  * 通过计算查询向量与模式向量的余弦相似度来判断是否匹配。
  * 相似度 > 阈值 → 匹配，返回实际匹配数和置信度。
  */
-agentos_error_t agentos_pattern_match(
-    agentos_pattern_matcher_t* matcher,
-    const float* query_vector,
-    uint32_t query_dim,
-    uint32_t* out_matches,
-    float* out_confidence) {
+agentos_error_t agentos_pattern_match(agentos_pattern_matcher_t *matcher,
+                                      const float               *query_vector,
+                                      uint32_t                   query_dim,
+                                      uint32_t                  *out_matches,
+                                      float                     *out_confidence)
+{
 
-    if (!matcher || !query_vector || !out_matches || !out_confidence) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
-    if (matcher->pattern_count == 0 || !matcher->patterns) {
-        *out_matches = 0;
+    if (!matcher || !query_vector || !out_matches || !out_confidence)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
+    if (matcher->pattern_count == 0 || !matcher->patterns)
+    {
+        *out_matches    = 0;
         *out_confidence = 0.0f;
         return AGENTOS_SUCCESS;
     }
 
-    if (query_dim != matcher->dimension) {
-        AGENTOS_LOG_WARN("Pattern match dimension mismatch: query=%u, patterns=%u",
-            query_dim, matcher->dimension);
-        *out_matches = 0;
+    if (query_dim != matcher->dimension)
+    {
+        AGENTOS_LOG_WARN("Pattern match dimension mismatch: query=%u, patterns=%u", query_dim, matcher->dimension);
+        *out_matches    = 0;
         *out_confidence = 0.0f;
         return AGENTOS_EINVAL;
     }
 
-    uint32_t match_count = 0;
-    float best_confidence = 0.0f;
+    uint32_t match_count     = 0;
+    float    best_confidence = 0.0f;
 
-    for (uint32_t i = 0; i < matcher->pattern_count; i++) {
-        if (i >= matcher->capacity) break;
-        const struct agentos_pattern_local* pat = &matcher->patterns[i];
-        if (!pat->centroid) continue;
+    for (uint32_t i = 0; i < matcher->pattern_count; i++)
+    {
+        if (i >= matcher->capacity)
+            break;
+        const struct agentos_pattern_local *pat = &matcher->patterns[i];
+        if (!pat->centroid)
+            continue;
 
         float dot_product = 0.0f, norm_query = 0.0f, norm_pat = 0.0f;
-        for (uint32_t j = 0; j < query_dim; j++) {
+        for (uint32_t j = 0; j < query_dim; j++)
+        {
             dot_product += query_vector[j] * pat->centroid[j];
             norm_query += query_vector[j] * query_vector[j];
             norm_pat += pat->centroid[j] * pat->centroid[j];
         }
 
         float similarity = 0.0f;
-        if (norm_query > 1e-8f && norm_pat > 1e-8f) {
+        if (norm_query > 1e-8f && norm_pat > 1e-8f)
+        {
             similarity = dot_product / (sqrtf(norm_query) * sqrtf(norm_pat));
         }
 
-        if (similarity > matcher->threshold) match_count++;
-        if (similarity > best_confidence) best_confidence = similarity;
+        if (similarity > matcher->threshold)
+            match_count++;
+        if (similarity > best_confidence)
+            best_confidence = similarity;
     }
 
-    *out_matches = match_count;
+    *out_matches    = match_count;
     *out_confidence = best_confidence;
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_rule_generator_stats(
-    agentos_rule_generator_t* gen,
-    size_t* out_rule_count) {
-    if (!gen || !out_rule_count) return AGENTOS_EINVAL;
+agentos_error_t agentos_rule_generator_stats(agentos_rule_generator_t *gen, size_t *out_rule_count)
+{
+    if (!gen || !out_rule_count)
+        return AGENTOS_EINVAL;
     *out_rule_count = gen->rule_count;
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_pattern_matcher_create(
-    uint32_t dimension,
-    float threshold,
-    agentos_pattern_matcher_t** out_matcher) {
-    if (!out_matcher) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+agentos_error_t agentos_pattern_matcher_create(uint32_t                    dimension,
+                                               float                       threshold,
+                                               agentos_pattern_matcher_t **out_matcher)
+{
+    if (!out_matcher)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
-    agentos_pattern_matcher_t* matcher = AGENTOS_CALLOC(1, sizeof(agentos_pattern_matcher_t));
-    if (!matcher) return AGENTOS_ENOMEM;
+    agentos_pattern_matcher_t *matcher = AGENTOS_CALLOC(1, sizeof(agentos_pattern_matcher_t));
+    if (!matcher)
+        return AGENTOS_ENOMEM;
 
     matcher->dimension = dimension;
     matcher->threshold = threshold;
-    matcher->capacity = 64;
-    matcher->patterns = AGENTOS_CALLOC(matcher->capacity, sizeof(struct agentos_pattern_local));
-    if (!matcher->patterns) {
+    matcher->capacity  = 64;
+    matcher->patterns  = AGENTOS_CALLOC(matcher->capacity, sizeof(struct agentos_pattern_local));
+    if (!matcher->patterns)
+    {
         AGENTOS_FREE(matcher);
         return AGENTOS_ENOMEM;
     }
     matcher->lock = agentos_mutex_create();
-    *out_matcher = matcher;
+    *out_matcher  = matcher;
     return AGENTOS_SUCCESS;
 }
 
-void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t* matcher) {
-    if (!matcher) return;
-    if (matcher->patterns) {
-        for (uint32_t i = 0; i < matcher->pattern_count && i < matcher->capacity; i++) {
-            if (matcher->patterns[i].centroid) AGENTOS_FREE(matcher->patterns[i].centroid);
+void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t *matcher)
+{
+    if (!matcher)
+        return;
+    if (matcher->patterns)
+    {
+        for (uint32_t i = 0; i < matcher->pattern_count && i < matcher->capacity; i++)
+        {
+            if (matcher->patterns[i].centroid)
+                AGENTOS_FREE(matcher->patterns[i].centroid);
         }
         AGENTOS_FREE(matcher->patterns);
     }
-    if (matcher->lock) agentos_mutex_destroy(matcher->lock);
+    if (matcher->lock)
+        agentos_mutex_destroy(matcher->lock);
     AGENTOS_FREE(matcher);
 }

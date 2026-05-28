@@ -4,36 +4,39 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "../../include/layer2_feature.h"
 #include "embedder.h"
+
+#include "../../include/layer2_feature.h"
 #include "agentos.h"
 #include "logging_compat.h"
-#include <curl/curl.h>
-#include <cjson/cJSON.h>
-#include <stdlib.h>
-
 #include "memory_compat.h"
 #include "string_compat.h"
-#include <string.h>
-#include <pthread.h>
-#include <math.h>
 
-typedef struct embedding_entry {
-    char* key;
-    float* vector;
-    size_t dim;
-    struct embedding_entry* next;
+#include <cjson/cJSON.h>
+#include <curl/curl.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct embedding_entry
+{
+    char                   *key;
+    float                  *vector;
+    size_t                  dim;
+    struct embedding_entry *next;
 } embedding_entry_t;
 
 /* ==================== 常量定义 ==================== */
 
 /* JSON转义相关常量 */
 #define ESCAPE_TABLE_SIZE 256
-#define UNICODE_ESCAPE_LEN 6      /* \uXXXX 的长度 */
-#define UNICODE_SNPRINTF_BUF 7    /* snprintf缓冲区大小（6+1） */
+#define UNICODE_ESCAPE_LEN 6   /* \uXXXX 的长度 */
+#define UNICODE_SNPRINTF_BUF 7 /* snprintf缓冲区大小（6+1） */
 
 /* 嵌入器类型 */
-typedef enum {
+typedef enum
+{
     EMBEDDER_OPENAI,
     EMBEDDER_DEEPSEEK,
     EMBEDDER_SENTENCE_TRANSFORMERS,
@@ -41,19 +44,21 @@ typedef enum {
     EMBEDDER_LOCAL
 } embedder_type_t;
 
-
 /* 内存缓冲区（用于 HTTP 响应） */
-typedef struct memory_buffer {
-    char* data;
+typedef struct memory_buffer
+{
+    char  *data;
     size_t size;
 } memory_buffer_t;
 
 /* 回调函数：收集HTTP响应数据 */
-static size_t write_callback(void* contents, size_t size, size_t nmemb, void* userp) {
-    size_t realsize = size * nmemb;
-    memory_buffer_t* mem = (memory_buffer_t*)userp;
-    char* ptr = (char*)AGENTOS_REALLOC(mem->data, mem->size + realsize + 1);
-    if (!ptr) {
+static size_t write_callback(void *contents, size_t size, size_t nmemb, void *userp)
+{
+    size_t           realsize = size * nmemb;
+    memory_buffer_t *mem      = (memory_buffer_t *) userp;
+    char            *ptr      = (char *) AGENTOS_REALLOC(mem->data, mem->size + realsize + 1);
+    if (!ptr)
+    {
         return 0;
     }
     mem->data = ptr;
@@ -64,21 +69,22 @@ static size_t write_callback(void* contents, size_t size, size_t nmemb, void* us
 }
 
 /* 嵌入器实例 */
-typedef struct embedder_instance {
-    embedder_type_t type;
-    char* api_key;
-    char* base_url;
-    int dimension;
-    char* model_path;
-    int enable_fallback;
-    float timeout_sec;
-    agentos_mutex_t* lock;
+typedef struct embedder_instance
+{
+    embedder_type_t  type;
+    char            *api_key;
+    char            *base_url;
+    int              dimension;
+    char            *model_path;
+    int              enable_fallback;
+    float            timeout_sec;
+    agentos_mutex_t *lock;
 } embedder_instance_t;
 
-static embedder_instance_t* g_embedder = NULL;
+static embedder_instance_t *g_embedder = NULL;
 
-static agentos_mutex_t* g_init_lock = NULL;
-static volatile int g_initialized = 0;
+static agentos_mutex_t *g_init_lock   = NULL;
+static volatile int     g_initialized = 0;
 
 /**
  * @brief JSON字符串转义（防止注入）
@@ -88,13 +94,16 @@ static volatile int g_initialized = 0;
  * @param out 输出缓冲区（需由调用者释放）
  * @return 转义后的字符串长度，失败返回 -1
  */
-static ssize_t json_escape_string(const char* src, char** out) {
-    if (!src || !out) return -1;
+static ssize_t json_escape_string(const char *src, char **out)
+{
+    if (!src || !out)
+        return AGENTOS_EINVAL;
 
     // 转义查找表：每个字符的转义长度和转义字符串
-    static const struct {
-        const char* escape;  // 转义序列，NULL表示直接复制或Unicode转义
-        int len;             // 转义后的长度
+    static const struct
+    {
+        const char *escape; // 转义序列，NULL表示直接复制或Unicode转义
+        int         len;    // 转义后的长度
     } escape_table[ESCAPE_TABLE_SIZE] = {
         ['"']  = {"\\\"", 2},
         ['\\'] = {"\\\\", 2},
@@ -106,76 +115,101 @@ static ssize_t json_escape_string(const char* src, char** out) {
         // 控制字符(0x00-0x1F)由特殊逻辑处理，len=6, escape=NULL
     };
 
-    size_t len = strlen(src);
+    size_t len         = strlen(src);
     size_t escaped_len = 0;
 
     // 第一阶段：计算转义后的总长度
-    for (size_t i = 0; i < len; i++) {
-        unsigned char c = (unsigned char)src[i];
-        if (c < 0x20) {
+    for (size_t i = 0; i < len; i++)
+    {
+        unsigned char c = (unsigned char) src[i];
+        if (c < 0x20)
+        {
             // 控制字符使用Unicode转义：\uXXXX (6个字符)
             escaped_len += UNICODE_ESCAPE_LEN;
-        } else if (escape_table[c].len > 0) {
+        }
+        else if (escape_table[c].len > 0)
+        {
             // 特殊转义字符
             escaped_len += escape_table[c].len;
-        } else {
+        }
+        else
+        {
             // 普通字符直接复制
             escaped_len += 1;
         }
     }
 
-    char* escaped = (char*)AGENTOS_MALLOC(escaped_len + 1);
-    if (!escaped) return -1;
+    char *escaped = (char *) AGENTOS_MALLOC(escaped_len + 1);
+    if (!escaped)
+        return AGENTOS_EINVAL;
 
     size_t pos = 0;
     // 第二阶段：填充转义后的字符串
-    for (size_t i = 0; i < len; i++) {
-        unsigned char c = (unsigned char)src[i];
-        if (c < 0x20) {
+    for (size_t i = 0; i < len; i++)
+    {
+        unsigned char c = (unsigned char) src[i];
+        if (c < 0x20)
+        {
             // 控制字符：生成Unicode转义序列
             pos += snprintf(escaped + pos, UNICODE_SNPRINTF_BUF, "\\u%04x", c);
-        } else if (escape_table[c].len > 0 && escape_table[c].escape != NULL) {
+        }
+        else if (escape_table[c].len > 0 && escape_table[c].escape != NULL)
+        {
             // 特殊转义字符：复制转义序列
-            const char* esc = escape_table[c].escape;
-            size_t esc_len = escape_table[c].len;
-            for (size_t j = 0; j < esc_len; j++) {
+            const char *esc     = escape_table[c].escape;
+            size_t      esc_len = escape_table[c].len;
+            for (size_t j = 0; j < esc_len; j++)
+            {
                 escaped[pos++] = esc[j];
             }
-        } else {
+        }
+        else
+        {
             // 普通字符：直接复制
-            escaped[pos++] = (char)c;
+            escaped[pos++] = (char) c;
         }
     }
     escaped[pos] = '\0';
-    *out = escaped;
-    return (ssize_t)pos;
+    *out         = escaped;
+    return (ssize_t) pos;
 }
 
 /* 确保初始化 */
-static void ensure_initialized(void) {
-    if (__atomic_load_n(&g_initialized, __ATOMIC_ACQUIRE)) return;
+static void ensure_initialized(void)
+{
+    if (__atomic_load_n(&g_initialized, __ATOMIC_ACQUIRE))
+        return;
 
-    static agentos_mutex_t* local_lock = NULL;
-    if (!local_lock) {
-        agentos_mutex_t* new_lock = agentos_mutex_create();
-        if (!new_lock) return;
-        if (!__atomic_compare_exchange_n(&g_init_lock, &local_lock, new_lock, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+    static agentos_mutex_t *local_lock = NULL;
+    if (!local_lock)
+    {
+        agentos_mutex_t *new_lock = agentos_mutex_create();
+        if (!new_lock)
+            return;
+        if (!__atomic_compare_exchange_n(&g_init_lock, &local_lock, new_lock, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+        {
             agentos_mutex_destroy(new_lock);
-        } else {
+        }
+        else
+        {
             local_lock = g_init_lock;
         }
     }
     agentos_mutex_lock(g_init_lock);
 
-    if (!g_embedder) {
-        g_embedder = (embedder_instance_t*)AGENTOS_CALLOC(1, sizeof(embedder_instance_t));
-        if (g_embedder) {
-            g_embedder->type = EMBEDDER_OPENAI;
+    if (!g_embedder)
+    {
+        g_embedder = (embedder_instance_t *) AGENTOS_CALLOC(1, sizeof(embedder_instance_t));
+        if (g_embedder)
+        {
+            g_embedder->type      = EMBEDDER_OPENAI;
             g_embedder->dimension = 1536;
-            g_embedder->lock = agentos_mutex_create();
+            g_embedder->lock      = agentos_mutex_create();
             __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
         }
-    } else {
+    }
+    else
+    {
         __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
     }
 
@@ -183,53 +217,59 @@ static void ensure_initialized(void) {
 }
 
 /* 生成 OpenAI 嵌入请求 */
-static size_t generate_openai_embedding(const char* text, float** out_embedding) {
+static size_t generate_openai_embedding(const char *text, float **out_embedding)
+{
     ensure_initialized();
 
-    if (!g_embedder || !text) return 0;
+    if (!g_embedder || !text)
+        return 0;
 
-    CURL* curl = curl_easy_init();
-    if (!curl) return 0;
+    CURL *curl = curl_easy_init();
+    if (!curl)
+        return 0;
 
     memory_buffer_t chunk = {0};
-    chunk.data = (char*)AGENTOS_MALLOC(1);
-    if (!chunk.data) {
+    chunk.data            = (char *) AGENTOS_MALLOC(1);
+    if (!chunk.data)
+    {
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    char* escaped_text = NULL;
-    if (json_escape_string(text, &escaped_text) < 0) {
+    char *escaped_text = NULL;
+    if (json_escape_string(text, &escaped_text) < 0)
+    {
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    char* json_data;
+    char *json_data;
     /* 计算所需缓冲区大小：固定部分43字符 + escaped_text长度 + 1个空终止符 */
     size_t json_len = 43 + strlen(escaped_text) + 1;
-    json_data = (char*)AGENTOS_MALLOC(json_len);
-    if (!json_data) {
+    json_data       = (char *) AGENTOS_MALLOC(json_len);
+    if (!json_data)
+    {
         AGENTOS_FREE(escaped_text);
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
-    int ret = snprintf(json_data, json_len,
-             "{\"input\":\"%s\",\"model\":\"text-embedding-ada-002\"}", escaped_text);
+    int ret = snprintf(json_data, json_len, "{\"input\":\"%s\",\"model\":\"text-embedding-ada-002\"}", escaped_text);
     AGENTOS_FREE(escaped_text);
-    if (ret < 0 || (size_t)ret >= json_len) {
+    if (ret < 0 || (size_t) ret >= json_len)
+    {
         AGENTOS_FREE(json_data);
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    struct curl_slist* headers = NULL;
-    headers = curl_slist_append(headers, "Content-Type: application/json");
+    struct curl_slist *headers = NULL;
+    headers                    = curl_slist_append(headers, "Content-Type: application/json");
     char auth_header[256];
-    snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s",
-             g_embedder->api_key ? g_embedder->api_key : "");
+    snprintf(
+        auth_header, sizeof(auth_header), "Authorization: Bearer %s", g_embedder->api_key ? g_embedder->api_key : "");
     headers = curl_slist_append(headers, auth_header);
     explicit_bzero(auth_header, sizeof(auth_header));
 
@@ -237,7 +277,7 @@ static size_t generate_openai_embedding(const char* text, float** out_embedding)
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_data);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&chunk);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *) &chunk);
 
     CURLcode res = curl_easy_perform(curl);
 
@@ -245,45 +285,52 @@ static size_t generate_openai_embedding(const char* text, float** out_embedding)
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
 
-    if (res != CURLE_OK) {
+    if (res != CURLE_OK)
+    {
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
     /* 简单解析 JSON（实际应用中应使用完整 JSON 解析器） */
-    cJSON* root = cJSON_Parse(chunk.data);
-    if (!root) {
+    cJSON *root = cJSON_Parse(chunk.data);
+    if (!root)
+    {
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    cJSON* data = cJSON_GetObjectItem(root, "data");
-    if (!data || !cJSON_IsArray(data)) {
+    cJSON *data = cJSON_GetObjectItem(root, "data");
+    if (!data || !cJSON_IsArray(data))
+    {
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    cJSON* embedding_obj = cJSON_GetArrayItem(data, 0);
-    if (!embedding_obj) {
+    cJSON *embedding_obj = cJSON_GetArrayItem(data, 0);
+    if (!embedding_obj)
+    {
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
-    cJSON* embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
-    if (!embedding_arr || !cJSON_IsArray(embedding_arr)) {
+    cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
+    if (!embedding_arr || !cJSON_IsArray(embedding_arr))
+    {
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    size_t count = (size_t)cJSON_GetArraySize(embedding_arr);
-    float* emb = (float*)AGENTOS_MALLOC(count * sizeof(float));
+    size_t count = (size_t) cJSON_GetArraySize(embedding_arr);
+    float *emb   = (float *) AGENTOS_MALLOC(count * sizeof(float));
 
-    if (emb) {
-        for (size_t i = 0; i < count; i++) {
-            cJSON* val = cJSON_GetArrayItem(embedding_arr, i);
-            emb[i] = val ? (float)val->valuedouble : 0.0f;
+    if (emb)
+    {
+        for (size_t i = 0; i < count; i++)
+        {
+            cJSON *val = cJSON_GetArrayItem(embedding_arr, i);
+            emb[i]     = val ? (float) val->valuedouble : 0.0f;
         }
         *out_embedding = emb;
     }
@@ -295,53 +342,59 @@ static size_t generate_openai_embedding(const char* text, float** out_embedding)
 }
 
 /* 生成 DeepSeek 嵌入 */
-static size_t generate_deepseek_embedding(const char* text, float** out_embedding) {
+static size_t generate_deepseek_embedding(const char *text, float **out_embedding)
+{
     ensure_initialized();
 
-    if (!g_embedder || !text) return 0;
+    if (!g_embedder || !text)
+        return 0;
 
-    CURL* curl = curl_easy_init();
-    if (!curl) return 0;
+    CURL *curl = curl_easy_init();
+    if (!curl)
+        return 0;
 
     memory_buffer_t chunk = {0};
-    chunk.data = (char*)AGENTOS_MALLOC(1);
-    if (!chunk.data) {
+    chunk.data            = (char *) AGENTOS_MALLOC(1);
+    if (!chunk.data)
+    {
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    char* escaped_text = NULL;
-    if (json_escape_string(text, &escaped_text) < 0) {
+    char *escaped_text = NULL;
+    if (json_escape_string(text, &escaped_text) < 0)
+    {
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    char* json_data;
+    char *json_data;
     /* 计算所需缓冲区大小：固定部分28字符 + escaped_text长度 + 1个空终止符 */
     size_t json_len = 28 + strlen(escaped_text) + 1;
-    json_data = (char*)AGENTOS_MALLOC(json_len);
-    if (!json_data) {
+    json_data       = (char *) AGENTOS_MALLOC(json_len);
+    if (!json_data)
+    {
         AGENTOS_FREE(escaped_text);
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
-    int ret = snprintf(json_data, json_len,
-             "{\"input\":\"%s\",\"model\":\"embedding\"}", escaped_text);
+    int ret = snprintf(json_data, json_len, "{\"input\":\"%s\",\"model\":\"embedding\"}", escaped_text);
     AGENTOS_FREE(escaped_text);
-    if (ret < 0 || (size_t)ret >= json_len) {
+    if (ret < 0 || (size_t) ret >= json_len)
+    {
         AGENTOS_FREE(json_data);
         AGENTOS_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
     }
 
-    struct curl_slist* headers = NULL;
-    headers = curl_slist_append(headers, "Content-Type: application/json");
+    struct curl_slist *headers = NULL;
+    headers                    = curl_slist_append(headers, "Content-Type: application/json");
     char auth_header[256];
-    snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s",
-             g_embedder->api_key ? g_embedder->api_key : "");
+    snprintf(
+        auth_header, sizeof(auth_header), "Authorization: Bearer %s", g_embedder->api_key ? g_embedder->api_key : "");
     headers = curl_slist_append(headers, auth_header);
     explicit_bzero(auth_header, sizeof(auth_header));
 
@@ -349,7 +402,7 @@ static size_t generate_deepseek_embedding(const char* text, float** out_embeddin
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_data);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&chunk);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *) &chunk);
 
     CURLcode res = curl_easy_perform(curl);
 
@@ -357,34 +410,40 @@ static size_t generate_deepseek_embedding(const char* text, float** out_embeddin
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
 
-    if (res != CURLE_OK) {
-        if (chunk.data) AGENTOS_FREE(chunk.data);
+    if (res != CURLE_OK)
+    {
+        if (chunk.data)
+            AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    cJSON* root = cJSON_Parse(chunk.data);
-    if (!root) {
+    cJSON *root = cJSON_Parse(chunk.data);
+    if (!root)
+    {
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    cJSON* data = cJSON_GetObjectItem(root, "data");
-    if (!data || !cJSON_IsArray(data)) {
+    cJSON *data = cJSON_GetObjectItem(root, "data");
+    if (!data || !cJSON_IsArray(data))
+    {
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
 
-    cJSON* embedding_obj = cJSON_GetArrayItem(data, 0);
-    cJSON* embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
+    cJSON *embedding_obj = cJSON_GetArrayItem(data, 0);
+    cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
 
     size_t count = cJSON_GetArraySize(embedding_arr);
-    float* emb = (float*)AGENTOS_MALLOC(count * sizeof(float));
+    float *emb   = (float *) AGENTOS_MALLOC(count * sizeof(float));
 
-    if (emb) {
-        for (size_t i = 0; i < count; i++) {
-            cJSON* val = cJSON_GetArrayItem(embedding_arr, i);
-            emb[i] = (float)val->valuedouble;
+    if (emb)
+    {
+        for (size_t i = 0; i < count; i++)
+        {
+            cJSON *val = cJSON_GetArrayItem(embedding_arr, i);
+            emb[i]     = (float) val->valuedouble;
         }
         *out_embedding = emb;
     }
@@ -395,69 +454,94 @@ static size_t generate_deepseek_embedding(const char* text, float** out_embeddin
     return emb ? count : 0;
 }
 
-static size_t generate_local_embedding(const char* text, float** out_embedding, int dimension) {
-    if (!text || dimension <= 0) return 0;
+static size_t generate_local_embedding(const char *text, float **out_embedding, int dimension)
+{
+    if (!text || dimension <= 0)
+        return 0;
 
-    float* emb = (float*)AGENTOS_CALLOC(dimension, sizeof(float));
-    if (!emb) return 0;
+    float *emb = (float *) AGENTOS_CALLOC(dimension, sizeof(float));
+    if (!emb)
+        return 0;
 
     size_t text_len = strlen(text);
-    if (text_len == 0) { *out_embedding = emb; return (size_t)dimension; }
+    if (text_len == 0)
+    {
+        *out_embedding = emb;
+        return (size_t) dimension;
+    }
 
     /* TF-IDF inspired local embedding: hash-based feature extraction */
-    for (size_t i = 0; i < text_len; i++) {
-        unsigned char c = (unsigned char)text[i];
-        if (c <= 32) continue;
+    for (size_t i = 0; i < text_len; i++)
+    {
+        unsigned char c = (unsigned char) text[i];
+        if (c <= 32)
+            continue;
 
-        size_t slot = (size_t)(c * 31 + (i > 0 ? (unsigned char)text[i-1] : 0)) % (size_t)dimension;
+        size_t slot = (size_t) (c * 31 + (i > 0 ? (unsigned char) text[i - 1] : 0)) % (size_t) dimension;
 
         /* Trigram hashing for better feature capture */
         unsigned int hash = c;
-        if (i + 1 < text_len) hash = hash * 31 + (unsigned char)text[i + 1];
-        if (i + 2 < text_len) hash = hash * 31 + (unsigned char)text[i + 2];
-        slot = (size_t)(hash) % (size_t)dimension;
+        if (i + 1 < text_len)
+            hash = hash * 31 + (unsigned char) text[i + 1];
+        if (i + 2 < text_len)
+            hash = hash * 31 + (unsigned char) text[i + 2];
+        slot = (size_t) (hash) % (size_t) dimension;
 
         emb[slot] += 1.0f;
 
         /* Secondary slot for bigram */
         unsigned int hash2 = c * 37;
-        if (i + 1 < text_len) hash2 += (unsigned char)text[i + 1] * 41;
-        size_t slot2 = (size_t)(hash2) % (size_t)dimension;
-        if (slot2 != slot) emb[slot2] += 0.5f;
+        if (i + 1 < text_len)
+            hash2 += (unsigned char) text[i + 1] * 41;
+        size_t slot2 = (size_t) (hash2) % (size_t) dimension;
+        if (slot2 != slot)
+            emb[slot2] += 0.5f;
     }
 
     /* L2 normalization */
     float norm = 0.0f;
-    for (int i = 0; i < dimension; i++) {
+    for (int i = 0; i < dimension; i++)
+    {
         norm += emb[i] * emb[i];
     }
-    if (norm > 0.0f) {
+    if (norm > 0.0f)
+    {
         float inv_norm = 1.0f / sqrtf(norm);
-        for (int i = 0; i < dimension; i++) {
+        for (int i = 0; i < dimension; i++)
+        {
             emb[i] *= inv_norm;
         }
     }
 
     *out_embedding = emb;
-    return (size_t)dimension;
+    return (size_t) dimension;
 }
 
-static size_t generate_sentence_transformers_embedding(const char* text, float** out_embedding, int dimension) {
-    if (!text || dimension <= 0) return 0;
+static size_t generate_sentence_transformers_embedding(const char *text, float **out_embedding, int dimension)
+{
+    if (!text || dimension <= 0)
+        return 0;
 
     AGENTOS_LOG_WARN("Sentence-Transformers model not loaded, using hash-based fallback (no semantic quality)");
 
-    float* emb = (float*)AGENTOS_CALLOC(dimension, sizeof(float));
-    if (!emb) return 0;
+    float *emb = (float *) AGENTOS_CALLOC(dimension, sizeof(float));
+    if (!emb)
+        return 0;
 
     size_t text_len = strlen(text);
-    if (text_len == 0) { *out_embedding = emb; return (size_t)dimension; }
+    if (text_len == 0)
+    {
+        *out_embedding = emb;
+        return (size_t) dimension;
+    }
 
     /* Multi-granularity hashing for sentence-level features */
     /* Word-level features */
     int word_count = 0;
-    for (size_t i = 0; i < text_len; i++) {
-        if (text[i] == ' ' || text[i] == '\n' || text[i] == '\t') {
+    for (size_t i = 0; i < text_len; i++)
+    {
+        if (text[i] == ' ' || text[i] == '\n' || text[i] == '\t')
+        {
             word_count++;
         }
     }
@@ -465,61 +549,74 @@ static size_t generate_sentence_transformers_embedding(const char* text, float**
 
     /* Sentence structure features */
     int sentence_count = 0;
-    for (size_t i = 0; i < text_len; i++) {
-        if (text[i] == '.' || text[i] == '!' || text[i] == '?') {
+    for (size_t i = 0; i < text_len; i++)
+    {
+        if (text[i] == '.' || text[i] == '!' || text[i] == '?')
+        {
             sentence_count++;
         }
     }
-    if (sentence_count == 0) sentence_count = 1;
+    if (sentence_count == 0)
+        sentence_count = 1;
 
     /* Character n-gram hashing (3,4,5-grams) */
-    for (int n = 3; n <= 5; n++) {
-        for (size_t i = 0; i + (size_t)n <= text_len; i++) {
+    for (int n = 3; n <= 5; n++)
+    {
+        for (size_t i = 0; i + (size_t) n <= text_len; i++)
+        {
             unsigned int hash = 5381;
-            for (int j = 0; j < n; j++) {
-                hash = ((hash << 5) + hash) + (unsigned char)text[i + j];
+            for (int j = 0; j < n; j++)
+            {
+                hash = ((hash << 5) + hash) + (unsigned char) text[i + j];
             }
-            size_t slot = (size_t)(hash) % (size_t)dimension;
-            float weight = 1.0f / (float)n;
+            size_t slot   = (size_t) (hash) % (size_t) dimension;
+            float  weight = 1.0f / (float) n;
             emb[slot] += weight;
         }
     }
 
     /* Global features: word count, sentence count, avg word length */
     size_t meta_slot = 0;
-    emb[meta_slot] += (float)word_count * 0.01f;
-    meta_slot = (meta_slot + 1) % (size_t)dimension;
-    emb[meta_slot] += (float)sentence_count * 0.05f;
-    meta_slot = (meta_slot + 1) % (size_t)dimension;
-    emb[meta_slot] += (text_len > 0) ? (float)text_len / (float)word_count * 0.01f : 0.0f;
+    emb[meta_slot] += (float) word_count * 0.01f;
+    meta_slot = (meta_slot + 1) % (size_t) dimension;
+    emb[meta_slot] += (float) sentence_count * 0.05f;
+    meta_slot = (meta_slot + 1) % (size_t) dimension;
+    emb[meta_slot] += (text_len > 0) ? (float) text_len / (float) word_count * 0.01f : 0.0f;
 
     /* L2 normalization */
     float norm = 0.0f;
-    for (int i = 0; i < dimension; i++) {
+    for (int i = 0; i < dimension; i++)
+    {
         norm += emb[i] * emb[i];
     }
-    if (norm > 0.0f) {
+    if (norm > 0.0f)
+    {
         float inv_norm = 1.0f / sqrtf(norm);
-        for (int i = 0; i < dimension; i++) {
+        for (int i = 0; i < dimension; i++)
+        {
             emb[i] *= inv_norm;
         }
     }
 
     *out_embedding = emb;
-    return (size_t)dimension;
+    return (size_t) dimension;
 }
 
-static size_t generate_onnx_embedding(const char* text, float** out_embedding, int dimension) {
-    if (!text || dimension <= 0) return 0;
+static size_t generate_onnx_embedding(const char *text, float **out_embedding, int dimension)
+{
+    if (!text || dimension <= 0)
+        return 0;
 
 #ifdef AGENTOS_HAS_ONNXRUNTIME
-    if (g_embedder && g_embedder->model_path) {
-        OrtEnv* env = NULL;
-        OrtSession* session = NULL;
-        OrtSessionOptions* opts = NULL;
+    if (g_embedder && g_embedder->model_path)
+    {
+        OrtEnv            *env     = NULL;
+        OrtSession        *session = NULL;
+        OrtSessionOptions *opts    = NULL;
 
-        const OrtApi* ort = OrtGetApiBase()->GetApi(ORT_API_VERSION);
-        if (!ort) goto onnx_fallback;
+        const OrtApi *ort = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+        if (!ort)
+            goto onnx_fallback;
 
         if (ort->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "memoryrovol", &env) != NULL)
             goto onnx_fallback;
@@ -530,29 +627,36 @@ static size_t generate_onnx_embedding(const char* text, float** out_embedding, i
         if (ort->CreateSession(env, g_embedder->model_path, opts, &session) != NULL)
             goto onnx_fallback;
 
-        size_t text_len = strlen(text);
-        const char* input_names[] = {"input_ids"};
-        const char* output_names[] = {"last_hidden_state"};
+        size_t      text_len       = strlen(text);
+        const char *input_names[]  = {"input_ids"};
+        const char *output_names[] = {"last_hidden_state"};
 
-        OrtValue* input_tensor = NULL;
-        int64_t input_shape[] = {1, (int64_t)text_len};
-        int64_t* input_ids = (int64_t*)AGENTOS_CALLOC(text_len, sizeof(int64_t));
-        if (!input_ids) goto onnx_fallback;
+        OrtValue *input_tensor  = NULL;
+        int64_t   input_shape[] = {1, (int64_t) text_len};
+        int64_t  *input_ids     = (int64_t *) AGENTOS_CALLOC(text_len, sizeof(int64_t));
+        if (!input_ids)
+            goto onnx_fallback;
 
-        for (size_t i = 0; i < text_len; i++) {
-            input_ids[i] = (int64_t)(unsigned char)text[i];
+        for (size_t i = 0; i < text_len; i++)
+        {
+            input_ids[i] = (int64_t) (unsigned char) text[i];
         }
 
-        OrtMemoryInfo* mem_info = NULL;
-        if (ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mem_info) != NULL) {
+        OrtMemoryInfo *mem_info = NULL;
+        if (ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mem_info) != NULL)
+        {
             AGENTOS_FREE(input_ids);
             goto onnx_fallback;
         }
 
-        if (ort->CreateTensorWithDataAsOrtValue(
-                mem_info, input_ids, text_len * sizeof(int64_t),
-                input_shape, 2, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
-                &input_tensor) != NULL) {
+        if (ort->CreateTensorWithDataAsOrtValue(mem_info,
+                                                input_ids,
+                                                text_len * sizeof(int64_t),
+                                                input_shape,
+                                                2,
+                                                ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
+                                                &input_tensor) != NULL)
+        {
             AGENTOS_FREE(input_ids);
             ort->ReleaseMemoryInfo(mem_info);
             goto onnx_fallback;
@@ -561,32 +665,45 @@ static size_t generate_onnx_embedding(const char* text, float** out_embedding, i
         AGENTOS_FREE(input_ids);
         ort->ReleaseMemoryInfo(mem_info);
 
-        OrtValue* output_tensor = NULL;
-        if (ort->Run(session, NULL, input_names, (const OrtValue* const*)&input_tensor, 1,
-                      output_names, 1, &output_tensor) != NULL) {
+        OrtValue *output_tensor = NULL;
+        if (ort->Run(session,
+                     NULL,
+                     input_names,
+                     (const OrtValue *const *) &input_tensor,
+                     1,
+                     output_names,
+                     1,
+                     &output_tensor) != NULL)
+        {
             ort->ReleaseValue(input_tensor);
             goto onnx_fallback;
         }
 
-        float* output_data = NULL;
-        ort->GetTensorMutableData(output_tensor, (void**)&output_data);
-        if (!output_data) {
+        float *output_data = NULL;
+        ort->GetTensorMutableData(output_tensor, (void **) &output_data);
+        if (!output_data)
+        {
             ort->ReleaseValue(input_tensor);
             ort->ReleaseValue(output_tensor);
             goto onnx_fallback;
         }
 
-        float* emb = (float*)AGENTOS_MALLOC(dimension * sizeof(float));
-        if (emb) {
-            size_t model_dim = (size_t)dimension;
-            if (model_dim > (size_t)dimension) model_dim = (size_t)dimension;
+        float *emb = (float *) AGENTOS_MALLOC(dimension * sizeof(float));
+        if (emb)
+        {
+            size_t model_dim = (size_t) dimension;
+            if (model_dim > (size_t) dimension)
+                model_dim = (size_t) dimension;
             memcpy(emb, output_data, model_dim * sizeof(float));
 
             float norm = 0.0f;
-            for (int i = 0; i < dimension; i++) norm += emb[i] * emb[i];
-            if (norm > 0.0f) {
+            for (int i = 0; i < dimension; i++)
+                norm += emb[i] * emb[i];
+            if (norm > 0.0f)
+            {
                 float inv_norm = 1.0f / sqrtf(norm);
-                for (int i = 0; i < dimension; i++) emb[i] *= inv_norm;
+                for (int i = 0; i < dimension; i++)
+                    emb[i] *= inv_norm;
             }
             *out_embedding = emb;
         }
@@ -597,13 +714,16 @@ static size_t generate_onnx_embedding(const char* text, float** out_embedding, i
         ort->ReleaseSessionOptions(opts);
         ort->ReleaseEnv(env);
 
-        return emb ? (size_t)dimension : 0;
+        return emb ? (size_t) dimension : 0;
     }
 
 onnx_fallback:
-    if (session) ort->ReleaseSession(session);
-    if (opts) ort->ReleaseSessionOptions(opts);
-    if (env) ort->ReleaseEnv(env);
+    if (session)
+        ort->ReleaseSession(session);
+    if (opts)
+        ort->ReleaseSessionOptions(opts);
+    if (env)
+        ort->ReleaseEnv(env);
 #endif
 
     AGENTOS_LOG_WARN("ONNX Runtime not available, using local hash fallback");
@@ -611,87 +731,106 @@ onnx_fallback:
 }
 
 /* 公共 API */
-agentos_error_t agentos_embedder_init(const char* api_key, const char* base_url, int dimension) {
+agentos_error_t agentos_embedder_init(const char *api_key, const char *base_url, int dimension)
+{
     ensure_initialized();
 
-    if (!g_embedder) return AGENTOS_ENOMEM;
+    if (!g_embedder)
+        return AGENTOS_ENOMEM;
 
-    if (api_key) {
-        if (g_embedder->api_key) AGENTOS_FREE(g_embedder->api_key);
+    if (api_key)
+    {
+        if (g_embedder->api_key)
+            AGENTOS_FREE(g_embedder->api_key);
         g_embedder->api_key = AGENTOS_STRDUP(api_key);
     }
 
-    if (base_url) {
-        if (g_embedder->base_url) AGENTOS_FREE(g_embedder->base_url);
+    if (base_url)
+    {
+        if (g_embedder->base_url)
+            AGENTOS_FREE(g_embedder->base_url);
         g_embedder->base_url = AGENTOS_STRDUP(base_url);
     }
 
-    if (dimension > 0) {
+    if (dimension > 0)
+    {
         g_embedder->dimension = dimension;
     }
 
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_embedder_embed(const char* text, float** out_embedding, size_t* out_dim) {
-    if (!text || !out_embedding || !out_dim) return AGENTOS_EINVAL;
+agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, size_t *out_dim)
+{
+    if (!text || !out_embedding || !out_dim)
+        return AGENTOS_EINVAL;
 
     ensure_initialized();
 
-    if (!g_embedder) return AGENTOS_ENOMEM;
+    if (!g_embedder)
+        return AGENTOS_ENOMEM;
 
     size_t dim = 0;
-    float* emb = NULL;
+    float *emb = NULL;
 
-    switch (g_embedder->type) {
-        case EMBEDDER_OPENAI:
-            dim = generate_openai_embedding(text, &emb);
-            break;
-        case EMBEDDER_DEEPSEEK:
-            dim = generate_deepseek_embedding(text, &emb);
-            break;
-        case EMBEDDER_SENTENCE_TRANSFORMERS:
-            dim = generate_sentence_transformers_embedding(text, &emb, g_embedder->dimension);
-            break;
-        case EMBEDDER_ONNX_RUNTIME:
-            dim = generate_onnx_embedding(text, &emb, g_embedder->dimension);
-            break;
-        case EMBEDDER_LOCAL:
-        default:
-            dim = generate_local_embedding(text, &emb, g_embedder->dimension);
-            break;
+    switch (g_embedder->type)
+    {
+    case EMBEDDER_OPENAI:
+        dim = generate_openai_embedding(text, &emb);
+        break;
+    case EMBEDDER_DEEPSEEK:
+        dim = generate_deepseek_embedding(text, &emb);
+        break;
+    case EMBEDDER_SENTENCE_TRANSFORMERS:
+        dim = generate_sentence_transformers_embedding(text, &emb, g_embedder->dimension);
+        break;
+    case EMBEDDER_ONNX_RUNTIME:
+        dim = generate_onnx_embedding(text, &emb, g_embedder->dimension);
+        break;
+    case EMBEDDER_LOCAL:
+    default:
+        dim = generate_local_embedding(text, &emb, g_embedder->dimension);
+        break;
     }
 
-    if ((dim == 0 || !emb) && g_embedder->enable_fallback && g_embedder->type != EMBEDDER_LOCAL) {
+    if ((dim == 0 || !emb) && g_embedder->enable_fallback && g_embedder->type != EMBEDDER_LOCAL)
+    {
         AGENTOS_LOG_WARN("Embedder backend %d failed, falling back to local hash", g_embedder->type);
         dim = generate_local_embedding(text, &emb, g_embedder->dimension);
     }
 
-    if (dim == 0 || !emb) {
+    if (dim == 0 || !emb)
+    {
         return AGENTOS_EINVAL;
     }
 
     *out_embedding = emb;
-    *out_dim = dim;
+    *out_dim       = dim;
 
     return AGENTOS_SUCCESS;
 }
 
-void agentos_embedder_cleanup(void) {
-    if (g_embedder) {
-        if (g_embedder->api_key) {
+void agentos_embedder_cleanup(void)
+{
+    if (g_embedder)
+    {
+        if (g_embedder->api_key)
+        {
             AGENTOS_FREE(g_embedder->api_key);
             g_embedder->api_key = NULL;
         }
-        if (g_embedder->base_url) {
+        if (g_embedder->base_url)
+        {
             AGENTOS_FREE(g_embedder->base_url);
             g_embedder->base_url = NULL;
         }
-        if (g_embedder->model_path) {
+        if (g_embedder->model_path)
+        {
             AGENTOS_FREE(g_embedder->model_path);
             g_embedder->model_path = NULL;
         }
-        if (g_embedder->lock) {
+        if (g_embedder->lock)
+        {
             agentos_mutex_destroy(g_embedder->lock);
             g_embedder->lock = NULL;
         }
@@ -699,7 +838,8 @@ void agentos_embedder_cleanup(void) {
         g_embedder = NULL;
     }
 
-    if (g_init_lock) {
+    if (g_init_lock)
+    {
         agentos_mutex_destroy(g_init_lock);
         g_init_lock = NULL;
     }
@@ -707,31 +847,40 @@ void agentos_embedder_cleanup(void) {
     __atomic_store_n(&g_initialized, 0, __ATOMIC_RELEASE);
 }
 
-agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t* config) {
-    if (!config) return AGENTOS_EINVAL;
+agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t *config)
+{
+    if (!config)
+        return AGENTOS_EINVAL;
 
     ensure_initialized();
-    if (!g_embedder) return AGENTOS_ENOMEM;
+    if (!g_embedder)
+        return AGENTOS_ENOMEM;
 
     agentos_mutex_lock(g_embedder->lock);
 
-    g_embedder->type = (embedder_type_t)config->type;
-    g_embedder->dimension = config->dimension > 0 ? config->dimension : 384;
+    g_embedder->type            = (embedder_type_t) config->type;
+    g_embedder->dimension       = config->dimension > 0 ? config->dimension : 384;
     g_embedder->enable_fallback = config->enable_fallback;
-    g_embedder->timeout_sec = config->timeout_sec > 0 ? config->timeout_sec : 30.0f;
+    g_embedder->timeout_sec     = config->timeout_sec > 0 ? config->timeout_sec : 30.0f;
 
-    if (config->api_key) {
-        if (g_embedder->api_key) AGENTOS_FREE(g_embedder->api_key);
+    if (config->api_key)
+    {
+        if (g_embedder->api_key)
+            AGENTOS_FREE(g_embedder->api_key);
         g_embedder->api_key = AGENTOS_STRDUP(config->api_key);
     }
 
-    if (config->base_url) {
-        if (g_embedder->base_url) AGENTOS_FREE(g_embedder->base_url);
+    if (config->base_url)
+    {
+        if (g_embedder->base_url)
+            AGENTOS_FREE(g_embedder->base_url);
         g_embedder->base_url = AGENTOS_STRDUP(config->base_url);
     }
 
-    if (config->model_path) {
-        if (g_embedder->model_path) AGENTOS_FREE(g_embedder->model_path);
+    if (config->model_path)
+    {
+        if (g_embedder->model_path)
+            AGENTOS_FREE(g_embedder->model_path);
         g_embedder->model_path = AGENTOS_STRDUP(config->model_path);
     }
 
@@ -739,18 +888,22 @@ agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t* config
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_embedder_set_type(agentos_embedder_type_t type) {
+agentos_error_t agentos_embedder_set_type(agentos_embedder_type_t type)
+{
     ensure_initialized();
-    if (!g_embedder) return AGENTOS_ENOMEM;
+    if (!g_embedder)
+        return AGENTOS_ENOMEM;
 
     agentos_mutex_lock(g_embedder->lock);
-    g_embedder->type = (embedder_type_t)type;
+    g_embedder->type = (embedder_type_t) type;
     agentos_mutex_unlock(g_embedder->lock);
 
     return AGENTOS_SUCCESS;
 }
 
-agentos_embedder_type_t agentos_embedder_get_type(void) {
-    if (!g_embedder) return AGENTOS_EMBEDDER_LOCAL;
-    return (agentos_embedder_type_t)g_embedder->type;
+agentos_embedder_type_t agentos_embedder_get_type(void)
+{
+    if (!g_embedder)
+        return AGENTOS_EMBEDDER_LOCAL;
+    return (agentos_embedder_type_t) g_embedder->type;
 }

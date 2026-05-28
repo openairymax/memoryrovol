@@ -8,34 +8,47 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "config.h"
+
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
 #include <unistd.h>
 
-#include "config.h"
-
-#define TEST_ASSERT(cond, msg) do { \
-    if (!(cond)) { \
-        printf("  FAIL: %s (line %d)\n", msg, __LINE__); \
-        return -1; \
-    } \
-} while(0)
+#define TEST_ASSERT(cond, msg)                                                                                         \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if (!(cond))                                                                                                   \
+        {                                                                                                              \
+            printf("  FAIL: %s (line %d)\n", msg, __LINE__);                                                           \
+            return -1;                                                                                                 \
+        }                                                                                                              \
+    } while (0)
 
 #define TEST_PASS(name) printf("  PASS: %s\n", name)
 
 static int g_tests_passed = 0;
 static int g_tests_failed = 0;
 
-#define RUN_TEST(func) do { \
-    int _ret = func(); \
-    if (_ret == 0) { g_tests_passed++; } else { g_tests_failed++; } \
-} while(0)
+#define RUN_TEST(func)                                                                                                 \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        int _ret = func();                                                                                             \
+        if (_ret == 0)                                                                                                 \
+        {                                                                                                              \
+            g_tests_passed++;                                                                                          \
+        }                                                                                                              \
+        else                                                                                                           \
+        {                                                                                                              \
+            g_tests_failed++;                                                                                          \
+        }                                                                                                              \
+    } while (0)
 
-int test_config_default_returns_valid(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_default(&cfg);
+int test_config_default_returns_valid(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
     TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should return SUCCESS");
     TEST_ASSERT(cfg != NULL, "config_default should allocate config");
     TEST_PASS("config_default_returns_valid");
@@ -43,9 +56,10 @@ int test_config_default_returns_valid(void) {
     return 0;
 }
 
-int test_config_default_values(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_default(&cfg);
+int test_config_default_values(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
     TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
     TEST_ASSERT(cfg != NULL, "config should not be NULL");
 
@@ -64,46 +78,53 @@ int test_config_default_values(void) {
     return 0;
 }
 
-int test_config_default_null_output(void) {
+int test_config_default_null_output(void)
+{
     agentos_error_t rc = agentos_memoryrov_config_default(NULL);
     TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_default with NULL should fail");
     TEST_PASS("config_default_null_output");
     return 0;
 }
 
-int test_config_free_null_safe(void) {
+int test_config_free_null_safe(void)
+{
     agentos_memoryrov_config_free(NULL);
     TEST_PASS("config_free_null_safe");
     return 0;
 }
 
-int test_config_load_nonexistent(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_load("/nonexistent/path/config.json", &cfg);
+int test_config_load_nonexistent(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_load("/nonexistent/path/config.json", &cfg);
     TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with nonexistent file should fail");
     TEST_ASSERT(cfg == NULL, "config should remain NULL on failure");
     TEST_PASS("config_load_nonexistent");
     return 0;
 }
 
-int test_config_load_null_path(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_load(NULL, &cfg);
+int test_config_load_null_path(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_load(NULL, &cfg);
     TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with NULL path should fail");
     TEST_PASS("config_load_null_path");
     return 0;
 }
 
-int test_config_load_null_output(void) {
+int test_config_load_null_output(void)
+{
     agentos_error_t rc = agentos_memoryrov_config_load("some_path.json", NULL);
     TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with NULL output should fail");
     TEST_PASS("config_load_null_output");
     return 0;
 }
 
-static const char* get_tmp_dir(void) {
-    const char* tmpdir = getenv("TMPDIR");
-    if (tmpdir && *tmpdir) return tmpdir;
+static const char *get_tmp_dir(void)
+{
+    const char *tmpdir = getenv("TMPDIR");
+    if (tmpdir && *tmpdir)
+        return tmpdir;
 #ifdef P_tmpdir
     return P_tmpdir;
 #else
@@ -111,17 +132,28 @@ static const char* get_tmp_dir(void) {
 #endif
 }
 
-int test_config_load_valid_json(void) {
-    const char* tmpdir = get_tmp_dir();
-    size_t tlen = strlen(tmpdir) + 32;
-    char* tmp_path = (char*)malloc(tlen);
-    if (!tmp_path) return -1;
+int test_config_load_valid_json(void)
+{
+    const char *tmpdir   = get_tmp_dir();
+    size_t      tlen     = strlen(tmpdir) + 32;
+    char       *tmp_path = (char *) malloc(tlen);
+    if (!tmp_path)
+        return -1;
     snprintf(tmp_path, tlen, "%s/mr_test_cfg_XXXXXX", tmpdir);
     int fd = mkstemp(tmp_path);
-    if (fd < 0) { free(tmp_path); return -1; }
-    FILE* f = fdopen(fd, "w");
+    if (fd < 0)
+    {
+        free(tmp_path);
+        return -1;
+    }
+    FILE *f = fdopen(fd, "w");
     TEST_ASSERT(f != NULL, "should be able to create temp config file");
-    if (!f) { close(fd); free(tmp_path); return -1; }
+    if (!f)
+    {
+        close(fd);
+        free(tmp_path);
+        return -1;
+    }
 
     fprintf(f, "{\n");
     fprintf(f, "  \"embedding_dim\": 1024,\n");
@@ -133,10 +165,11 @@ int test_config_load_valid_json(void) {
     fprintf(f, "}\n");
     fclose(f);
 
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_load(tmp_path, &cfg);
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_load(tmp_path, &cfg);
 
-    if (rc == AGENTOS_SUCCESS && cfg != NULL) {
+    if (rc == AGENTOS_SUCCESS && cfg != NULL)
+    {
 #ifdef HAVE_CJSON
         TEST_ASSERT(cfg->embedding_dim == 1024, "embedding_dim should be 1024");
         TEST_ASSERT(cfg->index_type == 2, "index_type should be 2");
@@ -153,9 +186,10 @@ int test_config_load_valid_json(void) {
     return 0;
 }
 
-int test_config_double_free_safe(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_default(&cfg);
+int test_config_double_free_safe(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
     TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
     agentos_memoryrov_config_free(cfg);
     cfg = NULL;
@@ -164,19 +198,20 @@ int test_config_double_free_safe(void) {
     return 0;
 }
 
-int test_config_default_paths_set(void) {
-    agentos_memoryrov_config_t* cfg = NULL;
-    agentos_error_t rc = agentos_memoryrov_config_default(&cfg);
+int test_config_default_paths_set(void)
+{
+    agentos_memoryrov_config_t *cfg = NULL;
+    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
     TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
     TEST_ASSERT(cfg != NULL, "config should not be NULL");
 
-    if (cfg->raw_storage_path) {
-        TEST_ASSERT(strlen(cfg->raw_storage_path) > 0,
-                    "raw_storage_path should be non-empty if set");
+    if (cfg->raw_storage_path)
+    {
+        TEST_ASSERT(strlen(cfg->raw_storage_path) > 0, "raw_storage_path should be non-empty if set");
     }
-    if (cfg->index_path) {
-        TEST_ASSERT(strlen(cfg->index_path) > 0,
-                    "index_path should be non-empty if set");
+    if (cfg->index_path)
+    {
+        TEST_ASSERT(strlen(cfg->index_path) > 0, "index_path should be non-empty if set");
     }
 
     TEST_PASS("config_default_paths_set");
@@ -184,7 +219,8 @@ int test_config_default_paths_set(void) {
     return 0;
 }
 
-int main(void) {
+int main(void)
+{
     printf("=== MemoryRovol Config Tests ===\n\n");
 
     RUN_TEST(test_config_default_returns_valid);
@@ -198,8 +234,7 @@ int main(void) {
     RUN_TEST(test_config_double_free_safe);
     RUN_TEST(test_config_default_paths_set);
 
-    printf("\n=== Results: %d passed, %d failed ===\n",
-           g_tests_passed, g_tests_failed);
+    printf("\n=== Results: %d passed, %d failed ===\n", g_tests_passed, g_tests_failed);
 
     return g_tests_failed > 0 ? 1 : 0;
 }

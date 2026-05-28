@@ -16,13 +16,15 @@
 #ifndef LAYER1_RAW_IO_H
 #define LAYER1_RAW_IO_H
 
-#include "memory_compat.h"
 #include "agentos.h"
+#include "memory_compat.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #define MAX_FILE_PATH_LENGTH 1024
@@ -32,26 +34,24 @@ extern "C" {
 #define MAX_RETRY_DELAY_MS 10000
 
 #ifdef _WIN32
-#define PATH_SEPARATOR "\\"
+    #define PATH_SEPARATOR "\\"
 #else
-#define PATH_SEPARATOR "/"
+    #define PATH_SEPARATOR "/"
 #endif
 
-agentos_error_t layer1_raw_ensure_directory_exists(const char* path);
+    agentos_error_t layer1_raw_ensure_directory_exists(const char *path);
 
-agentos_error_t layer1_raw_build_file_path(const char* storage_path,
-                                            const char* id,
-                                            char* buffer,
-                                            size_t buffer_size);
+    agentos_error_t layer1_raw_build_file_path(const char *storage_path,
+                                               const char *id,
+                                               char       *buffer,
+                                               size_t      buffer_size);
 
-agentos_error_t layer1_raw_safe_write_file(const char* file_path,
-                                            const void* data,
-                                            size_t data_len,
-                                            uint8_t retry_count);
+    agentos_error_t layer1_raw_safe_write_file(const char *file_path,
+                                               const void *data,
+                                               size_t      data_len,
+                                               uint8_t     retry_count);
 
-agentos_error_t layer1_raw_safe_read_file(const char* file_path,
-                                           void** out_data,
-                                           size_t* out_len);
+    agentos_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
 
 #ifdef __cplusplus
 }

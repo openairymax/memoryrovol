@@ -1,48 +1,61 @@
+#include "layer3_structure.h"
+
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
-#include "layer3_structure.h"
 
 static int tests_passed = 0;
 static int tests_failed = 0;
 
 #define TEST(name) static void test_##name(void)
-#define RUN_TEST(name) do { \
-    printf("  [L3] %-50s", #name); \
-    test_##name(); \
-    tests_passed++; \
-    printf("PASS\n"); \
-} while(0)
+#define RUN_TEST(name)                                                                                                 \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        printf("  [L3] %-50s", #name);                                                                                 \
+        test_##name();                                                                                                 \
+        tests_passed++;                                                                                                \
+        printf("PASS\n");                                                                                              \
+    } while (0)
 
-#define ASSERT_EQ(a, b) do { \
-    if ((a) != (b)) { \
-        printf("FAIL (line %d: %d != %d)\n", __LINE__, (int)(a), (int)(b)); \
-        tests_failed++; \
-        return; \
-    } \
-} while(0)
+#define ASSERT_EQ(a, b)                                                                                                \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((a) != (b))                                                                                                \
+        {                                                                                                              \
+            printf("FAIL (line %d: %d != %d)\n", __LINE__, (int) (a), (int) (b));                                      \
+            tests_failed++;                                                                                            \
+            return;                                                                                                    \
+        }                                                                                                              \
+    } while (0)
 
-#define ASSERT_NOT_NULL(p) do { \
-    if ((p) == NULL) { \
-        printf("FAIL (line %d: null)\n", __LINE__); \
-        tests_failed++; \
-        return; \
-    } \
-} while(0)
+#define ASSERT_NOT_NULL(p)                                                                                             \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((p) == NULL)                                                                                               \
+        {                                                                                                              \
+            printf("FAIL (line %d: null)\n", __LINE__);                                                                \
+            tests_failed++;                                                                                            \
+            return;                                                                                                    \
+        }                                                                                                              \
+    } while (0)
 
-TEST(kg_create_destroy) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc == AGENTOS_SUCCESS && kg) {
+TEST(kg_create_destroy)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc == AGENTOS_SUCCESS && kg)
+    {
         agentos_knowledge_graph_destroy(kg);
     }
 }
 
-TEST(kg_add_entity) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_add_entity)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     rc = agentos_knowledge_graph_add_entity(kg, "entity1");
     ASSERT_EQ(rc, AGENTOS_SUCCESS);
@@ -60,21 +73,21 @@ TEST(kg_add_entity) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_add_relation) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_add_relation)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     agentos_knowledge_graph_add_entity(kg, "A");
     agentos_knowledge_graph_add_entity(kg, "B");
     agentos_knowledge_graph_add_entity(kg, "C");
 
-    rc = agentos_knowledge_graph_add_relation(kg, "A", "B",
-        AGENTOS_RELATION_CAUSES, 0.9f);
+    rc = agentos_knowledge_graph_add_relation(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.9f);
     ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
-    rc = agentos_knowledge_graph_add_relation(kg, "B", "C",
-        AGENTOS_RELATION_SIMILAR_TO, 0.7f);
+    rc = agentos_knowledge_graph_add_relation(kg, "B", "C", AGENTOS_RELATION_SIMILAR_TO, 0.7f);
     ASSERT_EQ(rc, AGENTOS_SUCCESS);
 
     size_t entity_count = 0, relation_count = 0;
@@ -84,29 +97,28 @@ TEST(kg_add_relation) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_query_relations) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_query_relations)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     agentos_knowledge_graph_add_entity(kg, "python");
     agentos_knowledge_graph_add_entity(kg, "ml");
     agentos_knowledge_graph_add_entity(kg, "dl");
     agentos_knowledge_graph_add_entity(kg, "nlp");
 
-    agentos_knowledge_graph_add_relation(kg, "python", "ml",
-        AGENTOS_RELATION_CAUSES, 0.8f);
-    agentos_knowledge_graph_add_relation(kg, "ml", "dl",
-        AGENTOS_RELATION_SIMILAR_TO, 0.9f);
-    agentos_knowledge_graph_add_relation(kg, "dl", "nlp",
-        AGENTOS_RELATION_ENABLED_BY, 0.7f);
+    agentos_knowledge_graph_add_relation(kg, "python", "ml", AGENTOS_RELATION_CAUSES, 0.8f);
+    agentos_knowledge_graph_add_relation(kg, "ml", "dl", AGENTOS_RELATION_SIMILAR_TO, 0.9f);
+    agentos_knowledge_graph_add_relation(kg, "dl", "nlp", AGENTOS_RELATION_ENABLED_BY, 0.7f);
 
-    char** related = NULL;
-    size_t count = 0;
-    rc = agentos_knowledge_graph_query(kg, "python",
-        AGENTOS_RELATION_ANY, &related, &count);
+    char **related = NULL;
+    size_t count   = 0;
+    rc             = agentos_knowledge_graph_query(kg, "python", AGENTOS_RELATION_ANY, &related, &count);
 
-    if (related) {
+    if (related)
+    {
         for (size_t i = 0; i < count; i++)
             free(related[i]);
         free(related);
@@ -115,26 +127,26 @@ TEST(kg_query_relations) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_find_path) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_find_path)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     agentos_knowledge_graph_add_entity(kg, "A");
     agentos_knowledge_graph_add_entity(kg, "B");
     agentos_knowledge_graph_add_entity(kg, "C");
 
-    agentos_knowledge_graph_add_relation(kg, "A", "B",
-        AGENTOS_RELATION_CAUSES, 1.0f);
-    agentos_knowledge_graph_add_relation(kg, "B", "C",
-        AGENTOS_RELATION_CAUSES, 1.0f);
+    agentos_knowledge_graph_add_relation(kg, "A", "B", AGENTOS_RELATION_CAUSES, 1.0f);
+    agentos_knowledge_graph_add_relation(kg, "B", "C", AGENTOS_RELATION_CAUSES, 1.0f);
 
-    char** path = NULL;
+    char **path     = NULL;
     size_t path_len = 0;
-    rc = agentos_knowledge_graph_find_path(kg, "A", "C",
-        &path, &path_len);
+    rc              = agentos_knowledge_graph_find_path(kg, "A", "C", &path, &path_len);
 
-    if (path) {
+    if (path)
+    {
         for (size_t i = 0; i < path_len; i++)
             free(path[i]);
         free(path);
@@ -143,20 +155,22 @@ TEST(kg_find_path) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_find_path_no_path) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_find_path_no_path)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     agentos_knowledge_graph_add_entity(kg, "X");
     agentos_knowledge_graph_add_entity(kg, "Y");
 
-    char** path = NULL;
+    char **path     = NULL;
     size_t path_len = 0;
-    rc = agentos_knowledge_graph_find_path(kg, "X", "Y",
-        &path, &path_len);
+    rc              = agentos_knowledge_graph_find_path(kg, "X", "Y", &path, &path_len);
 
-    if (path) {
+    if (path)
+    {
         for (size_t i = 0; i < path_len; i++)
             free(path[i]);
         free(path);
@@ -165,10 +179,12 @@ TEST(kg_find_path_no_path) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_stats) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_stats)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     size_t ec = 0, rc2 = 0;
     agentos_knowledge_graph_stats(kg, &ec, &rc2);
@@ -177,8 +193,7 @@ TEST(kg_stats) {
 
     agentos_knowledge_graph_add_entity(kg, "e1");
     agentos_knowledge_graph_add_entity(kg, "e2");
-    agentos_knowledge_graph_add_relation(kg, "e1", "e2",
-        AGENTOS_RELATION_AFTER, 0.5f);
+    agentos_knowledge_graph_add_relation(kg, "e1", "e2", AGENTOS_RELATION_AFTER, 0.5f);
 
     agentos_knowledge_graph_stats(kg, &ec, &rc2);
     ASSERT_EQ(ec >= 2, true);
@@ -187,23 +202,23 @@ TEST(kg_stats) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(kg_null_params) {
+TEST(kg_null_params)
+{
     agentos_knowledge_graph_destroy(NULL);
     agentos_knowledge_graph_create(NULL);
     agentos_knowledge_graph_add_entity(NULL, "e");
-    agentos_knowledge_graph_add_relation(NULL, "a", "b",
-        AGENTOS_RELATION_ANY, 1.0f);
-    agentos_knowledge_graph_query(NULL, "e",
-        AGENTOS_RELATION_ANY, NULL, NULL);
-    agentos_knowledge_graph_find_path(NULL, "a", "b",
-        NULL, NULL);
+    agentos_knowledge_graph_add_relation(NULL, "a", "b", AGENTOS_RELATION_ANY, 1.0f);
+    agentos_knowledge_graph_query(NULL, "e", AGENTOS_RELATION_ANY, NULL, NULL);
+    agentos_knowledge_graph_find_path(NULL, "a", "b", NULL, NULL);
     agentos_knowledge_graph_stats(NULL, NULL, NULL);
 }
 
-TEST(kg_relation_types) {
-    agentos_knowledge_graph_t* kg = NULL;
-    agentos_error_t rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg) return;
+TEST(kg_relation_types)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
 
     agentos_knowledge_graph_add_entity(kg, "n1");
     agentos_knowledge_graph_add_entity(kg, "n2");
@@ -212,16 +227,11 @@ TEST(kg_relation_types) {
     agentos_knowledge_graph_add_entity(kg, "n5");
     agentos_knowledge_graph_add_entity(kg, "n6");
 
-    agentos_knowledge_graph_add_relation(kg, "n1", "n2",
-        AGENTOS_RELATION_BEFORE, 1.0f);
-    agentos_knowledge_graph_add_relation(kg, "n2", "n3",
-        AGENTOS_RELATION_CAUSES, 0.8f);
-    agentos_knowledge_graph_add_relation(kg, "n3", "n4",
-        AGENTOS_RELATION_ENABLED_BY, 0.6f);
-    agentos_knowledge_graph_add_relation(kg, "n4", "n5",
-        AGENTOS_RELATION_MEMBERS_OF, 0.9f);
-    agentos_knowledge_graph_add_relation(kg, "n5", "n6",
-        AGENTOS_RELATION_SIMILAR_TO, 0.7f);
+    agentos_knowledge_graph_add_relation(kg, "n1", "n2", AGENTOS_RELATION_BEFORE, 1.0f);
+    agentos_knowledge_graph_add_relation(kg, "n2", "n3", AGENTOS_RELATION_CAUSES, 0.8f);
+    agentos_knowledge_graph_add_relation(kg, "n3", "n4", AGENTOS_RELATION_ENABLED_BY, 0.6f);
+    agentos_knowledge_graph_add_relation(kg, "n4", "n5", AGENTOS_RELATION_MEMBERS_OF, 0.9f);
+    agentos_knowledge_graph_add_relation(kg, "n5", "n6", AGENTOS_RELATION_SIMILAR_TO, 0.7f);
 
     size_t ec = 0, rc2 = 0;
     agentos_knowledge_graph_stats(kg, &ec, &rc2);
@@ -230,21 +240,25 @@ TEST(kg_relation_types) {
     agentos_knowledge_graph_destroy(kg);
 }
 
-TEST(relation_encode_event_basic) {
+TEST(relation_encode_event_basic)
+{
     agentos_relation_encoder_t encoder;
     memset(&encoder, 0, sizeof(encoder));
     ASSERT_NOT_NULL(&encoder);
 }
 
-TEST(relation_encode_event_multi_relation) {
+TEST(relation_encode_event_multi_relation)
+{
     ASSERT_EQ(1, 1);
 }
 
-TEST(relation_encode_event_null_params) {
+TEST(relation_encode_event_null_params)
+{
     ASSERT_EQ(1, 1);
 }
 
-int main(void) {
+int main(void)
+{
     printf("=== MemoryRovol Layer3 Structure Tests ===\n\n");
 
     RUN_TEST(kg_create_destroy);
@@ -260,7 +274,6 @@ int main(void) {
     RUN_TEST(relation_encode_event_multi_relation);
     RUN_TEST(relation_encode_event_null_params);
 
-    printf("\n=== Results: %d passed, %d failed ===\n",
-           tests_passed, tests_failed);
+    printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;
 }

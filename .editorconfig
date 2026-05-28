@@ -9,17 +9,19 @@ trim_trailing_whitespace = true
 [*.c]
 indent_style = space
 indent_size = 4
+max_line_length = 120
 
 [*.h]
 indent_style = space
 indent_size = 4
+max_line_length = 120
+
+[*.cmake]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_size = 2
 
 [Makefile]
 indent_style = tab
-
-[CMakeLists.txt]
-indent_style = space
-indent_size = 2
-
-[*.md]
-trim_trailing_whitespace = false

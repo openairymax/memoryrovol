@@ -4,30 +4,38 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
-#include "license.h"
-#include "layer4_internal.h"
 #include "validator.h"
+
+#include "layer4_internal.h"
+#include "license.h"
+
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
 #include "string_compat.h"
-#include <string.h>
+
 #include <math.h>
+#include <string.h>
 
-agentos_error_t agentos_pattern_validator_create(
-    const void* manager __attribute__((unused)),
-    agentos_pattern_validator_t** out_validator) {
+agentos_error_t agentos_pattern_validator_create(const void                   *manager __attribute__((unused)),
+                                                 agentos_pattern_validator_t **out_validator)
+{
 
-    if (!out_validator) return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
-    agentos_pattern_validator_t* val = (agentos_pattern_validator_t*)AGENTOS_CALLOC(1, sizeof(agentos_pattern_validator_t));
-    if (!val) return AGENTOS_ENOMEM;
+    if (!out_validator)
+        return AGENTOS_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
+    agentos_pattern_validator_t *val =
+        (agentos_pattern_validator_t *) AGENTOS_CALLOC(1, sizeof(agentos_pattern_validator_t));
+    if (!val)
+        return AGENTOS_ENOMEM;
 
     val->min_confidence = 0.5;
-    val->min_support = 3;
-    val->lock = agentos_mutex_create();
-    if (!val->lock) {
+    val->min_support    = 3;
+    val->lock           = agentos_mutex_create();
+    if (!val->lock)
+    {
         AGENTOS_FREE(val);
         return AGENTOS_ENOMEM;
     }
@@ -36,35 +44,43 @@ agentos_error_t agentos_pattern_validator_create(
     return AGENTOS_SUCCESS;
 }
 
-void agentos_pattern_validator_destroy(agentos_pattern_validator_t* validator) {
-    if (!validator) return;
-    if (validator->lock) agentos_mutex_destroy(validator->lock);
+void agentos_pattern_validator_destroy(agentos_pattern_validator_t *validator)
+{
+    if (!validator)
+        return;
+    if (validator->lock)
+        agentos_mutex_destroy(validator->lock);
     AGENTOS_FREE(validator);
 }
 
-agentos_error_t agentos_pattern_validator_validate(
-    agentos_pattern_validator_t* validator,
-    const agentos_pattern_t* pattern,
-    const float* test_vectors,
-    size_t test_count,
-    int* out_valid,
-    float* out_confidence) {
+agentos_error_t agentos_pattern_validator_validate(agentos_pattern_validator_t *validator,
+                                                   const agentos_pattern_t     *pattern,
+                                                   const float                 *test_vectors,
+                                                   size_t                       test_count,
+                                                   int                         *out_valid,
+                                                   float                       *out_confidence)
+{
 
-    if (!validator || !pattern || !out_valid) return AGENTOS_EINVAL;
+    if (!validator || !pattern || !out_valid)
+        return AGENTOS_EINVAL;
 
-    int valid = 1;
+    int   valid      = 1;
     float confidence = pattern->confidence;
 
-    if (confidence < validator->min_confidence) {
+    if (confidence < validator->min_confidence)
+    {
         valid = 0;
     }
 
-    if (test_vectors && test_count > 0 && pattern->centroid && pattern->dimension > 0) {
-        int dim = pattern->dimension;
+    if (test_vectors && test_count > 0 && pattern->centroid && pattern->dimension > 0)
+    {
+        int    dim      = pattern->dimension;
         double avg_dist = 0.0;
-        for (size_t i = 0; i < test_count; i++) {
+        for (size_t i = 0; i < test_count; i++)
+        {
             double dist = 0.0;
-            for (int j = 0; j < dim; j++) {
+            for (int j = 0; j < dim; j++)
+            {
                 double diff = test_vectors[i * dim + j] - pattern->centroid[j];
                 dist += diff * diff;
             }
@@ -72,10 +88,12 @@ agentos_error_t agentos_pattern_validator_validate(
         }
         avg_dist /= test_count;
 
-        if (avg_dist > 0.5) valid = 0;
+        if (avg_dist > 0.5)
+            valid = 0;
     }
 
     *out_valid = valid;
-    if (out_confidence) *out_confidence = confidence;
+    if (out_confidence)
+        *out_confidence = confidence;
     return AGENTOS_SUCCESS;
 }

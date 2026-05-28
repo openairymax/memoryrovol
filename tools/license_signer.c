@@ -35,40 +35,45 @@
 #include <time.h>
 
 #ifdef AGENTOS_USE_OPENSSL
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/err.h>
-#include <openssl/bio.h>
-#include <openssl/buffer.h>
+    #include <openssl/bio.h>
+    #include <openssl/buffer.h>
+    #include <openssl/err.h>
+    #include <openssl/evp.h>
+    #include <openssl/pem.h>
 #endif
 
 #define LICENSE_SIGNER_VERSION "1.0.0"
 #define MAX_LICENSE_SIZE (64 * 1024)
 
-static void print_usage(const char* prog) {
+static void print_usage(const char *prog)
+{
     fprintf(stderr,
-        "MemoryRovol License Signing Tool v%s\n"
-        "Usage: %s <config.json> <private_key.pem> <output.lic>\n"
-        "\n"
-        "Arguments:\n"
-        "  config.json      License configuration (license_id, customer, type, expires_at)\n"
-        "  private_key.pem  RSA-4096 private key in PEM format\n"
-        "  output.lic       Output signed license file path\n"
-        "\n"
-        "License types:\n"
-        "  trial           14-day trial, L1+L2 only, 100 records max, 3s write delay\n"
-        "  pro             L1+L2+L3+Forgetting\n"
-        "  enterprise      L1+L2+L3+L4+Forgetting+Attractor+Persistence+Async\n"
-        "  enterprise_plus  All features unlocked\n"
-        "\n"
-        "Example:\n"
-        "  %s license_config.json ../secrets/memoryrovol_private.pem customer.lic\n",
-        LICENSE_SIGNER_VERSION, prog, prog);
+            "MemoryRovol License Signing Tool v%s\n"
+            "Usage: %s <config.json> <private_key.pem> <output.lic>\n"
+            "\n"
+            "Arguments:\n"
+            "  config.json      License configuration (license_id, customer, type, expires_at)\n"
+            "  private_key.pem  RSA-4096 private key in PEM format\n"
+            "  output.lic       Output signed license file path\n"
+            "\n"
+            "License types:\n"
+            "  trial           14-day trial, L1+L2 only, 100 records max, 3s write delay\n"
+            "  pro             L1+L2+L3+Forgetting\n"
+            "  enterprise      L1+L2+L3+L4+Forgetting+Attractor+Persistence+Async\n"
+            "  enterprise_plus  All features unlocked\n"
+            "\n"
+            "Example:\n"
+            "  %s license_config.json ../secrets/memoryrovol_private.pem customer.lic\n",
+            LICENSE_SIGNER_VERSION,
+            prog,
+            prog);
 }
 
-static char* read_file(const char* path, long* out_size) {
-    FILE* fp = fopen(path, "rb");
-    if (!fp) {
+static char *read_file(const char *path, long *out_size)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+    {
         fprintf(stderr, "ERROR: Cannot open file: %s\n", path);
         return NULL;
     }
@@ -77,47 +82,60 @@ static char* read_file(const char* path, long* out_size) {
     long size = ftell(fp);
     fseek(fp, 0, SEEK_SET);
 
-    if (size <= 0 || size > MAX_LICENSE_SIZE) {
-        fprintf(stderr, "ERROR: File too large or empty: %s (%ld bytes)\n",
-                path, size);
+    if (size <= 0 || size > MAX_LICENSE_SIZE)
+    {
+        fprintf(stderr, "ERROR: File too large or empty: %s (%ld bytes)\n", path, size);
         fclose(fp);
         return NULL;
     }
 
-    char* data = (char*)malloc((size_t)size + 1);
-    if (!data) {
+    char *data = (char *) malloc((size_t) size + 1);
+    if (!data)
+    {
         fprintf(stderr, "ERROR: Memory allocation failed\n");
         fclose(fp);
         return NULL;
     }
 
-    size_t read_bytes = fread(data, 1, (size_t)size, fp);
+    size_t read_bytes = fread(data, 1, (size_t) size, fp);
     fclose(fp);
     data[read_bytes] = '\0';
 
-    if (out_size) *out_size = (long)read_bytes;
+    if (out_size)
+        *out_size = (long) read_bytes;
     return data;
 }
 
-static int validate_config(const char* json, size_t len) {
-    if (!json || len < 10) return 0;
+static int validate_config(const char *json, size_t len)
+{
+    if (!json || len < 10)
+        return 0;
 
-    const char* required[] = {"license_id", "customer", "type", "expires_at"};
-    for (int i = 0; i < 4; i++) {
-        if (!strstr(json, required[i])) {
+    const char *required[] = {"license_id", "customer", "type", "expires_at"};
+    for (int i = 0; i < 4; i++)
+    {
+        if (!strstr(json, required[i]))
+        {
             fprintf(stderr, "ERROR: Missing required field: \"%s\"\n", required[i]);
             return 0;
         }
     }
 
-    const char* type_pos = strstr(json, "type");
-    if (type_pos) {
-        const char* valid_types[] = {"trial", "pro", "enterprise", "enterprise_plus", "enterprise+"};
-        int found = 0;
-        for (int i = 0; i < 5; i++) {
-            if (strstr(type_pos, valid_types[i])) { found = 1; break; }
+    const char *type_pos = strstr(json, "type");
+    if (type_pos)
+    {
+        const char *valid_types[] = {"trial", "pro", "enterprise", "enterprise_plus", "enterprise+"};
+        int         found         = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            if (strstr(type_pos, valid_types[i]))
+            {
+                found = 1;
+                break;
+            }
         }
-        if (!found) {
+        if (!found)
+        {
             fprintf(stderr, "ERROR: Invalid license type\n");
             return 0;
         }
@@ -126,36 +144,41 @@ static int validate_config(const char* json, size_t len) {
     return 1;
 }
 
-static char* base64_encode(const unsigned char* data, size_t len) {
+static char *base64_encode(const unsigned char *data, size_t len)
+{
 #ifdef AGENTOS_USE_OPENSSL
-    BIO* b64 = BIO_new(BIO_f_base64());
-    BIO* mem = BIO_new(BIO_s_mem());
-    b64 = BIO_push(b64, mem);
+    BIO *b64 = BIO_new(BIO_f_base64());
+    BIO *mem = BIO_new(BIO_s_mem());
+    b64      = BIO_push(b64, mem);
     BIO_set_flags(b64, BIO_FLAGS_BASE64_NO_NL);
-    BIO_write(b64, data, (int)len);
+    BIO_write(b64, data, (int) len);
     BIO_flush(b64);
 
-    BUF_MEM* bptr;
+    BUF_MEM *bptr;
     BIO_get_mem_ptr(b64, &bptr);
-    char* result = (char*)malloc(bptr->length + 1);
-    if (result) {
+    char *result = (char *) malloc(bptr->length + 1);
+    if (result)
+    {
         memcpy(result, bptr->data, bptr->length);
         result[bptr->length] = '\0';
     }
     BIO_free_all(b64);
     return result;
 #else
-    static const char* table =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    size_t out_len = ((len + 2) / 3) * 4;
-    char* out = (char*)malloc(out_len + 1);
-    if (!out) return NULL;
+    static const char *table   = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t             out_len = ((len + 2) / 3) * 4;
+    char              *out     = (char *) malloc(out_len + 1);
+    if (!out)
+        return NULL;
 
     size_t i, j;
-    for (i = 0, j = 0; i < len; i += 3) {
-        unsigned int val = (unsigned int)((unsigned char)data[i]) << 16;
-        if (i + 1 < len) val |= (unsigned int)((unsigned char)data[i + 1]) << 8;
-        if (i + 2 < len) val |= (unsigned int)((unsigned char)data[i + 2]);
+    for (i = 0, j = 0; i < len; i += 3)
+    {
+        unsigned int val = (unsigned int) ((unsigned char) data[i]) << 16;
+        if (i + 1 < len)
+            val |= (unsigned int) ((unsigned char) data[i + 1]) << 8;
+        if (i + 2 < len)
+            val |= (unsigned int) ((unsigned char) data[i + 2]);
 
         out[j++] = table[(val >> 18) & 0x3F];
         out[j++] = table[(val >> 12) & 0x3F];
@@ -167,46 +190,53 @@ static char* base64_encode(const unsigned char* data, size_t len) {
 #endif
 }
 
-static int sign_license(const char* json_data, size_t json_len,
-                        const char* pem_path,
-                        unsigned char** out_sig, size_t* out_sig_len) {
+static int sign_license(
+    const char *json_data, size_t json_len, const char *pem_path, unsigned char **out_sig, size_t *out_sig_len)
+{
 #ifdef AGENTOS_USE_OPENSSL
-    FILE* key_fp = fopen(pem_path, "r");
-    if (!key_fp) {
+    FILE *key_fp = fopen(pem_path, "r");
+    if (!key_fp)
+    {
         fprintf(stderr, "ERROR: Cannot open private key: %s\n", pem_path);
         return -1;
     }
 
-    EVP_PKEY* pkey = PEM_read_PrivateKey(key_fp, NULL, NULL, NULL);
+    EVP_PKEY *pkey = PEM_read_PrivateKey(key_fp, NULL, NULL, NULL);
     fclose(key_fp);
 
-    if (!pkey) {
-        fprintf(stderr, "ERROR: Failed to read RSA private key from: %s\n",
-                pem_path);
+    if (!pkey)
+    {
+        fprintf(stderr, "ERROR: Failed to read RSA private key from: %s\n", pem_path);
         ERR_print_errors_fp(stderr);
         return -2;
     }
 
-    EVP_MD_CTX* mdctx = EVP_MD_CTX_new();
-    if (!mdctx) {
+    EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+    if (!mdctx)
+    {
         EVP_PKEY_free(pkey);
         return -3;
     }
 
-    int ret = -4;
-    size_t sig_len = 0;
-    unsigned char* sig = NULL;
+    int            ret     = -4;
+    size_t         sig_len = 0;
+    unsigned char *sig     = NULL;
 
     if (EVP_DigestSignInit(mdctx, NULL, EVP_sha256(), NULL, pkey) == 1 &&
-        EVP_DigestSignUpdate(mdctx, json_data, json_len) == 1) {
+        EVP_DigestSignUpdate(mdctx, json_data, json_len) == 1)
+    {
 
-        if (EVP_DigestSignFinal(mdctx, NULL, &sig_len) == 1) {
-            sig = (unsigned char*)OPENSSL_malloc(sig_len);
-            if (sig && EVP_DigestSignFinal(mdctx, sig, &sig_len) == 1) {
-                *out_sig = sig;
+        if (EVP_DigestSignFinal(mdctx, NULL, &sig_len) == 1)
+        {
+            sig = (unsigned char *) OPENSSL_malloc(sig_len);
+            if (sig && EVP_DigestSignFinal(mdctx, sig, &sig_len) == 1)
+            {
+                *out_sig     = sig;
                 *out_sig_len = sig_len;
-                ret = 0;
-            } else {
+                ret          = 0;
+            }
+            else
+            {
                 OPENSSL_free(sig);
             }
         }
@@ -215,34 +245,40 @@ static int sign_license(const char* json_data, size_t json_len,
     EVP_MD_CTX_free(mdctx);
     EVP_PKEY_free(pkey);
 
-    if (ret != 0) {
+    if (ret != 0)
+    {
         fprintf(stderr, "ERROR: Signing failed\n");
         ERR_print_errors_fp(stderr);
     }
     return ret;
 #else
-    (void)json_data;
-    (void)json_len;
-    (void)pem_path;
-    (void)out_sig;
-    (void)out_sig_len;
-    fprintf(stderr,
-        "ERROR: This tool requires OpenSSL. Rebuild with -DAGENTOS_USE_OPENSSL.\n");
+    (void) json_data;
+    (void) json_len;
+    (void) pem_path;
+    (void) out_sig;
+    (void) out_sig_len;
+    fprintf(stderr, "ERROR: This tool requires OpenSSL. Rebuild with -DAGENTOS_USE_OPENSSL.\n");
     return -99;
 #endif
 }
 
-static int write_license(const char* path, const char* json_data,
-                         size_t json_len, const char* signature_b64) {
-    FILE* fp = fopen(path, "w");
-    if (!fp) {
+static int write_license(const char *path, const char *json_data, size_t json_len, const char *signature_b64)
+{
+    FILE *fp = fopen(path, "w");
+    if (!fp)
+    {
         fprintf(stderr, "ERROR: Cannot write output file: %s\n", path);
         return -1;
     }
 
     size_t sig_start = 0;
-    for (size_t i = json_len - 1; i > 0; i--) {
-        if (json_data[i] == '}') { sig_start = i; break; }
+    for (size_t i = json_len - 1; i > 0; i--)
+    {
+        if (json_data[i] == '}')
+        {
+            sig_start = i;
+            break;
+        }
     }
 
     fwrite(json_data, 1, sig_start, fp);
@@ -253,40 +289,45 @@ static int write_license(const char* path, const char* json_data,
     return 0;
 }
 
-int main(int argc, char** argv) {
-    if (argc != 4) {
+int main(int argc, char **argv)
+{
+    if (argc != 4)
+    {
         print_usage(argv[0]);
         return 1;
     }
 
-    const char* config_path = argv[1];
-    const char* key_path = argv[2];
-    const char* output_path = argv[3];
+    const char *config_path = argv[1];
+    const char *key_path    = argv[2];
+    const char *output_path = argv[3];
 
-    long config_size = 0;
-    char* config_data = read_file(config_path, &config_size);
-    if (!config_data) return 2;
+    long  config_size = 0;
+    char *config_data = read_file(config_path, &config_size);
+    if (!config_data)
+        return 2;
 
-    if (!validate_config(config_data, (size_t)config_size)) {
+    if (!validate_config(config_data, (size_t) config_size))
+    {
         free(config_data);
         return 3;
     }
 
     printf("INFO: Signing license config (%ld bytes)...\n", config_size);
 
-    unsigned char* signature = NULL;
-    size_t sig_len = 0;
+    unsigned char *signature = NULL;
+    size_t         sig_len   = 0;
 
-    if (sign_license(config_data, (size_t)config_size,
-                     key_path, &signature, &sig_len) != 0) {
+    if (sign_license(config_data, (size_t) config_size, key_path, &signature, &sig_len) != 0)
+    {
         free(config_data);
         return 4;
     }
 
     printf("INFO: Signature generated: %zu bytes\n", sig_len);
 
-    char* sig_b64 = base64_encode(signature, sig_len);
-    if (!sig_b64) {
+    char *sig_b64 = base64_encode(signature, sig_len);
+    if (!sig_b64)
+    {
         fprintf(stderr, "ERROR: Base64 encoding failed\n");
 #ifdef AGENTOS_USE_OPENSSL
         OPENSSL_free(signature);
@@ -297,8 +338,7 @@ int main(int argc, char** argv) {
 
     printf("INFO: Signature (Base64): %s\n", sig_b64);
 
-    int result = write_license(output_path, config_data,
-                               (size_t)config_size, sig_b64);
+    int result = write_license(output_path, config_data, (size_t) config_size, sig_b64);
 
     free(sig_b64);
 #ifdef AGENTOS_USE_OPENSSL

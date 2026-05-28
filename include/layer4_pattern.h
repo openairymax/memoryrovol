@@ -8,109 +8,101 @@
 #define AGENTOS_LAYER4_PATTERN_H
 
 #include "agentos.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-/**
- * @brief 规则生成器句柄
- */
-typedef struct agentos_rule_generator agentos_rule_generator_t;
+    /**
+     * @brief 规则生成器句柄
+     */
+    typedef struct agentos_rule_generator agentos_rule_generator_t;
 
-/**
- * @brief LLM服务句柄（不透明指针）
- */
-typedef struct agentos_llm_service agentos_llm_service_t;
+    /**
+     * @brief LLM服务句柄（不透明指针）
+     */
+    typedef struct agentos_llm_service agentos_llm_service_t;
 
-/**
- * @brief 模式匹配器句柄
- */
-typedef struct agentos_pattern_matcher agentos_pattern_matcher_t;
+    /**
+     * @brief 模式匹配器句柄
+     */
+    typedef struct agentos_pattern_matcher agentos_pattern_matcher_t;
 
-typedef struct agentos_persistence_calculator agentos_persistence_calculator_t;
+    typedef struct agentos_persistence_calculator agentos_persistence_calculator_t;
 
-/**
- * @brief 持久化特征点
- */
-typedef struct agentos_persistence_feature {
-    int dimension;
-    double birth;
-    double death;
-    double persistence;
-} agentos_persistence_feature_t;
+    /**
+     * @brief 持久化特征点
+     */
+    typedef struct agentos_persistence_feature
+    {
+        int    dimension;
+        double birth;
+        double death;
+        double persistence;
+    } agentos_persistence_feature_t;
 
-/**
- * @brief 特征收集器
- */
-typedef struct feature_collector {
-    agentos_persistence_feature_t** features;
-    size_t count;
-    size_t capacity;
-} feature_collector_t;
+    /**
+     * @brief 特征收集器
+     */
+    typedef struct feature_collector
+    {
+        agentos_persistence_feature_t **features;
+        size_t                          count;
+        size_t                          capacity;
+    } feature_collector_t;
 
-/* ========== 规则生成器 API ========== */
+    /* ========== 规则生成器 API ========== */
 
-agentos_error_t agentos_rule_generator_create(
-    void* llm_service,
-    agentos_rule_generator_t** out_gen);
+    agentos_error_t agentos_rule_generator_create(void *llm_service, agentos_rule_generator_t **out_gen);
 
-void agentos_rule_generator_destroy(agentos_rule_generator_t* gen);
+    void agentos_rule_generator_destroy(agentos_rule_generator_t *gen);
 
-agentos_error_t agentos_rule_generator_from_cluster(
-    agentos_rule_generator_t* gen,
-    const char** cluster_ids,
-    size_t count,
-    char** out_rule);
+    agentos_error_t agentos_rule_generator_from_cluster(agentos_rule_generator_t *gen,
+                                                        const char              **cluster_ids,
+                                                        size_t                    count,
+                                                        char                    **out_rule);
 
-agentos_error_t agentos_rule_generator_stats(
-    agentos_rule_generator_t* gen,
-    size_t* out_rule_count);
+    agentos_error_t agentos_rule_generator_stats(agentos_rule_generator_t *gen, size_t *out_rule_count);
 
-/* ========== 模式匹配器 API ========== */
+    /* ========== 模式匹配器 API ========== */
 
-agentos_error_t agentos_pattern_matcher_create(
-    uint32_t dimension,
-    float threshold,
-    agentos_pattern_matcher_t** out_matcher);
+    agentos_error_t agentos_pattern_matcher_create(uint32_t                    dimension,
+                                                   float                       threshold,
+                                                   agentos_pattern_matcher_t **out_matcher);
 
-void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t* matcher);
+    void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t *matcher);
 
-agentos_error_t agentos_pattern_match(
-    agentos_pattern_matcher_t* matcher,
-    const float* query_vector,
-    uint32_t query_dim,
-    uint32_t* out_matches,
-    float* out_confidence);
+    agentos_error_t agentos_pattern_match(agentos_pattern_matcher_t *matcher,
+                                          const float               *query_vector,
+                                          uint32_t                   query_dim,
+                                          uint32_t                  *out_matches,
+                                          float                     *out_confidence);
 
-agentos_error_t agentos_pattern_analyze(
-    agentos_pattern_matcher_t* matcher,
-    const char** cluster_ids,
-    size_t count,
-    float* out_confidence);
+    agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
+                                            const char               **cluster_ids,
+                                            size_t                     count,
+                                            float                     *out_confidence);
 
-agentos_error_t agentos_pattern_validate(
-    const char* rule_text,
-    int* out_valid);
+    agentos_error_t agentos_pattern_validate(const char *rule_text, int *out_valid);
 
-/* ========== 持久化分析 API ========== */
+    /* ========== 持久化分析 API ========== */
 
-agentos_error_t agentos_persistence_calculator_create(
-    const void* manager,
-    agentos_persistence_calculator_t** out_calc);
+    agentos_error_t agentos_persistence_calculator_create(const void                        *manager,
+                                                          agentos_persistence_calculator_t **out_calc);
 
-void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t* calc);
+    void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc);
 
-agentos_error_t agentos_persistence_calculator_compute(
-    agentos_persistence_calculator_t* calc,
-    const char** memory_ids,
-    size_t count,
-    agentos_persistence_feature_t*** out_features,
-    size_t* out_count);
+    agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
+                                                           const char                      **memory_ids,
+                                                           size_t                            count,
+                                                           agentos_persistence_feature_t  ***out_features,
+                                                           size_t                           *out_count);
 
-void collector_add(feature_collector_t* col, int dim, double birth, double death);
+    void collector_add(feature_collector_t *col, int dim, double birth, double death);
 
 #ifdef __cplusplus
 }

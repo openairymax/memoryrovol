@@ -8,24 +8,26 @@
 #define OPTIMIZER_UTILS_H
 
 #include "memory_compat.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #ifndef MEMORY_ALIGNMENT
-#define MEMORY_ALIGNMENT 64
+    #define MEMORY_ALIGNMENT 64
 #endif
 
 #ifndef MIN_ALLOCATION_SIZE
-#define MIN_ALLOCATION_SIZE 64
+    #define MIN_ALLOCATION_SIZE 64
 #endif
 
-uint64_t optimizer_get_timestamp_ns(void);
-size_t align_size_up(size_t size, size_t alignment);
-double calculate_fragmentation_ratio(uint64_t total_size, uint64_t free_size);
+    uint64_t optimizer_get_timestamp_ns(void);
+    size_t   align_size_up(size_t size, size_t alignment);
+    double   calculate_fragmentation_ratio(uint64_t total_size, uint64_t free_size);
 
 #ifdef __cplusplus
 }

@@ -8,28 +8,31 @@
 #define AGENTOS_ADVANCED_STORAGE_UTILS_H
 
 #include "agentos.h"
-#include <stdint.h>
+
 #include <stddef.h>
+#include <stdint.h>
 
 /**
  * @brief 压缩算法类型
  */
-typedef enum {
-    COMPRESSION_NONE = 0,           /**< 无压缩 */
-    COMPRESSION_LZ4,                /**< LZ4 快速压缩 */
-    COMPRESSION_SNAPPY,             /**< Snappy 压缩 */
-    COMPRESSION_ZSTD,               /**< Zstd 高压缩比 */
-    COMPRESSION_ZLIB                /**< Zlib 兼容压缩 */
+typedef enum
+{
+    COMPRESSION_NONE = 0, /**< 无压缩 */
+    COMPRESSION_LZ4,      /**< LZ4 快速压缩 */
+    COMPRESSION_SNAPPY,   /**< Snappy 压缩 */
+    COMPRESSION_ZSTD,     /**< Zstd 高压缩比 */
+    COMPRESSION_ZLIB      /**< Zlib 兼容压缩 */
 } compression_algorithm_t;
 
 /**
  * @brief 加密算法类型
  */
-typedef enum {
-    ENCRYPTION_NONE = 0,            /**< 无加密 */
-    ENCRYPTION_AES_128_GCM,         /**< AES-128-GCM */
-    ENCRYPTION_AES_256_GCM,         /**< AES-256-GCM */
-    ENCRYPTION_CHACHA20_POLY1305    /**< ChaCha20-Poly1305 */
+typedef enum
+{
+    ENCRYPTION_NONE = 0,         /**< 无加密 */
+    ENCRYPTION_AES_128_GCM,      /**< AES-128-GCM */
+    ENCRYPTION_AES_256_GCM,      /**< AES-256-GCM */
+    ENCRYPTION_CHACHA20_POLY1305 /**< ChaCha20-Poly1305 */
 } encryption_algorithm_t;
 
 /**
@@ -39,7 +42,7 @@ typedef enum {
  * @param out_hash 输出哈希（需要调用者释放）
  * @return AGENTOS_SUCCESS 成功，其他为错误码
  */
-agentos_error_t advanced_storage_generate_hash(const void* data, size_t data_len, char** out_hash);
+agentos_error_t advanced_storage_generate_hash(const void *data, size_t data_len, char **out_hash);
 
 /**
  * @brief 验证数据完整性
@@ -48,7 +51,7 @@ agentos_error_t advanced_storage_generate_hash(const void* data, size_t data_len
  * @param expected_hash 期望的哈希值
  * @return 1 表示验证通过，0 表示失败
  */
-int advanced_storage_verify_hash(const void* data, size_t data_len, const char* expected_hash);
+int advanced_storage_verify_hash(const void *data, size_t data_len, const char *expected_hash);
 
 /**
  * @brief 压缩数据
@@ -60,9 +63,12 @@ int advanced_storage_verify_hash(const void* data, size_t data_len, const char* 
  * @param out_compressed_len 输出压缩后长度
  * @return AGENTOS_SUCCESS 成功，其他为错误码
  */
-agentos_error_t advanced_storage_compress(const void* data, size_t data_len,
-                                         compression_algorithm_t algorithm, int level,
-                                         void** out_compressed, size_t* out_compressed_len);
+agentos_error_t advanced_storage_compress(const void             *data,
+                                          size_t                  data_len,
+                                          compression_algorithm_t algorithm,
+                                          int                     level,
+                                          void                  **out_compressed,
+                                          size_t                 *out_compressed_len);
 
 /**
  * @brief 解压数据
@@ -74,9 +80,12 @@ agentos_error_t advanced_storage_compress(const void* data, size_t data_len,
  * @param out_data_len 输出解压后长度
  * @return AGENTOS_SUCCESS 成功，其他为错误码
  */
-agentos_error_t advanced_storage_decompress(const void* compressed_data, size_t compressed_len,
-                                           compression_algorithm_t algorithm, size_t original_len,
-                                           void** out_data, size_t* out_data_len);
+agentos_error_t advanced_storage_decompress(const void             *compressed_data,
+                                            size_t                  compressed_len,
+                                            compression_algorithm_t algorithm,
+                                            size_t                  original_len,
+                                            void                  **out_data,
+                                            size_t                 *out_data_len);
 
 /**
  * @brief 加密数据
@@ -93,12 +102,17 @@ agentos_error_t advanced_storage_decompress(const void* compressed_data, size_t 
  * @param out_tag_len 输出标签长度
  * @return AGENTOS_SUCCESS 成功，其他为错误码
  */
-agentos_error_t advanced_storage_encrypt(const void* plaintext, size_t plaintext_len,
-                                        encryption_algorithm_t algorithm,
-                                        const uint8_t* key, size_t key_len,
-                                        const uint8_t* iv, size_t iv_len,
-                                        void** out_ciphertext, size_t* out_ciphertext_len,
-                                        uint8_t** out_tag, size_t* out_tag_len);
+agentos_error_t advanced_storage_encrypt(const void            *plaintext,
+                                         size_t                 plaintext_len,
+                                         encryption_algorithm_t algorithm,
+                                         const uint8_t         *key,
+                                         size_t                 key_len,
+                                         const uint8_t         *iv,
+                                         size_t                 iv_len,
+                                         void                 **out_ciphertext,
+                                         size_t                *out_ciphertext_len,
+                                         uint8_t              **out_tag,
+                                         size_t                *out_tag_len);
 
 /**
  * @brief 解密数据
@@ -115,11 +129,16 @@ agentos_error_t advanced_storage_encrypt(const void* plaintext, size_t plaintext
  * @param out_plaintext_len 输出明文长度
  * @return AGENTOS_SUCCESS 成功，其他为错误码
  */
-agentos_error_t advanced_storage_decrypt(const void* ciphertext, size_t ciphertext_len,
-                                        encryption_algorithm_t algorithm,
-                                        const uint8_t* key, size_t key_len,
-                                        const uint8_t* iv, size_t iv_len,
-                                        const uint8_t* tag, size_t tag_len,
-                                        void** out_plaintext, size_t* out_plaintext_len);
+agentos_error_t advanced_storage_decrypt(const void            *ciphertext,
+                                         size_t                 ciphertext_len,
+                                         encryption_algorithm_t algorithm,
+                                         const uint8_t         *key,
+                                         size_t                 key_len,
+                                         const uint8_t         *iv,
+                                         size_t                 iv_len,
+                                         const uint8_t         *tag,
+                                         size_t                 tag_len,
+                                         void                 **out_plaintext,
+                                         size_t                *out_plaintext_len);
 
 #endif /* AGENTOS_ADVANCED_STORAGE_UTILS_H */

@@ -9,25 +9,25 @@
 
 /* Windows平台特殊处理：确保正确的头文件包含顺序 */
 #ifdef _WIN32
-#ifndef _CRT_SECURE_NO_WARNINGS
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-#include <windows.h>
+    #ifndef _CRT_SECURE_NO_WARNINGS
+        #define _CRT_SECURE_NO_WARNINGS
+    #endif
+    #include <windows.h>
 #endif
 
 /* C标准库 - 必须在最前面 */
-#include <stdlib.h>
-#include <stdio.h>
-#include <stdarg.h>
-#include <string.h>
 #include <errno.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* 项目公共头文件 */
-#include "agentos.h"
-#include "../include/retrieval.h"
-#include "../include/llm_client.h"
 #include "../include/layer1_raw.h"
 #include "../include/license.h"
+#include "../include/llm_client.h"
+#include "../include/retrieval.h"
+#include "agentos.h"
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
@@ -36,17 +36,18 @@
 /**
  * @brief 重排序器内部结构
  */
-struct agentos_reranker {
-    agentos_llm_service_t* llm;          /**< LLM服务，用于交叉编码器 */
-    agentos_layer1_raw_t* layer1;         /**< 原始层，用于获取文档文本 */
-    agentos_mutex_t* lock;                /**< 线程安全锁 */
-    int use_llm;                          /**< 是否使用LLM（降级标志） */
+struct agentos_reranker
+{
+    agentos_llm_service_t *llm;     /**< LLM服务，用于交叉编码器 */
+    agentos_layer1_raw_t  *layer1;  /**< 原始层，用于获取文档文本 */
+    agentos_mutex_t       *lock;    /**< 线程安全锁 */
+    int                    use_llm; /**< 是否使用LLM（降级标志） */
 };
 typedef struct agentos_reranker agentos_reranker_t;
 
 /**
  * @brief 创建重排序器实例
- * 
+ *
  * @param llm [in] LLM服务客户端（非NULL）
  * @param layer1 [in] 原始层存储（非NULL）
  * @param out_reranker [out] 输出重排序器实例
@@ -54,26 +55,29 @@ typedef struct agentos_reranker agentos_reranker_t;
  * @return AGENTOS_EINVAL 参数无效
  * @return AGENTOS_ENOMEM 内存分配失败
  */
-agentos_error_t agentos_reranker_create(
-    agentos_llm_service_t* llm,
-    agentos_layer1_raw_t* layer1,
-    agentos_reranker_t** out_reranker)
+agentos_error_t agentos_reranker_create(agentos_llm_service_t *llm,
+                                        agentos_layer1_raw_t  *layer1,
+                                        agentos_reranker_t   **out_reranker)
 {
-    if (!llm || !layer1 || !out_reranker) {
+    if (!llm || !layer1 || !out_reranker)
+    {
         return AGENTOS_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
-    agentos_reranker_t* r = (agentos_reranker_t*)AGENTOS_CALLOC(1, sizeof(agentos_reranker_t));
-    if (!r) {
+    agentos_reranker_t *r = (agentos_reranker_t *) AGENTOS_CALLOC(1, sizeof(agentos_reranker_t));
+    if (!r)
+    {
         AGENTOS_LOG_ERROR("Failed to allocate reranker");
         return AGENTOS_ENOMEM;
     }
 
-    r->llm = llm;
+    r->llm    = llm;
     r->layer1 = layer1;
-    r->lock = agentos_mutex_create();
-    if (!r->lock) {
+    r->lock   = agentos_mutex_create();
+    if (!r->lock)
+    {
         AGENTOS_FREE(r);
         return AGENTOS_ENOMEM;
     }
@@ -85,16 +89,18 @@ agentos_error_t agentos_reranker_create(
 
 /**
  * @brief 销毁重排序器实例
- * 
+ *
  * @param reranker [in] 重排序器实例（将被释放）
  */
-void agentos_reranker_destroy(agentos_reranker_t* reranker)
+void agentos_reranker_destroy(agentos_reranker_t *reranker)
 {
-    if (!reranker) {
+    if (!reranker)
+    {
         return;
     }
 
-    if (reranker->lock) {
+    if (reranker->lock)
+    {
         agentos_mutex_destroy(reranker->lock);
     }
 
@@ -103,10 +109,10 @@ void agentos_reranker_destroy(agentos_reranker_t* reranker)
 
 /**
  * @brief 执行检索结果重排序
- * 
+ *
  * 使用LLM交叉编码器或BM25分数对检索结果进行重排序。
  * 当LLM不可用时自动降级为BM25排序。
- * 
+ *
  * @param reranker [in] 重排序器实例（非NULL）
  * @param results [in/out] 检索结果数组（将被原地重排序）
  * @param count [in] 结果数量
@@ -115,37 +121,45 @@ void agentos_reranker_destroy(agentos_reranker_t* reranker)
  * @return AGENTOS_EINVAL 参数无效
  * @return AGENTOS_EUNKNOWN 重排序失败
  */
-agentos_error_t agentos_reranker_rerank(
-    agentos_reranker_t* reranker,
-    agentos_retrieval_result_t* results,
-    size_t count,
-    const char* query)
+agentos_error_t agentos_reranker_rerank(agentos_reranker_t         *reranker,
+                                        agentos_retrieval_result_t *results,
+                                        size_t                      count,
+                                        const char                 *query)
 {
-    if (!reranker || !results || count == 0 || !query) {
+    if (!reranker || !results || count == 0 || !query)
+    {
         return AGENTOS_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(reranker->lock);
 
-    if (reranker->use_llm && reranker->llm) {
+    if (reranker->use_llm && reranker->llm)
+    {
         size_t llm_count = (count > 10) ? 10 : count;
 
-        for (size_t i = 0; i < llm_count; i++) {
+        for (size_t i = 0; i < llm_count; i++)
+        {
             char prompt[4096];
-            int plen = snprintf(prompt, sizeof(prompt),
-                "Rate the relevance of this document to the query on a scale of 0 to 1.\n"
-                "Query: %s\n"
-                "Document ID: %s\n"
-                "Respond with ONLY a single number between 0 and 1, nothing else.",
-                query, results[i].record_id ? results[i].record_id : "");
+            int  plen = snprintf(prompt,
+                                sizeof(prompt),
+                                "Rate the relevance of this document to the query on a scale of 0 to 1.\n"
+                                 "Query: %s\n"
+                                 "Document ID: %s\n"
+                                 "Respond with ONLY a single number between 0 and 1, nothing else.",
+                                query,
+                                results[i].record_id ? results[i].record_id : "");
 
-            if (plen > 0 && plen < (int)sizeof(prompt)) {
-                char* response = NULL;
-                agentos_error_t err = agentos_llm_service_call(reranker->llm, prompt, &response);
-                if (err == AGENTOS_SUCCESS && response) {
-                    float relevance = (float)atof(response);
-                    if (relevance > 0.0f && relevance <= 1.0f) {
+            if (plen > 0 && plen < (int) sizeof(prompt))
+            {
+                char           *response = NULL;
+                agentos_error_t err      = agentos_llm_service_call(reranker->llm, prompt, &response);
+                if (err == AGENTOS_SUCCESS && response)
+                {
+                    float relevance = (float) atof(response);
+                    if (relevance > 0.0f && relevance <= 1.0f)
+                    {
                         results[i].score = results[i].score * 0.4f + relevance * 0.6f;
                     }
                     AGENTOS_FREE(response);
@@ -154,12 +168,15 @@ agentos_error_t agentos_reranker_rerank(
         }
     }
 
-    for (size_t i = 0; i < count - 1; i++) {
-        for (size_t j = 0; j < count - i - 1; j++) {
-            if (results[j].score < results[j + 1].score) {
+    for (size_t i = 0; i < count - 1; i++)
+    {
+        for (size_t j = 0; j < count - i - 1; j++)
+        {
+            if (results[j].score < results[j + 1].score)
+            {
                 agentos_retrieval_result_t temp = results[j];
-                results[j] = results[j + 1];
-                results[j + 1] = temp;
+                results[j]                      = results[j + 1];
+                results[j + 1]                  = temp;
             }
         }
     }
@@ -168,113 +185,133 @@ agentos_error_t agentos_reranker_rerank(
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_reranker_rrf(
-    agentos_reranker_t* reranker,
-    agentos_retrieval_result_t** result_lists,
-    const size_t* list_counts,
-    size_t num_lists,
-    uint32_t k,
-    agentos_retrieval_result_t** out_fused,
-    size_t* out_fused_count) {
+agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
+                                     agentos_retrieval_result_t **result_lists,
+                                     const size_t                *list_counts,
+                                     size_t                       num_lists,
+                                     uint32_t                     k,
+                                     agentos_retrieval_result_t **out_fused,
+                                     size_t                      *out_fused_count)
+{
 
+    (void)reranker;
     if (!result_lists || !list_counts || num_lists == 0 || !out_fused || !out_fused_count)
         return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
-    if (k == 0) k = 60;
+    if (k == 0)
+        k = 60;
 
-    typedef struct {
-        char* id;
+    typedef struct
+    {
+        char  *id;
         double rrf_score;
-        float best_original_score;
-        int seen;
+        float  best_original_score;
+        int    seen;
     } rrf_entry_t;
 
     size_t total_entries = 0;
-    for (size_t l = 0; l < num_lists; l++) total_entries += list_counts[l];
+    for (size_t l = 0; l < num_lists; l++)
+        total_entries += list_counts[l];
 
-    rrf_entry_t* entries = (rrf_entry_t*)AGENTOS_CALLOC(total_entries, sizeof(rrf_entry_t));
-    if (!entries) return AGENTOS_ENOMEM;
+    rrf_entry_t *entries = (rrf_entry_t *) AGENTOS_CALLOC(total_entries, sizeof(rrf_entry_t));
+    if (!entries)
+        return AGENTOS_ENOMEM;
 
     size_t unique_count = 0;
 
-    for (size_t l = 0; l < num_lists; l++) {
-        for (size_t r = 0; r < list_counts[l]; r++) {
-            const char* rid = result_lists[l][r].record_id;
-            if (!rid) continue;
+    for (size_t l = 0; l < num_lists; l++)
+    {
+        for (size_t r = 0; r < list_counts[l]; r++)
+        {
+            const char *rid = result_lists[l][r].record_id;
+            if (!rid)
+                continue;
 
-            rrf_entry_t* found = NULL;
-            for (size_t e = 0; e < unique_count; e++) {
-                if (entries[e].id && strcmp(entries[e].id, rid) == 0) {
+            rrf_entry_t *found = NULL;
+            for (size_t e = 0; e < unique_count; e++)
+            {
+                if (entries[e].id && strcmp(entries[e].id, rid) == 0)
+                {
                     found = &entries[e];
                     break;
                 }
             }
 
-            if (!found) {
-                if (unique_count >= total_entries) break;
-                found = &entries[unique_count++];
-                found->id = AGENTOS_STRDUP(rid);
-                found->rrf_score = 0.0;
+            if (!found)
+            {
+                if (unique_count >= total_entries)
+                    break;
+                found                      = &entries[unique_count++];
+                found->id                  = AGENTOS_STRDUP(rid);
+                found->rrf_score           = 0.0;
                 found->best_original_score = 0.0f;
-                found->seen = 0;
+                found->seen                = 0;
             }
 
-            found->rrf_score += 1.0 / (double)(k + r + 1);
-            if (result_lists[l][r].score > found->best_original_score) {
+            found->rrf_score += 1.0 / (double) (k + r + 1);
+            if (result_lists[l][r].score > found->best_original_score)
+            {
                 found->best_original_score = result_lists[l][r].score;
             }
             found->seen++;
         }
     }
 
-    for (size_t i = 0; i < unique_count - 1; i++) {
-        for (size_t j = 0; j < unique_count - i - 1; j++) {
-            if (entries[j].rrf_score < entries[j + 1].rrf_score) {
+    for (size_t i = 0; i < unique_count - 1; i++)
+    {
+        for (size_t j = 0; j < unique_count - i - 1; j++)
+        {
+            if (entries[j].rrf_score < entries[j + 1].rrf_score)
+            {
                 rrf_entry_t tmp = entries[j];
-                entries[j] = entries[j + 1];
-                entries[j + 1] = tmp;
+                entries[j]      = entries[j + 1];
+                entries[j + 1]  = tmp;
             }
         }
     }
 
-    agentos_retrieval_result_t* fused = (agentos_retrieval_result_t*)
-        AGENTOS_CALLOC(unique_count, sizeof(agentos_retrieval_result_t));
-    if (!fused) {
-        for (size_t e = 0; e < unique_count; e++) AGENTOS_FREE(entries[e].id);
+    agentos_retrieval_result_t *fused =
+        (agentos_retrieval_result_t *) AGENTOS_CALLOC(unique_count, sizeof(agentos_retrieval_result_t));
+    if (!fused)
+    {
+        for (size_t e = 0; e < unique_count; e++)
+            AGENTOS_FREE(entries[e].id);
         AGENTOS_FREE(entries);
         return AGENTOS_ENOMEM;
     }
 
-    for (size_t i = 0; i < unique_count; i++) {
+    for (size_t i = 0; i < unique_count; i++)
+    {
         fused[i].record_id = entries[i].id;
-        fused[i].score = (float)entries[i].rrf_score;
-        entries[i].id = NULL;
+        fused[i].score     = (float) entries[i].rrf_score;
+        entries[i].id      = NULL;
     }
 
     AGENTOS_FREE(entries);
 
-    *out_fused = fused;
+    *out_fused       = fused;
     *out_fused_count = unique_count;
     return AGENTOS_SUCCESS;
 }
 
 /**
  * @brief 设置是否使用LLM进行重排序
- * 
+ *
  * @param reranker [in] 重排序器实例（非NULL）
  * @param use_llm [in] 是否启用LLM重排序
  * @return AGENTOS_SUCCESS 成功
  * @return AGENTOS_EINVAL 参数无效
  */
-agentos_error_t agentos_reranker_set_use_llm(
-    agentos_reranker_t* reranker,
-    int use_llm)
+agentos_error_t agentos_reranker_set_use_llm(agentos_reranker_t *reranker, int use_llm)
 {
-    if (!reranker) {
+    if (!reranker)
+    {
         return AGENTOS_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN)) return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
+        return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(reranker->lock);
     reranker->use_llm = use_llm;

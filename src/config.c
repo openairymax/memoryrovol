@@ -8,52 +8,62 @@
  */
 
 #include "../include/config.h"
+
 #include "memory_compat.h"
 #include "string_compat.h"
+
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdio.h>
 
 #ifdef HAVE_CJSON
-#include <cjson/cJSON.h>
+    #include <cjson/cJSON.h>
 #endif
 
-static agentos_error_t config_set_defaults(agentos_memoryrov_config_t* cfg) {
-    if (!cfg) return AGENTOS_EINVAL;
+static agentos_error_t config_set_defaults(agentos_memoryrov_config_t *cfg)
+{
+    if (!cfg)
+        return AGENTOS_EINVAL;
 
     cfg->raw_storage_path = AGENTOS_STRDUP("./data/memoryrovol/raw");
-    if (!cfg->raw_storage_path) goto fail;
+    if (!cfg->raw_storage_path)
+        goto fail;
     cfg->index_path = AGENTOS_STRDUP("./data/memoryrovol/index");
-    if (!cfg->index_path) goto fail;
+    if (!cfg->index_path)
+        goto fail;
     cfg->relation_db_path = AGENTOS_STRDUP("./data/memoryrovol/relation.db");
-    if (!cfg->relation_db_path) goto fail;
+    if (!cfg->relation_db_path)
+        goto fail;
     cfg->pattern_storage_path = AGENTOS_STRDUP("./data/memoryrovol/patterns");
-    if (!cfg->pattern_storage_path) goto fail;
+    if (!cfg->pattern_storage_path)
+        goto fail;
     cfg->embedding_model = AGENTOS_STRDUP("default");
-    if (!cfg->embedding_model) goto fail;
+    if (!cfg->embedding_model)
+        goto fail;
     cfg->llm_model = AGENTOS_STRDUP("default");
-    if (!cfg->llm_model) goto fail;
+    if (!cfg->llm_model)
+        goto fail;
 
     cfg->embedding_dim = 768;
-    cfg->index_type = 2;
-    cfg->hnsw_m = 16;
-    cfg->ivf_nlist = 100;
+    cfg->index_type    = 2;
+    cfg->hnsw_m        = 16;
+    cfg->ivf_nlist     = 100;
 
-    cfg->binder_q = 8;
+    cfg->binder_q    = 8;
     cfg->use_complex = 0;
 
-    cfg->pattern_min_support = 3;
-    cfg->pattern_confidence = 0.65;
+    cfg->pattern_min_support   = 3;
+    cfg->pattern_confidence    = 0.65;
     cfg->pattern_mine_interval = 300;
 
     cfg->retrieval_max_candidates = 50;
-    cfg->retrieval_threshold = 0.3f;
-    cfg->attractor_iterations = 10;
-    cfg->attractor_damping = 1.0f;
+    cfg->retrieval_threshold      = 0.3f;
+    cfg->attractor_iterations     = 10;
+    cfg->attractor_damping        = 1.0f;
 
-    cfg->forget_strategy = 0;
-    cfg->forget_lambda = 0.1;
-    cfg->forget_threshold = 0.3;
+    cfg->forget_strategy       = 0;
+    cfg->forget_lambda         = 0.1;
+    cfg->forget_threshold      = 0.3;
     cfg->forget_check_interval = 3600;
 
     return AGENTOS_SUCCESS;
@@ -63,31 +73,35 @@ fail:
     return AGENTOS_ENOMEM;
 }
 
-agentos_error_t agentos_memoryrov_config_load(
-    const char* file_path,
-    agentos_memoryrov_config_t** out_config) {
+agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_memoryrov_config_t **out_config)
+{
 
-    if (!file_path || !out_config) return AGENTOS_EINVAL;
+    if (!file_path || !out_config)
+        return AGENTOS_EINVAL;
 
     {
-        FILE* check_fp = fopen(file_path, "r");
-        if (!check_fp) return AGENTOS_EIO;
+        FILE *check_fp = fopen(file_path, "r");
+        if (!check_fp)
+            return AGENTOS_EIO;
         fclose(check_fp);
     }
 
-    *out_config = (agentos_memoryrov_config_t*)AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
-    if (!*out_config) return AGENTOS_ENOMEM;
+    *out_config = (agentos_memoryrov_config_t *) AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
+    if (!*out_config)
+        return AGENTOS_ENOMEM;
 
     agentos_error_t err = config_set_defaults(*out_config);
-    if (err != AGENTOS_SUCCESS) {
+    if (err != AGENTOS_SUCCESS)
+    {
         AGENTOS_FREE(*out_config);
         *out_config = NULL;
         return err;
     }
 
 #ifdef HAVE_CJSON
-    FILE* fp = fopen(file_path, "r");
-    if (!fp) {
+    FILE *fp = fopen(file_path, "r");
+    if (!fp)
+    {
         AGENTOS_LOG_WARN("Config file not found: %s", file_path);
         AGENTOS_FREE(*out_config);
         *out_config = NULL;
@@ -98,7 +112,8 @@ agentos_error_t agentos_memoryrov_config_load(
     long fsize = ftell(fp);
     fseek(fp, 0, SEEK_SET);
 
-    if (fsize <= 0 || fsize > 1024 * 1024) {
+    if (fsize <= 0 || fsize > 1024 * 1024)
+    {
         fclose(fp);
         AGENTOS_LOG_WARN("Invalid config file size: %ld", fsize);
         agentos_memoryrov_config_free(*out_config);
@@ -107,66 +122,76 @@ agentos_error_t agentos_memoryrov_config_load(
         return AGENTOS_EIO;
     }
 
-    char* json_str = (char*)AGENTOS_MALLOC((size_t)fsize + 1);
-    if (!json_str) {
+    char *json_str = (char *) AGENTOS_MALLOC((size_t) fsize + 1);
+    if (!json_str)
+    {
         fclose(fp);
         return AGENTOS_ENOMEM;
     }
 
-    size_t nread = fread(json_str, 1, (size_t)fsize, fp);
+    size_t nread    = fread(json_str, 1, (size_t) fsize, fp);
     json_str[nread] = '\0';
     fclose(fp);
 
-    cJSON* root = cJSON_Parse(json_str);
+    cJSON *root = cJSON_Parse(json_str);
     AGENTOS_FREE(json_str);
 
-    if (!root) {
+    if (!root)
+    {
         AGENTOS_LOG_WARN("Failed to parse JSON config: %s", file_path);
         return AGENTOS_EINVAL;
     }
 
-    cJSON* item;
+    cJSON *item;
 
     item = cJSON_GetObjectItem(root, "raw_storage_path");
-    if (item && cJSON_IsString(item)) {
+    if (item && cJSON_IsString(item))
+    {
         AGENTOS_FREE((*out_config)->raw_storage_path);
         (*out_config)->raw_storage_path = AGENTOS_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "index_path");
-    if (item && cJSON_IsString(item)) {
+    if (item && cJSON_IsString(item))
+    {
         AGENTOS_FREE((*out_config)->index_path);
         (*out_config)->index_path = AGENTOS_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "embedding_model");
-    if (item && cJSON_IsString(item)) {
+    if (item && cJSON_IsString(item))
+    {
         AGENTOS_FREE((*out_config)->embedding_model);
         (*out_config)->embedding_model = AGENTOS_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "embedding_dim");
-    if (item && cJSON_IsNumber(item)) {
-        (*out_config)->embedding_dim = (uint32_t)item->valuedouble;
+    if (item && cJSON_IsNumber(item))
+    {
+        (*out_config)->embedding_dim = (uint32_t) item->valuedouble;
     }
 
     item = cJSON_GetObjectItem(root, "index_type");
-    if (item && cJSON_IsNumber(item)) {
-        (*out_config)->index_type = (uint32_t)item->valuedouble;
+    if (item && cJSON_IsNumber(item))
+    {
+        (*out_config)->index_type = (uint32_t) item->valuedouble;
     }
 
     item = cJSON_GetObjectItem(root, "hnsw_m");
-    if (item && cJSON_IsNumber(item)) {
-        (*out_config)->hnsw_m = (uint32_t)item->valuedouble;
+    if (item && cJSON_IsNumber(item))
+    {
+        (*out_config)->hnsw_m = (uint32_t) item->valuedouble;
     }
 
     item = cJSON_GetObjectItem(root, "forget_lambda");
-    if (item && cJSON_IsNumber(item)) {
+    if (item && cJSON_IsNumber(item))
+    {
         (*out_config)->forget_lambda = item->valuedouble;
     }
 
     item = cJSON_GetObjectItem(root, "forget_threshold");
-    if (item && cJSON_IsNumber(item)) {
+    if (item && cJSON_IsNumber(item))
+    {
         (*out_config)->forget_threshold = item->valuedouble;
     }
 
@@ -178,8 +203,10 @@ agentos_error_t agentos_memoryrov_config_load(
     return AGENTOS_SUCCESS;
 }
 
-void agentos_memoryrov_config_free(agentos_memoryrov_config_t* cfg) {
-    if (!cfg) return;
+void agentos_memoryrov_config_free(agentos_memoryrov_config_t *cfg)
+{
+    if (!cfg)
+        return;
 
     AGENTOS_FREE(cfg->raw_storage_path);
     AGENTOS_FREE(cfg->index_path);
@@ -190,13 +217,15 @@ void agentos_memoryrov_config_free(agentos_memoryrov_config_t* cfg) {
     memset(cfg, 0, sizeof(agentos_memoryrov_config_t));
 }
 
-agentos_error_t agentos_memoryrov_config_default(
-    agentos_memoryrov_config_t** out_config) {
+agentos_error_t agentos_memoryrov_config_default(agentos_memoryrov_config_t **out_config)
+{
 
-    if (!out_config) return AGENTOS_EINVAL;
+    if (!out_config)
+        return AGENTOS_EINVAL;
 
-    *out_config = (agentos_memoryrov_config_t*)AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
-    if (!*out_config) return AGENTOS_ENOMEM;
+    *out_config = (agentos_memoryrov_config_t *) AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
+    if (!*out_config)
+        return AGENTOS_ENOMEM;
 
     return config_set_defaults(*out_config);
 }

@@ -5,11 +5,13 @@
  */
 
 #include "layer1_raw.h"
+
 #include <stdlib.h>
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
 #include "string_compat.h"
+
 #include <string.h>
 #include <zlib.h>
 
@@ -21,28 +23,27 @@
  * @param out_len 输出长度
  * @return agentos_error_t
  */
-agentos_error_t agentos_layer1_raw_compress(
-    const void* in,
-    size_t in_len,
-    void** out,
-    size_t* out_len) {
+agentos_error_t agentos_layer1_raw_compress(const void *in, size_t in_len, void **out, size_t *out_len)
+{
 
-
-    if (!in || in_len == 0 || !out || !out_len) return AGENTOS_EINVAL;
+    if (!in || in_len == 0 || !out || !out_len)
+        return AGENTOS_EINVAL;
 
     // 预估压缩后最大大�?
     uLongf max_dest = compressBound(in_len);
-    Bytef* dest = (Bytef*)AGENTOS_MALLOC(max_dest);
-    if (!dest) return AGENTOS_ENOMEM;
+    Bytef *dest     = (Bytef *) AGENTOS_MALLOC(max_dest);
+    if (!dest)
+        return AGENTOS_ENOMEM;
 
     uLongf dest_len = max_dest;
-    int ret = compress2(dest, &dest_len, (const Bytef*)in, in_len, Z_BEST_SPEED);
-    if (ret != Z_OK) {
+    int    ret      = compress2(dest, &dest_len, (const Bytef *) in, in_len, Z_BEST_SPEED);
+    if (ret != Z_OK)
+    {
         AGENTOS_FREE(dest);
         return AGENTOS_EIO;
     }
 
-    *out = dest;
+    *out     = dest;
     *out_len = dest_len;
     return AGENTOS_SUCCESS;
 }
@@ -55,20 +56,20 @@ agentos_error_t agentos_layer1_raw_compress(
  * @param out_len 输出长度（解压后大小�?
  * @return agentos_error_t
  */
-agentos_error_t agentos_layer1_raw_decompress(
-    const void* in,
-    size_t in_len,
-    void** out,
-    size_t out_len) {
+agentos_error_t agentos_layer1_raw_decompress(const void *in, size_t in_len, void **out, size_t out_len)
+{
 
-    if (!in || in_len == 0 || !out || out_len == 0) return AGENTOS_EINVAL;
+    if (!in || in_len == 0 || !out || out_len == 0)
+        return AGENTOS_EINVAL;
 
-    Bytef* dest = (Bytef*)AGENTOS_MALLOC(out_len);
-    if (!dest) return AGENTOS_ENOMEM;
+    Bytef *dest = (Bytef *) AGENTOS_MALLOC(out_len);
+    if (!dest)
+        return AGENTOS_ENOMEM;
 
     uLongf dest_len = out_len;
-    int ret = uncompress(dest, &dest_len, (const Bytef*)in, in_len);
-    if (ret != Z_OK) {
+    int    ret      = uncompress(dest, &dest_len, (const Bytef *) in, in_len);
+    if (ret != Z_OK)
+    {
         AGENTOS_FREE(dest);
         return AGENTOS_EIO;
     }

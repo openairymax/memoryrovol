@@ -1,0 +1,74 @@
+# Pre-Commit Hooks for MemoryRovol
+# 安装: pip install pre-commit && pre-commit install
+# 运行: pre-commit run --all-files
+# 文档: https://pre-commit.com
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.4.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ['--maxkb=1024']
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+      - id: debug-statements
+      - id: detect-private-key
+      - id: check-case-conflict
+      - id: check-symlinks
+
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v16.0.0
+    hooks:
+      - id: clang-format
+        types_or: [c, c++]
+        args: ['--style=file', '--Werror', '--dry-run']
+        verbose: true
+
+  - repo: local
+    hooks:
+      - id: banned-functions
+        name: 检查禁用函数
+        entry: bash scripts/pipeline/check-banned.sh
+        language: system
+        files: \.(c|h|cpp|hpp)$
+        pass_filenames: true
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.9.0.2
+    hooks:
+      - id: shellcheck
+        files: \.(sh|bash)$
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.4.0
+    hooks:
+      - id: detect-secrets
+        args: ['--baseline', '.secrets.baseline']
+        exclude: \.(png|jpg|jpeg|gif|ico|pdf|zip|tar|gz|lock)$
+
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v2.8.0
+    hooks:
+      - id: prettier
+        types: [markdown, yaml]
+        args: [--prose-wrap=always, --print-width=100]
+
+  - repo: https://github.com/sirosen/check-jsonschema
+    rev: 0.23.3
+    hooks:
+      - id: check-github-workflows
+
+exclude: ^(build/|dist/|\.venv/|vendor/|node_modules/)
+
+default_language_version:
+  python: python3
+
+default_stages: [commit, push]
+
+color: true
+verbose: true

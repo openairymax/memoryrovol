@@ -10,35 +10,48 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include "license.h"
+
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
 
-#include "license.h"
-
-#define TEST_ASSERT(cond, msg) do { \
-    if (!(cond)) { \
-        printf("  FAIL: %s (line %d)\n", msg, __LINE__); \
-        return -1; \
-    } \
-} while(0)
+#define TEST_ASSERT(cond, msg)                                                                                         \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if (!(cond))                                                                                                   \
+        {                                                                                                              \
+            printf("  FAIL: %s (line %d)\n", msg, __LINE__);                                                           \
+            return -1;                                                                                                 \
+        }                                                                                                              \
+    } while (0)
 
 #define TEST_PASS(name) printf("  PASS: %s\n", name)
 
 static int g_tests_passed = 0;
 static int g_tests_failed = 0;
 
-#define RUN_TEST(func) do { \
-    int _ret = func(); \
-    if (_ret == 0) { g_tests_passed++; } else { g_tests_failed++; } \
-} while(0)
+#define RUN_TEST(func)                                                                                                 \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        int _ret = func();                                                                                             \
+        if (_ret == 0)                                                                                                 \
+        {                                                                                                              \
+            g_tests_passed++;                                                                                          \
+        }                                                                                                              \
+        else                                                                                                           \
+        {                                                                                                              \
+            g_tests_failed++;                                                                                          \
+        }                                                                                                              \
+    } while (0)
 
-int test_license_init_no_file(void) {
+int test_license_init_no_file(void)
+{
     int rc = agentos_license_init(NULL);
     TEST_ASSERT(rc == 0, "license_init with NULL path should succeed (use default)");
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL after init");
 
     TEST_PASS("license_init_no_file");
@@ -46,28 +59,28 @@ int test_license_init_no_file(void) {
     return 0;
 }
 
-int test_license_init_nonexistent_file(void) {
+int test_license_init_nonexistent_file(void)
+{
     int rc = agentos_license_init("/nonexistent/license.lic");
     TEST_ASSERT(rc == 0, "license_init with nonexistent file should still succeed (Trial mode)");
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL");
-    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
-                "without license file, level should be TRIAL");
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL, "without license file, level should be TRIAL");
 
     TEST_PASS("license_init_nonexistent_file");
     agentos_license_shutdown();
     return 0;
 }
 
-int test_license_trial_mode_features(void) {
+int test_license_trial_mode_features(void)
+{
     agentos_license_init(NULL);
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL");
 
-    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
-                "default level should be TRIAL");
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL, "default level should be TRIAL");
 
     int l1 = agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW);
     int l2 = agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE);
@@ -86,35 +99,34 @@ int test_license_trial_mode_features(void) {
     return 0;
 }
 
-int test_license_check_feature_individual(void) {
+int test_license_check_feature_individual(void)
+{
     agentos_license_init(NULL);
 
-    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW) == 1,
-                "L1_RAW should be available");
-    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE) == 1,
-                "L2_FEATURE should be available");
+    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW) == 1, "L1_RAW should be available");
+    TEST_ASSERT(agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE) == 1, "L2_FEATURE should be available");
 
     TEST_PASS("license_check_feature_individual");
     agentos_license_shutdown();
     return 0;
 }
 
-int test_license_get_status_after_init(void) {
+int test_license_get_status_after_init(void)
+{
     agentos_license_init(NULL);
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL");
-    TEST_ASSERT(status->valid == 1 || status->valid == 0,
-                "valid should be 0 or 1");
-    TEST_ASSERT(status->level <= AGENTOS_LICENSE_ENTERPRISE_PLUS,
-                "level should be within valid range");
+    TEST_ASSERT(status->valid == 1 || status->valid == 0, "valid should be 0 or 1");
+    TEST_ASSERT(status->level <= AGENTOS_LICENSE_ENTERPRISE_PLUS, "level should be within valid range");
 
     TEST_PASS("license_get_status_after_init");
     agentos_license_shutdown();
     return 0;
 }
 
-int test_license_shutdown_safe(void) {
+int test_license_shutdown_safe(void)
+{
     agentos_license_init(NULL);
     agentos_license_shutdown();
     agentos_license_shutdown();
@@ -122,7 +134,8 @@ int test_license_shutdown_safe(void) {
     return 0;
 }
 
-int test_license_reload_null(void) {
+int test_license_reload_null(void)
+{
     agentos_license_init(NULL);
 
     int rc = agentos_license_reload(NULL);
@@ -133,31 +146,32 @@ int test_license_reload_null(void) {
     return 0;
 }
 
-int test_license_reload_nonexistent(void) {
+int test_license_reload_nonexistent(void)
+{
     agentos_license_init(NULL);
 
     int rc = agentos_license_reload("/nonexistent/license.lic");
     TEST_ASSERT(rc == 0, "license_reload with nonexistent should succeed (Trial fallback)");
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL after reload");
-    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL,
-                "level should be TRIAL after reload with no file");
+    TEST_ASSERT(status->level == AGENTOS_LICENSE_TRIAL, "level should be TRIAL after reload with no file");
 
     TEST_PASS("license_reload_nonexistent");
     agentos_license_shutdown();
     return 0;
 }
 
-int test_license_feature_flags_combined(void) {
+int test_license_feature_flags_combined(void)
+{
     agentos_license_init(NULL);
 
     uint32_t basic_features = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
-    int has_basic = agentos_license_check_feature(basic_features);
+    int      has_basic      = agentos_license_check_feature(basic_features);
     TEST_ASSERT(has_basic == 1, "should have L1+L2 combined features");
 
     uint32_t advanced_features = AGENTOS_FEATURE_L3_STRUCTURE | AGENTOS_FEATURE_L4_PATTERN;
-    int has_advanced = agentos_license_check_feature(advanced_features);
+    int      has_advanced      = agentos_license_check_feature(advanced_features);
     TEST_ASSERT(has_advanced == 0, "should NOT have L3+L4 combined features in Trial");
 
     TEST_PASS("license_feature_flags_combined");
@@ -165,10 +179,11 @@ int test_license_feature_flags_combined(void) {
     return 0;
 }
 
-int test_license_status_fields(void) {
+int test_license_status_fields(void)
+{
     agentos_license_init(NULL);
 
-    const agentos_license_status_t* status = agentos_license_get_status();
+    const agentos_license_status_t *status = agentos_license_get_status();
     TEST_ASSERT(status != NULL, "status should not be NULL");
     TEST_ASSERT(status->checked_at > 0, "checked_at should be set");
     TEST_ASSERT(status->feature_flags != 0, "feature_flags should be non-zero");
@@ -178,7 +193,8 @@ int test_license_status_fields(void) {
     return 0;
 }
 
-int test_license_is_trial(void) {
+int test_license_is_trial(void)
+{
     agentos_license_init(NULL);
 
     int is_trial = agentos_license_is_trial();
@@ -189,32 +205,36 @@ int test_license_is_trial(void) {
     return 0;
 }
 
-int test_license_trial_check_write(void) {
+int test_license_trial_check_write(void)
+{
     agentos_license_init(NULL);
 
     int is_trial = agentos_license_is_trial();
     TEST_ASSERT(is_trial == 1, "should be in Trial mode");
 
-    for (uint32_t i = 0; i < AGENTOS_TRIAL_MAX_RECORDS; i++) {
+    for (uint32_t i = 0; i < AGENTOS_TRIAL_MAX_RECORDS; i++)
+    {
         int rc = agentos_license_trial_check_write();
         TEST_ASSERT(rc == 0, "trial write should succeed within limit");
     }
 
     int rc = agentos_license_trial_check_write();
-    TEST_ASSERT(rc == -2, "trial write should fail after max records reached");
+    TEST_ASSERT(rc == AGENTOS_ELICENSE, "trial write should fail after max records reached");
 
     TEST_PASS("license_trial_check_write");
     agentos_license_shutdown();
     return 0;
 }
 
-int test_license_elicense_code(void) {
+int test_license_elicense_code(void)
+{
     TEST_ASSERT(AGENTOS_ELICENSE == -16, "AGENTOS_ELICENSE should be -16");
     TEST_PASS("license_elicense_code");
     return 0;
 }
 
-int test_license_trial_constants(void) {
+int test_license_trial_constants(void)
+{
     TEST_ASSERT(AGENTOS_TRIAL_MAX_RECORDS == 100, "Trial max records should be 100");
     TEST_ASSERT(AGENTOS_TRIAL_DELAY_SEC == 3, "Trial delay should be 3 seconds");
     TEST_ASSERT(AGENTOS_TRIAL_DURATION_DAYS == 14, "Trial duration should be 14 days");
@@ -222,7 +242,8 @@ int test_license_trial_constants(void) {
     return 0;
 }
 
-int test_license_check_before_init(void) {
+int test_license_check_before_init(void)
+{
     agentos_license_shutdown();
 
     int result = agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW);
@@ -232,7 +253,8 @@ int test_license_check_before_init(void) {
     return 0;
 }
 
-int main(void) {
+int main(void)
+{
     printf("=== MemoryRovol License Tests ===\n\n");
 
     RUN_TEST(test_license_init_no_file);
@@ -251,8 +273,7 @@ int main(void) {
     RUN_TEST(test_license_trial_constants);
     RUN_TEST(test_license_check_before_init);
 
-    printf("\n=== Results: %d passed, %d failed ===\n",
-           g_tests_passed, g_tests_failed);
+    printf("\n=== Results: %d passed, %d failed ===\n", g_tests_passed, g_tests_failed);
 
     return g_tests_failed > 0 ? 1 : 0;
 }

@@ -7,13 +7,14 @@
 #ifndef AGENTOS_LAYER3_INTERNAL_H
 #define AGENTOS_LAYER3_INTERNAL_H
 
-#include "layer3_structure.h"
 #include "agentos.h"
+#include "layer3_structure.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 #ifndef AGENTOS_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
-#define AGENTOS_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+    #define AGENTOS_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
 typedef struct sqlite3 sqlite3;
 #endif
 

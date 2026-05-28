@@ -10,20 +10,21 @@
 #include "memory_pool.h"
 
 #ifndef MAX_MEMORY_POOLS
-#define MAX_MEMORY_POOLS 16
+    #define MAX_MEMORY_POOLS 16
 #endif
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-agentos_error_t memory_pool_manager_create(const char* name, uint64_t size, memory_pool_t** out_pool);
-void memory_pool_manager_destroy(memory_pool_t* pool);
-void* memory_pool_manager_alloc(memory_pool_t* pool, size_t size);
-agentos_error_t memory_pool_manager_free(memory_pool_t* pool, void* ptr);
-uint64_t memory_pool_get_used_size(memory_pool_t* pool);
-uint64_t memory_pool_get_total_size(memory_pool_t* pool);
-double memory_pool_get_fragmentation(memory_pool_t* pool);
+    agentos_error_t memory_pool_manager_create(const char *name, uint64_t size, memory_pool_t **out_pool);
+    void            memory_pool_manager_destroy(memory_pool_t *pool);
+    void           *memory_pool_manager_alloc(memory_pool_t *pool, size_t size);
+    agentos_error_t memory_pool_manager_free(memory_pool_t *pool, void *ptr);
+    uint64_t        memory_pool_get_used_size(memory_pool_t *pool);
+    uint64_t        memory_pool_get_total_size(memory_pool_t *pool);
+    double          memory_pool_get_fragmentation(memory_pool_t *pool);
 
 #ifdef __cplusplus
 }

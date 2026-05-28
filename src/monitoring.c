@@ -8,21 +8,24 @@
  * 基于 monitoring_metrics 模块构建。
  */
 
-#include "memoryrovol.h"
+#include "agentos.h"
+
+extern void agentos_thread_destroy(void *thread);
 #include "config.h"
+#include "forgetting.h"
 #include "layer1_raw.h"
 #include "layer2_feature.h"
 #include "layer3_structure.h"
 #include "layer4_pattern.h"
-#include "retrieval.h"
-#include "forgetting.h"
-#include "agentos.h"
 #include "logger.h"
+#include "memoryrovol.h"
 #include "monitoring_metrics.h"
 #include "platform.h"
+#include "retrieval.h"
+
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdio.h>
 #include <time.h>
 
 /* 基础库兼容性层 */
@@ -44,7 +47,8 @@
 /**
  * @brief 层监控数据
  */
-typedef struct layer_monitoring_data {
+typedef struct layer_monitoring_data
+{
     uint64_t write_count;
     uint64_t read_count;
     uint64_t delete_count;
@@ -61,7 +65,8 @@ typedef struct layer_monitoring_data {
 /**
  * @brief 检索监控数据
  */
-typedef struct retrieval_monitoring_data {
+typedef struct retrieval_monitoring_data
+{
     uint64_t query_count;
     uint64_t cache_hit_count;
     uint64_t total_query_time_ns;
@@ -69,14 +74,15 @@ typedef struct retrieval_monitoring_data {
     uint64_t rerank_count;
     uint64_t mount_count;
     uint64_t attractor_count;
-    double avg_precision;
-    double avg_recall;
+    double   avg_precision;
+    double   avg_recall;
 } retrieval_monitoring_data_t;
 
 /**
  * @brief 演化监控数据
  */
-typedef struct evolution_monitoring_data {
+typedef struct evolution_monitoring_data
+{
     uint64_t evolve_count;
     uint64_t pattern_mined_count;
     uint64_t rules_generated_count;
@@ -91,7 +97,8 @@ typedef struct evolution_monitoring_data {
 /**
  * @brief 资源监控数据
  */
-typedef struct resource_monitoring_data {
+typedef struct resource_monitoring_data
+{
     uint64_t memory_usage_bytes;
     uint64_t disk_usage_bytes;
     uint64_t max_memory_bytes;
@@ -106,7 +113,8 @@ typedef struct resource_monitoring_data {
 /**
  * @brief 健康状态
  */
-typedef enum {
+typedef enum
+{
     HEALTH_STATUS_HEALTHY = 0,
     HEALTH_STATUS_DEGRADED,
     HEALTH_STATUS_CRITICAL,
@@ -116,127 +124,153 @@ typedef enum {
 /**
  * @brief 监控管理器结构
  */
-struct agentos_monitoring {
-    char* monitoring_id;
-    metrics_collector_t* metrics;
-    layer_monitoring_data_t layer_data[4];
+struct agentos_monitoring
+{
+    char                       *monitoring_id;
+    metrics_collector_t        *metrics;
+    layer_monitoring_data_t     layer_data[4];
     retrieval_monitoring_data_t retrieval_data;
     evolution_monitoring_data_t evolution_data;
-    resource_monitoring_data_t resource_data;
-    health_status_t health_status;
-    uint64_t last_health_check_ns;
-    uint64_t monitoring_interval_ms;
-    agentos_mutex_t* lock;
-    agentos_observability_t* obs;
-    int is_running;
-    agentos_thread_t* monitoring_thread;
+    resource_monitoring_data_t  resource_data;
+    health_status_t             health_status;
+    uint64_t                    last_health_check_ns;
+    uint64_t                    monitoring_interval_ms;
+    agentos_mutex_t            *lock;
+    agentos_observability_t    *obs;
+    int                         is_running;
+    agentos_thread_t           *monitoring_thread;
 };
 typedef struct agentos_monitoring agentos_monitoring_t;
 
-static agentos_error_t agentos_monitoring_stop(agentos_monitoring_t* monitoring);
+static agentos_error_t agentos_monitoring_stop(agentos_monitoring_t *monitoring);
 
 /* ==================== 工具函数 ==================== */
 
-static uint64_t get_timestamp_ns(void) {
+static uint64_t get_timestamp_ns(void)
+{
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
-    return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+    return (uint64_t) ts.tv_sec * 1000000000ULL + ts.tv_nsec;
 }
 
-static double calculate_health_score(const agentos_monitoring_t* monitoring) {
-    if (!monitoring) return 0.0;
+static double calculate_health_score(const agentos_monitoring_t *monitoring)
+{
+    if (!monitoring)
+        return 0.0;
 
     double score = 1.0;
 
-    uint64_t total_ops = 0;
+    uint64_t total_ops    = 0;
     uint64_t total_errors = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++)
+    {
         total_ops += monitoring->layer_data[i].write_count + monitoring->layer_data[i].read_count;
         total_errors += monitoring->layer_data[i].error_count;
     }
-    if (total_ops > 0) {
-        double error_rate = (double)total_errors / (double)total_ops;
+    if (total_ops > 0)
+    {
+        double error_rate = (double) total_errors / (double) total_ops;
         score -= error_rate * 0.5;
     }
 
-    if (monitoring->resource_data.max_memory_bytes > 0) {
-        double mem_usage = (double)monitoring->resource_data.memory_usage_bytes /
-                          (double)monitoring->resource_data.max_memory_bytes;
-        if (mem_usage > 0.8) {
+    if (monitoring->resource_data.max_memory_bytes > 0)
+    {
+        double mem_usage =
+            (double) monitoring->resource_data.memory_usage_bytes / (double) monitoring->resource_data.max_memory_bytes;
+        if (mem_usage > 0.8)
+        {
             score -= (mem_usage - 0.8) * 2.0;
         }
     }
 
-    if (monitoring->retrieval_data.query_count > 0) {
-        double avg_latency = (double)monitoring->retrieval_data.total_query_time_ns /
-                            (double)monitoring->retrieval_data.query_count;
-        if (avg_latency > (double)WARNING_HIGH_LATENCY_MS * 1000000.0) {
+    if (monitoring->retrieval_data.query_count > 0)
+    {
+        double avg_latency =
+            (double) monitoring->retrieval_data.total_query_time_ns / (double) monitoring->retrieval_data.query_count;
+        if (avg_latency > (double) WARNING_HIGH_LATENCY_MS * 1000000.0)
+        {
             score -= 0.1;
         }
     }
 
-    if (score < 0.0) score = 0.0;
-    if (score > 1.0) score = 1.0;
+    if (score < 0.0)
+        score = 0.0;
+    if (score > 1.0)
+        score = 1.0;
     return score;
 }
 
 /* ==================== 监控管理器 ==================== */
 
-agentos_error_t agentos_monitoring_create(const char* monitoring_id,
-                                         agentos_monitoring_t** out_monitoring) {
-    if (!monitoring_id || !out_monitoring) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_create(const char *monitoring_id, agentos_monitoring_t **out_monitoring)
+{
+    if (!monitoring_id || !out_monitoring)
+        return AGENTOS_EINVAL;
 
-    agentos_monitoring_t* monitoring = (agentos_monitoring_t*)AGENTOS_CALLOC(1, sizeof(agentos_monitoring_t));
-    if (!monitoring) return AGENTOS_ENOMEM;
+    agentos_monitoring_t *monitoring = (agentos_monitoring_t *) AGENTOS_CALLOC(1, sizeof(agentos_monitoring_t));
+    if (!monitoring)
+        return AGENTOS_ENOMEM;
 
     monitoring->monitoring_id = AGENTOS_STRDUP(monitoring_id);
-    monitoring->metrics = monitoring_metrics_create();
-    monitoring->lock = agentos_mutex_create();
+    monitoring->metrics       = monitoring_metrics_create();
+    monitoring->lock          = agentos_mutex_create();
 
-    if (!monitoring->monitoring_id || !monitoring->metrics || !monitoring->lock) {
-        if (monitoring->monitoring_id) AGENTOS_FREE(monitoring->monitoring_id);
-        if (monitoring->metrics) monitoring_metrics_destroy(monitoring->metrics);
-        if (monitoring->lock) agentos_mutex_destroy(monitoring->lock);
+    if (!monitoring->monitoring_id || !monitoring->metrics || !monitoring->lock)
+    {
+        if (monitoring->monitoring_id)
+            AGENTOS_FREE(monitoring->monitoring_id);
+        if (monitoring->metrics)
+            monitoring_metrics_destroy(monitoring->metrics);
+        if (monitoring->lock)
+            agentos_mutex_destroy(monitoring->lock);
         AGENTOS_FREE(monitoring);
         return AGENTOS_ENOMEM;
     }
 
     monitoring->monitoring_interval_ms = DEFAULT_MONITORING_INTERVAL_MS;
-    monitoring->health_status = HEALTH_STATUS_HEALTHY;
-    monitoring->is_running = 0;
+    monitoring->health_status          = HEALTH_STATUS_HEALTHY;
+    monitoring->is_running             = 0;
 
     /* 初始化层数据 */
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++)
+    {
         monitoring->layer_data[i].max_items = 1000000;
     }
 
     /* 初始化资源数据 */
-    monitoring->resource_data.max_memory_bytes = 8ULL * 1024 * 1024 * 1024;  /* 8GB */
-    monitoring->resource_data.max_disk_bytes = 100ULL * 1024 * 1024 * 1024;  /* 100GB */
+    monitoring->resource_data.max_memory_bytes = 8ULL * 1024 * 1024 * 1024;   /* 8GB */
+    monitoring->resource_data.max_disk_bytes   = 100ULL * 1024 * 1024 * 1024; /* 100GB */
 
     AGENTOS_LOG_INFO("Monitoring manager created: %s", monitoring_id);
     *out_monitoring = monitoring;
     return AGENTOS_SUCCESS;
 }
 
-void agentos_monitoring_destroy(agentos_monitoring_t* monitoring) {
-    if (!monitoring) return;
+void agentos_monitoring_destroy(agentos_monitoring_t *monitoring)
+{
+    if (!monitoring)
+        return;
 
     agentos_monitoring_stop(monitoring);
 
-    if (monitoring->obs) {
+    if (monitoring->obs)
+    {
         agentos_observability_destroy(monitoring->obs);
     }
-    if (monitoring->monitoring_thread) {
+    if (monitoring->monitoring_thread)
+    {
         agentos_thread_destroy(monitoring->monitoring_thread);
     }
-    if (monitoring->metrics) {
+    if (monitoring->metrics)
+    {
         monitoring_metrics_destroy(monitoring->metrics);
     }
-    if (monitoring->monitoring_id) {
+    if (monitoring->monitoring_id)
+    {
         AGENTOS_FREE(monitoring->monitoring_id);
     }
-    if (monitoring->lock) {
+    if (monitoring->lock)
+    {
         agentos_mutex_destroy(monitoring->lock);
     }
 
@@ -244,8 +278,10 @@ void agentos_monitoring_destroy(agentos_monitoring_t* monitoring) {
     AGENTOS_LOG_INFO("Monitoring manager destroyed");
 }
 
-agentos_error_t agentos_monitoring_start(agentos_monitoring_t* monitoring) {
-    if (!monitoring) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_start(agentos_monitoring_t *monitoring)
+{
+    if (!monitoring)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
     monitoring->is_running = 1;
@@ -255,8 +291,10 @@ agentos_error_t agentos_monitoring_start(agentos_monitoring_t* monitoring) {
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_monitoring_stop(agentos_monitoring_t* monitoring) {
-    if (!monitoring) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_stop(agentos_monitoring_t *monitoring)
+{
+    if (!monitoring)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
     monitoring->is_running = 0;
@@ -268,15 +306,17 @@ agentos_error_t agentos_monitoring_stop(agentos_monitoring_t* monitoring) {
 
 /* ==================== 数据收集 ==================== */
 
-agentos_error_t agentos_monitoring_record_write(agentos_monitoring_t* monitoring,
-                                               int layer,
-                                               uint64_t bytes,
-                                               uint64_t duration_ns) {
-    if (!monitoring || layer < 0 || layer > 3) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_record_write(agentos_monitoring_t *monitoring,
+                                                int                   layer,
+                                                uint64_t              bytes,
+                                                uint64_t              duration_ns)
+{
+    if (!monitoring || layer < 0 || layer > 3)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
-    layer_monitoring_data_t* data = &monitoring->layer_data[layer];
+    layer_monitoring_data_t *data = &monitoring->layer_data[layer];
     data->write_count++;
     data->total_write_bytes += bytes;
     data->total_write_time_ns += duration_ns;
@@ -285,15 +325,17 @@ agentos_error_t agentos_monitoring_record_write(agentos_monitoring_t* monitoring
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_monitoring_record_read(agentos_monitoring_t* monitoring,
-                                              int layer,
-                                              uint64_t bytes,
-                                              uint64_t duration_ns) {
-    if (!monitoring || layer < 0 || layer > 3) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_record_read(agentos_monitoring_t *monitoring,
+                                               int                   layer,
+                                               uint64_t              bytes,
+                                               uint64_t              duration_ns)
+{
+    if (!monitoring || layer < 0 || layer > 3)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
-    layer_monitoring_data_t* data = &monitoring->layer_data[layer];
+    layer_monitoring_data_t *data = &monitoring->layer_data[layer];
     data->read_count++;
     data->total_read_bytes += bytes;
     data->total_read_time_ns += duration_ns;
@@ -302,19 +344,22 @@ agentos_error_t agentos_monitoring_record_read(agentos_monitoring_t* monitoring,
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_monitoring_record_query(agentos_monitoring_t* monitoring,
-                                               uint64_t duration_ns,
-                                               uint64_t recall_items,
-                                               int cache_hit) {
-    if (!monitoring) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_record_query(agentos_monitoring_t *monitoring,
+                                                uint64_t              duration_ns,
+                                                uint64_t              recall_items,
+                                                int                   cache_hit)
+{
+    if (!monitoring)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
-    retrieval_monitoring_data_t* data = &monitoring->retrieval_data;
+    retrieval_monitoring_data_t *data = &monitoring->retrieval_data;
     data->query_count++;
     data->total_query_time_ns += duration_ns;
     data->total_recall_items += recall_items;
-    if (cache_hit) {
+    if (cache_hit)
+    {
         data->cache_hit_count++;
     }
 
@@ -322,10 +367,12 @@ agentos_error_t agentos_monitoring_record_query(agentos_monitoring_t* monitoring
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_monitoring_record_error(agentos_monitoring_t* monitoring,
-                                               int layer,
-                                               const char* error_msg __attribute__((unused))) {
-    if (!monitoring || layer < 0 || layer > 3) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_record_error(agentos_monitoring_t *monitoring,
+                                                int                   layer,
+                                                const char           *error_msg __attribute__((unused)))
+{
+    if (!monitoring || layer < 0 || layer > 3)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
     monitoring->layer_data[layer].error_count++;
@@ -337,9 +384,10 @@ agentos_error_t agentos_monitoring_record_error(agentos_monitoring_t* monitoring
 
 /* ==================== 健康检查 ==================== */
 
-agentos_error_t agentos_monitoring_health_check(agentos_monitoring_t* monitoring,
-                                               char** out_json) {
-    if (!monitoring || !out_json) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_health_check(agentos_monitoring_t *monitoring, char **out_json)
+{
+    if (!monitoring || !out_json)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
@@ -347,34 +395,49 @@ agentos_error_t agentos_monitoring_health_check(agentos_monitoring_t* monitoring
 
     /* 计算健康分数 */
     double health_score = calculate_health_score(monitoring);
-    
+
     health_status_t status = HEALTH_STATUS_HEALTHY;
-    if (health_score < 0.5) {
+    if (health_score < 0.5)
+    {
         status = HEALTH_STATUS_CRITICAL;
-    } else if (health_score < 0.8) {
+    }
+    else if (health_score < 0.8)
+    {
         status = HEALTH_STATUS_DEGRADED;
     }
 
     monitoring->health_status = status;
 
-    char* json = (char*)AGENTOS_MALLOC(512);
-    if (!json) {
+    char *json = (char *) AGENTOS_MALLOC(512);
+    if (!json)
+    {
         agentos_mutex_unlock(monitoring->lock);
         return AGENTOS_ENOMEM;
     }
 
-    const char* status_str = "unknown";
-    switch (status) {
-        case HEALTH_STATUS_HEALTHY: status_str = "healthy"; break;
-        case HEALTH_STATUS_DEGRADED: status_str = "degraded"; break;
-        case HEALTH_STATUS_CRITICAL: status_str = "critical"; break;
-        case HEALTH_STATUS_DEAD: status_str = "dead"; break;
+    const char *status_str = "unknown";
+    switch (status)
+    {
+    case HEALTH_STATUS_HEALTHY:
+        status_str = "healthy";
+        break;
+    case HEALTH_STATUS_DEGRADED:
+        status_str = "degraded";
+        break;
+    case HEALTH_STATUS_CRITICAL:
+        status_str = "critical";
+        break;
+    case HEALTH_STATUS_DEAD:
+        status_str = "dead";
+        break;
     }
 
-    snprintf(json, 512,
+    snprintf(json,
+             512,
              "{\"status\":\"%s\",\"score\":%.2f,\"timestamp\":%llu}",
-             status_str, health_score,
-             (unsigned long long)monitoring->last_health_check_ns);
+             status_str,
+             health_score,
+             (unsigned long long) monitoring->last_health_check_ns);
 
     *out_json = json;
     agentos_mutex_unlock(monitoring->lock);
@@ -384,43 +447,47 @@ agentos_error_t agentos_monitoring_health_check(agentos_monitoring_t* monitoring
 
 /* ==================== 统计报告 ==================== */
 
-agentos_error_t agentos_monitoring_get_stats(agentos_monitoring_t* monitoring,
-                                            char** out_stats) {
-    if (!monitoring || !out_stats) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_get_stats(agentos_monitoring_t *monitoring, char **out_stats)
+{
+    if (!monitoring || !out_stats)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
-    char* stats = (char*)AGENTOS_MALLOC(1024);
-    if (!stats) {
+    char *stats = (char *) AGENTOS_MALLOC(1024);
+    if (!stats)
+    {
         agentos_mutex_unlock(monitoring->lock);
         return AGENTOS_ENOMEM;
     }
 
     /* 汇总各层数据 */
     uint64_t total_writes = 0, total_reads = 0, total_errors = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++)
+    {
         total_writes += monitoring->layer_data[i].write_count;
         total_reads += monitoring->layer_data[i].read_count;
         total_errors += monitoring->layer_data[i].error_count;
     }
 
-    snprintf(stats, 1024,
+    snprintf(stats,
+             1024,
              "{\"layer_stats\":{"
              "\"total_writes\":%llu,\"total_reads\":%llu,\"total_errors\":%llu},"
              "\"retrieval_stats\":{"
              "\"queries\":%llu,\"cache_hits\":%llu,\"avg_latency_ns\":%.0f},"
              "\"resource_stats\":{"
              "\"memory_bytes\":%llu,\"disk_bytes\":%llu}}",
-             (unsigned long long)total_writes,
-             (unsigned long long)total_reads,
-             (unsigned long long)total_errors,
-             (unsigned long long)monitoring->retrieval_data.query_count,
-             (unsigned long long)monitoring->retrieval_data.cache_hit_count,
-             monitoring->retrieval_data.query_count > 0 ?
-                 (double)monitoring->retrieval_data.total_query_time_ns /
-                 monitoring->retrieval_data.query_count : 0.0,
-             (unsigned long long)monitoring->resource_data.memory_usage_bytes,
-             (unsigned long long)monitoring->resource_data.disk_usage_bytes);
+             (unsigned long long) total_writes,
+             (unsigned long long) total_reads,
+             (unsigned long long) total_errors,
+             (unsigned long long) monitoring->retrieval_data.query_count,
+             (unsigned long long) monitoring->retrieval_data.cache_hit_count,
+             monitoring->retrieval_data.query_count > 0
+                 ? (double) monitoring->retrieval_data.total_query_time_ns / monitoring->retrieval_data.query_count
+                 : 0.0,
+             (unsigned long long) monitoring->resource_data.memory_usage_bytes,
+             (unsigned long long) monitoring->resource_data.disk_usage_bytes);
 
     *out_stats = stats;
     agentos_mutex_unlock(monitoring->lock);
@@ -428,29 +495,31 @@ agentos_error_t agentos_monitoring_get_stats(agentos_monitoring_t* monitoring,
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_monitoring_get_layer_stats(agentos_monitoring_t* monitoring,
-                                                  int layer,
-                                                  char** out_stats) {
-    if (!monitoring || !out_stats || layer < 0 || layer > 3) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_get_layer_stats(agentos_monitoring_t *monitoring, int layer, char **out_stats)
+{
+    if (!monitoring || !out_stats || layer < 0 || layer > 3)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
-    layer_monitoring_data_t* data = &monitoring->layer_data[layer];
+    layer_monitoring_data_t *data = &monitoring->layer_data[layer];
 
-    char* stats = (char*)AGENTOS_MALLOC(512);
-    if (!stats) {
+    char *stats = (char *) AGENTOS_MALLOC(512);
+    if (!stats)
+    {
         agentos_mutex_unlock(monitoring->lock);
         return AGENTOS_ENOMEM;
     }
 
-    snprintf(stats, 512,
+    snprintf(stats,
+             512,
              "{\"writes\":%llu,\"reads\":%llu,\"errors\":%llu,"
              "\"write_bytes\":%llu,\"read_bytes\":%llu}",
-             (unsigned long long)data->write_count,
-             (unsigned long long)data->read_count,
-             (unsigned long long)data->error_count,
-             (unsigned long long)data->total_write_bytes,
-             (unsigned long long)data->total_read_bytes);
+             (unsigned long long) data->write_count,
+             (unsigned long long) data->read_count,
+             (unsigned long long) data->error_count,
+             (unsigned long long) data->total_write_bytes,
+             (unsigned long long) data->total_read_bytes);
 
     *out_stats = stats;
     agentos_mutex_unlock(monitoring->lock);
@@ -460,48 +529,59 @@ agentos_error_t agentos_monitoring_get_layer_stats(agentos_monitoring_t* monitor
 
 /* ==================== 预警管理 ==================== */
 
-agentos_error_t agentos_monitoring_check_thresholds(agentos_monitoring_t* monitoring,
-                                                   char** out_warnings) {
-    if (!monitoring || !out_warnings) return AGENTOS_EINVAL;
+agentos_error_t agentos_monitoring_check_thresholds(agentos_monitoring_t *monitoring, char **out_warnings)
+{
+    if (!monitoring || !out_warnings)
+        return AGENTOS_EINVAL;
 
     agentos_mutex_lock(monitoring->lock);
 
     /* 检查内存使用率 */
     double memory_usage = 0.0;
-    if (monitoring->resource_data.max_memory_bytes > 0) {
-        memory_usage = (double)monitoring->resource_data.memory_usage_bytes /
-                      (double)monitoring->resource_data.max_memory_bytes * 100.0;
+    if (monitoring->resource_data.max_memory_bytes > 0)
+    {
+        memory_usage = (double) monitoring->resource_data.memory_usage_bytes /
+                       (double) monitoring->resource_data.max_memory_bytes * 100.0;
     }
 
     /* 检查错误率 */
-    uint64_t total_ops = 0;
+    uint64_t total_ops    = 0;
     uint64_t total_errors = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++)
+    {
         total_ops += monitoring->layer_data[i].write_count + monitoring->layer_data[i].read_count;
         total_errors += monitoring->layer_data[i].error_count;
     }
-    double error_rate = total_ops > 0 ? (double)total_errors / (double)total_ops * 100.0 : 0.0;
+    double error_rate = total_ops > 0 ? (double) total_errors / (double) total_ops * 100.0 : 0.0;
 
     /* 生成警告 */
-    if (memory_usage > WARNING_MEMORY_USAGE_PERCENT || error_rate > WARNING_ERROR_RATE_PERCENT) {
-        char* warnings = (char*)AGENTOS_MALLOC(512);
-        if (!warnings) {
+    if (memory_usage > WARNING_MEMORY_USAGE_PERCENT || error_rate > WARNING_ERROR_RATE_PERCENT)
+    {
+        char *warnings = (char *) AGENTOS_MALLOC(512);
+        if (!warnings)
+        {
             agentos_mutex_unlock(monitoring->lock);
             return AGENTOS_ENOMEM;
         }
 
-        snprintf(warnings, 512,
+        snprintf(warnings,
+                 512,
                  "{\"warnings\":["
                  "{\"type\":\"memory\",\"usage\":%.1f,\"threshold\":%.1f},"
                  "{\"type\":\"error_rate\",\"rate\":%.2f,\"threshold\":%.1f}"
                  "]}",
-                 memory_usage, WARNING_MEMORY_USAGE_PERCENT,
-                 error_rate, WARNING_ERROR_RATE_PERCENT);
+                 memory_usage,
+                 WARNING_MEMORY_USAGE_PERCENT,
+                 error_rate,
+                 WARNING_ERROR_RATE_PERCENT);
 
         *out_warnings = warnings;
-    } else {
+    }
+    else
+    {
         *out_warnings = AGENTOS_STRDUP("{\"warnings\":[]}");
-        if (!*out_warnings) {
+        if (!*out_warnings)
+        {
             agentos_mutex_unlock(monitoring->lock);
             return AGENTOS_ENOMEM;
         }

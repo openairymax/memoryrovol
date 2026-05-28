@@ -5,7 +5,7 @@
 #       统一使用 AGENTOS_HAS_* 前缀
 
 cmake_minimum_required(VERSION 3.20)
-project(agentos-memoryrovol VERSION 0.0.5 LANGUAGES C)
+project(agentos-memoryrovol VERSION 0.1.0 LANGUAGES C)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR
@@ -21,6 +21,7 @@ option(BUILD_TESTS "Build tests" ON)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
 option(USE_SENTENCE_TRANSFORMERS "Enable Sentence Transformers support" OFF)
 option(MEMORYROVOL_OSS "Build open-source edition (L1+L2 only, no L3/L4/forgetting)" OFF)
+option(WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 
 # MEMORYROVOL_PRO_LIB: path to precompiled commercial static library (.a/.lib)
 # When set, links against the precompiled PRO library instead of compiling from source
@@ -59,6 +60,14 @@ else()
     message(STATUS "AGENTOS_ROOT not set (embedded build mode, assuming part of AgentOS tree)")
     set(AGENTOS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos")
     set(AGENTOS_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos/atoms")
+endif()
+
+# SE-01: Banned functions compliance injection
+if(NOT MSVC)
+    if(AGENTOS_COMPLIANCE_STRICT)
+        add_compile_definitions(AGENTOS_COMPLIANCE_STRICT)
+    endif()
+    add_compile_options(-include ${AGENTOS_INCLUDE_DIR}/commons/utils/compliance/include/banned_functions.h)
 endif()
 
 # 查找依赖
@@ -202,7 +211,10 @@ if(TARGET agentos_memoryrovol)
         target_compile_options(agentos_memoryrovol PRIVATE /sdl) # 启用额外安全检查
         target_compile_options(agentos_memoryrovol PRIVATE /guard:cf) # 控制流防护
     else()
-        target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic )
+        target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic)
+        if(WARNINGS_AS_ERRORS)
+            target_compile_options(agentos_memoryrovol PRIVATE -Werror=all -Werror=extra)
+        endif()
         # GCC/Clang安全选项
         target_compile_options(agentos_memoryrovol PRIVATE -fstack-protector-strong)
         target_compile_definitions(agentos_memoryrovol PRIVATE _FORTIFY_SOURCE=2)
