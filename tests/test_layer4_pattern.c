@@ -85,12 +85,12 @@ TEST(pattern_matcher_analyze)
 
 TEST(pattern_validate)
 {
-    int             valid = 0;
-    agentos_error_t rc    = agentos_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
+    int valid = 0;
+    (void)agentos_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
 
-    rc = agentos_pattern_validate("", &valid);
+    (void)agentos_pattern_validate("", &valid);
 
-    rc = agentos_pattern_validate(NULL, &valid);
+    (void)agentos_pattern_validate(NULL, &valid);
 }
 
 TEST(rule_generator_create_destroy)
@@ -149,10 +149,14 @@ TEST(persistence_calculator_compute)
     if (rc != AGENTOS_SUCCESS || !calc)
         return;
 
-    const char                     *ids[]         = {"mem1", "mem2", "mem3"};
+    float dist_matrix[9] = {
+        0.0f, 0.3f, 0.8f,
+        0.3f, 0.0f, 0.5f,
+        0.8f, 0.5f, 0.0f
+    };
     agentos_persistence_feature_t **features      = NULL;
     size_t                          feature_count = 0;
-    rc = agentos_persistence_calculator_compute(calc, ids, 3, &features, &feature_count);
+    rc = agentos_persistence_calculator_compute(calc, dist_matrix, 3, &features, &feature_count);
 
     if (features)
     {

@@ -183,11 +183,7 @@ int test_lru_eviction(void)
         lru_cache_put(cache, keys[i], val, strlen(val) + 1, 3600);
     }
 
-    uint64_t evict_before = lru_cache_get_evict_count(cache);
-
-    size_t out_size = 0;
-
-    TEST_ASSERT(cache->entry_count > 0 || evict_before >= 0, "cache should have entries or valid state");
+    TEST_ASSERT(cache->entry_count > 0, "cache should have entries");
 
     lru_cache_destroy(cache);
     TEST_PASS("lru_eviction");

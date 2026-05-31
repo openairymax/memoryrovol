@@ -181,7 +181,7 @@ int test_l1_list_ids(void)
     size_t          count   = 0;
     agentos_error_t err     = agentos_layer1_raw_list_ids(l1, &out_ids, &count);
     TEST_ASSERT(err == AGENTOS_SUCCESS, "list_ids should succeed");
-    TEST_ASSERT(count >= n, "count should be >= number of written records");
+    TEST_ASSERT(count >= (size_t)n, "count should be >= number of written records");
 
     if (out_ids && count > 0)
     {

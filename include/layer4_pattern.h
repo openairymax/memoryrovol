@@ -97,8 +97,8 @@ extern "C"
     void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc);
 
     agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
-                                                           const char                      **memory_ids,
-                                                           size_t                            count,
+                                                           const float                     *distance_matrix,
+                                                           size_t                           count,
                                                            agentos_persistence_feature_t  ***out_features,
                                                            size_t                           *out_count);
 

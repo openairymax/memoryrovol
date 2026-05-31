@@ -101,19 +101,165 @@ void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *ca
     AGENTOS_FREE(calc);
 }
 
+double agentos_persistence_noise_threshold(agentos_persistence_calculator_t *calc,
+                                           const float *distances,
+                                           size_t count);
+
+/**
+ * @brief Union-Find data structure for 0D persistence computation
+ */
+typedef struct
+{
+    int    parent;
+    int    rank;
+    float  birth_distance;
+} uf_node_t;
+
+static int uf_find(uf_node_t *uf, int x)
+{
+    while (uf[x].parent != x)
+    {
+        uf[x].parent = uf[uf[x].parent].parent;
+        x            = uf[x].parent;
+    }
+    return x;
+}
+
+static void uf_union(uf_node_t *uf, int a, int b, float merge_dist,
+                     agentos_persistence_feature_t ***out_features,
+                     size_t *out_count, size_t *capacity)
+{
+    int ra = uf_find(uf, a);
+    int rb = uf_find(uf, b);
+    if (ra == rb)
+        return;
+
+    if (uf[ra].rank < uf[rb].rank)
+    {
+        int tmp = ra;
+        ra      = rb;
+        rb      = tmp;
+    }
+
+    uf[rb].parent = ra;
+    if (uf[ra].rank == uf[rb].rank)
+        uf[ra].rank++;
+
+    if (*out_count >= *capacity)
+    {
+        size_t new_cap = (*capacity == 0) ? 16 : (*capacity) * 2;
+        agentos_persistence_feature_t **new_features =
+            (agentos_persistence_feature_t **)AGENTOS_REALLOC(
+                *out_features, new_cap * sizeof(agentos_persistence_feature_t *));
+        if (!new_features)
+            return;
+        *out_features = new_features;
+        *capacity     = new_cap;
+    }
+
+    agentos_persistence_feature_t *feat =
+        (agentos_persistence_feature_t *)AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
+    if (!feat)
+        return;
+
+    feat->dimension   = 0;
+    feat->birth       = 0.0;
+    feat->death       = (double)merge_dist;
+    feat->persistence = feat->death - feat->birth;
+
+    (*out_features)[*out_count] = feat;
+    (*out_count)++;
+}
+
+typedef struct
+{
+    int   i;
+    int   j;
+    float dist;
+} edge_t;
+
+static int edge_compare(const void *a, const void *b)
+{
+    const edge_t *ea = (const edge_t *)a;
+    const edge_t *eb = (const edge_t *)b;
+    if (ea->dist < eb->dist)
+        return -1;
+    if (ea->dist > eb->dist)
+        return 1;
+    return 0;
+}
+
 agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
-                                                       const char                      **memory_ids,
-                                                       size_t                            count,
+                                                       const float                     *distance_matrix,
+                                                       size_t                           count,
                                                        agentos_persistence_feature_t  ***out_features,
                                                        size_t                           *out_count)
 {
-
-    if (!calc || !memory_ids || count == 0 || !out_features || !out_count)
+    if (!calc || !distance_matrix || count < 2 || !out_features || !out_count)
         return AGENTOS_EINVAL;
 
-    *out_features = NULL;
-    *out_count    = 0;
-    return AGENTOS_ENOTSUP;
+    size_t num_edges = (count * (count - 1)) / 2;
+    if (num_edges == 0)
+    {
+        *out_features = NULL;
+        *out_count    = 0;
+        return AGENTOS_SUCCESS;
+    }
+
+    edge_t *edges = (edge_t *)AGENTOS_MALLOC(num_edges * sizeof(edge_t));
+    if (!edges)
+        return AGENTOS_ENOMEM;
+
+    size_t e = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        for (size_t j = i + 1; j < count; j++)
+        {
+            edges[e].i    = (int)i;
+            edges[e].j    = (int)j;
+            edges[e].dist = distance_matrix[i * count + j];
+            e++;
+        }
+    }
+
+    qsort(edges, num_edges, sizeof(edge_t), edge_compare);
+
+    uf_node_t *uf = (uf_node_t *)AGENTOS_MALLOC(count * sizeof(uf_node_t));
+    if (!uf)
+    {
+        AGENTOS_FREE(edges);
+        return AGENTOS_ENOMEM;
+    }
+
+    for (size_t i = 0; i < count; i++)
+    {
+        uf[i].parent        = (int)i;
+        uf[i].rank          = 0;
+        uf[i].birth_distance = 0.0f;
+    }
+
+    agentos_persistence_feature_t **features = NULL;
+    size_t                          feat_count  = 0;
+    size_t                          feat_capacity = 0;
+
+    double noise = agentos_persistence_noise_threshold(calc, NULL, count);
+
+    for (size_t k = 0; k < num_edges; k++)
+    {
+        float merge_dist = edges[k].dist;
+        if ((double)merge_dist > noise * calc->noise_factor)
+            break;
+
+        uf_union(uf, edges[k].i, edges[k].j, merge_dist,
+                 &features, &feat_count, &feat_capacity);
+    }
+
+    AGENTOS_FREE(edges);
+    AGENTOS_FREE(uf);
+
+    *out_features = features;
+    *out_count    = feat_count;
+    return AGENTOS_SUCCESS;
 }
 
 void agentos_persistence_features_free(agentos_persistence_feature_t **features, size_t count)

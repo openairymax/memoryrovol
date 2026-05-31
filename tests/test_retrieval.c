@@ -45,7 +45,7 @@ TEST(retrieval_search_basic)
 {
     agentos_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    agentos_error_t             rc      = agentos_retrieval_search("test query", 5, &results, &count);
+    (void)agentos_retrieval_search("test query", 5, &results, &count);
 
     if (results)
     {
@@ -57,7 +57,7 @@ TEST(retrieval_search_empty_query)
 {
     agentos_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    agentos_error_t             rc      = agentos_retrieval_search("", 5, &results, &count);
+    (void)agentos_retrieval_search("", 5, &results, &count);
 
     if (results)
     {
@@ -69,7 +69,7 @@ TEST(retrieval_search_large_limit)
 {
     agentos_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    agentos_error_t             rc      = agentos_retrieval_search("test", 1000, &results, &count);
+    (void)agentos_retrieval_search("test", 1000, &results, &count);
 
     if (results)
     {
@@ -121,7 +121,7 @@ TEST(retrieval_search_multiple)
     {
         agentos_retrieval_result_t *results = NULL;
         size_t                      count   = 0;
-        agentos_error_t             rc      = agentos_retrieval_search(queries[i], 3, &results, &count);
+        (void)agentos_retrieval_search(queries[i], 3, &results, &count);
         if (results)
         {
             agentos_retrieval_results_free(results, count);
