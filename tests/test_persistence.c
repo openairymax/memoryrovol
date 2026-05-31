@@ -1,0 +1,219 @@
+#include "layer4_pattern.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int tests_passed = 0;
+static int tests_failed = 0;
+
+#define TEST(name) static void test_##name(void)
+#define RUN_TEST(name)                                                 \
+    do {                                                               \
+        printf("  [PERSIST] %-48s", #name);                            \
+        test_##name();                                                 \
+        tests_passed++;                                                \
+        printf("PASS\n");                                              \
+    } while (0)
+
+#define ASSERT_EQ(a, b)                                                \
+    do {                                                               \
+        if ((a) != (b)) {                                              \
+            printf("FAIL (line %d: %d != %d)\n",                       \
+                   __LINE__, (int)(a), (int)(b));                      \
+            tests_failed++;                                            \
+            return;                                                    \
+        }                                                              \
+    } while (0)
+
+#define ASSERT_NOT_NULL(p)                                             \
+    do {                                                               \
+        if ((p) == NULL) {                                             \
+            printf("FAIL (line %d: null)\n", __LINE__);                \
+            tests_failed++;                                            \
+            return;                                                    \
+        }                                                              \
+    } while (0)
+
+/* ======================== 测试用例 ======================== */
+
+static const char TEST_FILE[] = "/tmp/test_persistence_stub04.bin";
+
+static void cleanup_test_file(void)
+{
+    remove(TEST_FILE);
+}
+
+TEST(basic_save_load_roundtrip)
+{
+    cleanup_test_file();
+
+    const char *original = "MemoryRovol Layer4 Pattern Persistence\nSTUB-04 binary I/O test data.";
+    size_t      orig_len = strlen(original) + 1;
+
+    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, orig_len);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    void  *loaded = NULL;
+    size_t load_len = 0;
+
+    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_NOT_NULL(loaded);
+    ASSERT_EQ(load_len, orig_len);
+    ASSERT_EQ(memcmp(original, loaded, orig_len), 0);
+
+    free(loaded);
+    cleanup_test_file();
+}
+
+TEST(save_null_params_reject)
+{
+    const char *data = "test";
+
+    agentos_error_t rc = agentos_persistence_save(NULL, data, 4);
+    ASSERT_EQ(rc, AGENTOS_EINVAL);
+
+    rc = agentos_persistence_save(TEST_FILE, NULL, 4);
+    ASSERT_EQ(rc, AGENTOS_EINVAL);
+
+    rc = agentos_persistence_save(TEST_FILE, data, 0);
+    ASSERT_EQ(rc, AGENTOS_EINVAL);
+}
+
+TEST(load_nonexistent_file)
+{
+    void  *data = NULL;
+    size_t len  = 0;
+
+    agentos_error_t rc = agentos_persistence_load("/tmp/__nonexistent__stub04__.bin",
+                                                   &data, &len);
+    ASSERT_EQ(rc, AGENTOS_ENOENT);
+    ASSERT_EQ(data, NULL);
+    ASSERT_EQ(len, (size_t)0);
+}
+
+TEST(load_null_params_reject)
+{
+    agentos_error_t rc = agentos_persistence_load(TEST_FILE, NULL, NULL);
+    ASSERT_EQ(rc, AGENTOS_EINVAL);
+
+    void  *data = NULL;
+    size_t len  = 0;
+    rc = agentos_persistence_load(NULL, &data, &len);
+    ASSERT_EQ(rc, AGENTOS_EINVAL);
+}
+
+TEST(binary_data_roundtrip)
+{
+    cleanup_test_file();
+
+    unsigned char original[256];
+    for (int i = 0; i < 256; i++)
+        original[i] = (unsigned char)i;
+
+    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, 256);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    void  *loaded = NULL;
+    size_t load_len = 0;
+    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_NOT_NULL(loaded);
+    ASSERT_EQ(load_len, (size_t)256);
+    ASSERT_EQ(memcmp(original, loaded, 256), 0);
+
+    free(loaded);
+    cleanup_test_file();
+}
+
+TEST(empty_binary_data)
+{
+    cleanup_test_file();
+
+    /* 空文件 edge case: load 应返回 EIO */
+    FILE *fp = fopen(TEST_FILE, "wb");
+    if (fp)
+        fclose(fp);
+
+    void  *data = NULL;
+    size_t len  = 0;
+    agentos_error_t rc = agentos_persistence_load(TEST_FILE, &data, &len);
+    /* 空文件：返回错误，不应崩溃 */
+    ASSERT_EQ(rc, AGENTOS_EIO);
+
+    cleanup_test_file();
+}
+
+TEST(overwrite_existing)
+{
+    cleanup_test_file();
+
+    const char *first  = "First write.";
+    const char *second = "Second write — overwritten.";
+
+    agentos_error_t rc = agentos_persistence_save(TEST_FILE, first, strlen(first) + 1);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    rc = agentos_persistence_save(TEST_FILE, second, strlen(second) + 1);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    void  *loaded = NULL;
+    size_t load_len = 0;
+    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_NOT_NULL(loaded);
+    ASSERT_EQ(strcmp((const char *)loaded, second), 0);
+
+    free(loaded);
+    cleanup_test_file();
+}
+
+TEST(large_data_roundtrip)
+{
+    cleanup_test_file();
+
+    size_t large_size = 1024 * 1024;
+    unsigned char *original = (unsigned char *)malloc(large_size);
+    ASSERT_NOT_NULL(original);
+
+    for (size_t i = 0; i < large_size; i++)
+        original[i] = (unsigned char)((i * 7 + 13) & 0xFF);
+
+    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, large_size);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    void  *loaded = NULL;
+    size_t load_len = 0;
+    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_NOT_NULL(loaded);
+    ASSERT_EQ(load_len, large_size);
+    ASSERT_EQ(memcmp(original, loaded, large_size), 0);
+
+    free(original);
+    free(loaded);
+    cleanup_test_file();
+}
+
+/* ======================== 主入口 ======================== */
+
+int main(void)
+{
+    printf("STUB-04 test_persistence: 文件持久化单元测试\n");
+    printf("============================================\n");
+
+    RUN_TEST(basic_save_load_roundtrip);
+    RUN_TEST(save_null_params_reject);
+    RUN_TEST(load_nonexistent_file);
+    RUN_TEST(load_null_params_reject);
+    RUN_TEST(binary_data_roundtrip);
+    RUN_TEST(empty_binary_data);
+    RUN_TEST(overwrite_existing);
+    RUN_TEST(large_data_roundtrip);
+
+    printf("============================================\n");
+    printf("结果: %d passed, %d failed\n", tests_passed, tests_failed);
+    return tests_failed > 0 ? 1 : 0;
+}

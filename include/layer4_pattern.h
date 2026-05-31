@@ -104,6 +104,29 @@ extern "C"
 
     void collector_add(feature_collector_t *col, int dim, double birth, double death);
 
+    /* ========== 模式发现 API (STUB-03) ========== */
+
+    typedef struct miner_pattern_info
+    {
+        int    cluster_id;
+        size_t size;
+    } miner_pattern_info_t;
+
+    agentos_error_t miner_discover_patterns(const int *labels, size_t n,
+                                              size_t top_k,
+                                              miner_pattern_info_t **out_patterns,
+                                              size_t *out_count);
+
+    /* ========== 文件持久化 API (STUB-04) ========== */
+
+    agentos_error_t agentos_persistence_save(const char *file,
+                                             const void *data,
+                                             size_t      len);
+
+    agentos_error_t agentos_persistence_load(const char  *file,
+                                             void       **out_data,
+                                             size_t      *out_len);
+
 #ifdef __cplusplus
 }
 #endif

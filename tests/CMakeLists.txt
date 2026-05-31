@@ -15,11 +15,12 @@ set(MEMORYROVOL_TEST_TARGETS
     test_license_gating
     test_vector_store
 )
-
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_layer3_structure)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_layer4_pattern)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_miner)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_persistence)
 endif()
 
 if(NOT MEMORYROVOL_EMBEDDED)
