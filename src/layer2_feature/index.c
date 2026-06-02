@@ -141,7 +141,7 @@ static void search_layer(hnsw_index_t  *index,
 
             cand[i].visited   = 2;
             hnsw_node_t *node = cand[i].node;
-            if (!node->neighbors || !node->neighbors[level])
+            if (!node->neighbors || level > node->level || !node->neighbors[level])
                 continue;
             size_t ncnt = node->neighbor_counts[level];
 
@@ -284,6 +284,9 @@ static size_t select_neighbors_heuristic(hnsw_node_t  *query_node,
 static void add_bidirectional_edge(hnsw_node_t *a, hnsw_node_t *b, uint32_t level, uint32_t m_max)
 {
     if (!a || !b || a == b)
+        return;
+
+    if (level > a->level || level > b->level)
         return;
 
     if (!a->neighbors[level])
@@ -553,6 +556,11 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
         index->max_level   = new_level;
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_SUCCESS;
+    }
+
+    if (new_level > index->max_level)
+    {
+        index->max_level = new_level;
     }
 
     hnsw_node_t *ep = index->entry_point;

@@ -171,3 +171,71 @@ jobs:
               echo "  $header: $DECLARED function declarations"
             fi
           done
+
+      - name: BAN-MR01 — No fprintf in production
+        run: |
+          echo "=== BAN-MR01: fprintf 0残留 ==="
+          COUNT=$(grep -rn '\bfprintf\b' src/ include/ --include='*.c' --include='*.h' \
+            2>/dev/null | grep -v '/test/' | wc -l) || true
+          if [ "$COUNT" -gt 0 ]; then
+            echo "::error::BAN-MR01: $COUNT fprintf calls in production"
+            grep -rn '\bfprintf\b' src/ include/ --include='*.c' --include='*.h' | \
+              grep -v '/test/' | head -20
+            exit 1
+          fi
+          echo "  [OK] BAN-MR01: 0 fprintf in production"
+
+      - name: BAN-MR02 — No raw malloc/free in production
+        run: |
+          echo "=== BAN-MR02: malloc/free/realloc/calloc 0残留 ==="
+          FAIL=0
+          for func in malloc free realloc calloc; do
+            COUNT=$(grep -rn "\b${func}\b" src/ include/ --include='*.c' --include='*.h' \
+              2>/dev/null | grep -v '/test/' | grep -v 'AGENTOS_' | \
+              grep -v 'MEMORYROVOL_' | wc -l) || true
+            if [ "$COUNT" -gt 0 ]; then
+              echo "::error::BAN-MR02: $COUNT raw $func() calls"
+              FAIL=$((FAIL + COUNT))
+            fi
+          done
+          if [ "$FAIL" -gt 0 ]; then
+            exit 1
+          fi
+          echo "  [OK] BAN-MR02: 0 raw memory calls"
+
+      - name: BAN-MR03 — clang-format compliance
+        run: |
+          echo "=== BAN-MR03: clang-format check ==="
+          if ! command -v clang-format &>/dev/null; then
+            echo "::warning::clang-format not available, skipping"
+            exit 0
+          fi
+          FAIL=0
+          while IFS= read -r -d '' file; do
+            [[ $FAIL -ge 10 ]] && break
+            if ! clang-format --dry-run --Werror "$file" &>/dev/null 2>&1; then
+              echo "::warning::Needs formatting: $file"
+              FAIL=$((FAIL + 1))
+            fi
+          done < <(find src/ include/ \( -name "*.c" -o -name "*.h" \) \
+            ! -path "*/test/*" -print0 2>/dev/null)
+          if [ "$FAIL" -gt 0 ]; then
+            echo "::warning::BAN-MR03: $FAIL file(s) need formatting"
+          else
+            echo "  [OK] BAN-MR03: All files formatted"
+          fi
+
+  result:
+    name: CI Result
+    needs: [build-and-test, quality-gates]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check build-and-test status
+        if: ${{ needs.build-and-test.result == 'failure' }}
+        run: exit 1
+      - name: Check quality-gates status
+        if: ${{ needs.quality-gates.result == 'failure' }}
+        run: exit 1
+      - name: All checks passed
+        run: echo "::notice::All MemoryRovol CI checks passed!"

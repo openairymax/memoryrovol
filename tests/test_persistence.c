@@ -20,8 +20,8 @@ static int tests_failed = 0;
 #define ASSERT_EQ(a, b)                                                \
     do {                                                               \
         if ((a) != (b)) {                                              \
-            printf("FAIL (line %d: %d != %d)\n",                       \
-                   __LINE__, (int)(a), (int)(b));                      \
+            printf("FAIL (line %d: %ld != %ld)\n",                     \
+                   __LINE__, (intptr_t)(a), (intptr_t)(b));            \
             tests_failed++;                                            \
             return;                                                    \
         }                                                              \

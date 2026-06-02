@@ -93,10 +93,12 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
     uint32_t    index_type            = AGENTOS_INDEX_HNSW;
     uint32_t    hnsw_m                = 16;
     uint32_t    ivf_nlist             = 100;
+#ifndef MEMORYROVOL_OSS
     uint32_t    forget_strategy       = AGENTOS_FORGET_EBBINGHAUS;
     double      forget_lambda         = DEFAULT_FORGET_LAMBDA;
     double      forget_threshold      = DEFAULT_FORGET_THRESHOLD;
     uint32_t    forget_check_interval = 3600;
+#endif
 
     if (manager)
     {
@@ -114,6 +116,7 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
             hnsw_m = manager->hnsw_m;
         if (manager->ivf_nlist > 0)
             ivf_nlist = manager->ivf_nlist;
+        #ifndef MEMORYROVOL_OSS
         if (manager->forget_strategy > 0)
             forget_strategy = manager->forget_strategy;
         if (manager->forget_lambda > 0.0)
@@ -122,6 +125,7 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
             forget_threshold = manager->forget_threshold;
         if (manager->forget_check_interval > 0)
             forget_check_interval = manager->forget_check_interval;
+#endif
     }
 
     agentos_error_t err = agentos_layer1_raw_create_async(raw_path, 1024, 4, &handle->l1_raw);
@@ -481,6 +485,9 @@ agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t *handle,
 
 agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t *handle, int force)
 {
+#ifdef MEMORYROVOL_OSS
+    (void)force;
+#endif
     if (!handle || !handle->initialized)
     {
         return AGENTOS_EINVAL;
@@ -491,7 +498,9 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t *handle, int
     agentos_error_t err   = agentos_layer1_raw_list_ids(handle->l1_raw, &ids, &count);
     if (err != AGENTOS_SUCCESS || count == 0)
     {
-        return err;
+        if (ids)
+            agentos_free_string_array(ids, count);
+        return (err == AGENTOS_SUCCESS) ? AGENTOS_SUCCESS : err;
     }
 
     /* ========== L3 语义关系抽取 ========== */

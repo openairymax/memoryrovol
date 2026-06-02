@@ -342,9 +342,7 @@ int test_mr_full_lifecycle(void)
 
     agentos_memoryrov_forget(handle);
 
-    /* destroy可能segfault(已知memory模块问题) */
-    /* agentos_memoryrov_destroy(handle); */
-    printf("    (skip destroy in lifecycle test)\n");
+    agentos_memoryrov_destroy(handle);
 
     TEST_PASS("mr_full_lifecycle");
     return 0;

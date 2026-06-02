@@ -17,11 +17,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
 endif()
 
 # 选项
-option(BUILD_TESTS "Build tests" ON)
+option(BUILD_SHARED_LIBS "Build shared libraries instead of static libraries" OFF)
+option(BUILD_TESTS "Build unit tests" ON)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
 option(USE_SENTENCE_TRANSFORMERS "Enable Sentence Transformers support" OFF)
 option(MEMORYROVOL_OSS "Build open-source edition (L1+L2 only, no L3/L4/forgetting)" OFF)
 option(WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+option(AGENTOS_COMPLIANCE_STRICT "Enable strict compliance mode (poison unsafe functions)" ON)
 
 # MEMORYROVOL_PRO_LIB: path to precompiled commercial static library (.a/.lib)
 # When set, links against the precompiled PRO library instead of compiling from source
@@ -54,20 +56,37 @@ endif()
 
 if(AGENTOS_ROOT)
     message(STATUS "AGENTOS_ROOT set: ${AGENTOS_ROOT} (standalone build mode)")
-    set(AGENTOS_INCLUDE_DIR "${AGENTOS_ROOT}/AgentOS/agentos")
-    set(AGENTOS_ATOMS_DIR "${AGENTOS_ROOT}/AgentOS/agentos/atoms")
+    get_filename_component(AGENTOS_ROOT_ABS "${AGENTOS_ROOT}" ABSOLUTE)
+    set(AGENTOS_INCLUDE_DIR "${AGENTOS_ROOT_ABS}/AgentOS/agentos")
+    set(AGENTOS_ATOMS_DIR "${AGENTOS_ROOT_ABS}/AgentOS/agentos/atoms")
 else()
     message(STATUS "AGENTOS_ROOT not set (embedded build mode, assuming part of AgentOS tree)")
     set(AGENTOS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos")
     set(AGENTOS_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../AgentOS/agentos/atoms")
 endif()
 
-# SE-01: Banned functions compliance injection
+# POSIX feature test macros (consistent with AgentOS CMakeLists)
+if(UNIX AND NOT APPLE)
+    add_compile_definitions(
+        _POSIX_C_SOURCE=200809L
+        _XOPEN_SOURCE=700
+        _GNU_SOURCE
+    )
+    message(STATUS "POSIX feature test macros enabled for Linux")
+elseif(APPLE)
+    add_compile_definitions(
+        _POSIX_C_SOURCE=200112L
+        _DARWIN_C_SOURCE
+    )
+    message(STATUS "POSIX feature test macros enabled for macOS")
+endif()
+
+# SE-01: Banned functions compliance injection (consistent with AgentOS CMakeLists)
 if(NOT MSVC)
     if(AGENTOS_COMPLIANCE_STRICT)
         add_compile_definitions(AGENTOS_COMPLIANCE_STRICT)
+        add_compile_options(-include ${AGENTOS_INCLUDE_DIR}/commons/utils/compliance/include/banned_functions.h)
     endif()
-    add_compile_options(-include ${AGENTOS_INCLUDE_DIR}/commons/utils/compliance/include/banned_functions.h)
 endif()
 
 # 查找依赖
@@ -211,7 +230,7 @@ if(TARGET agentos_memoryrovol)
         target_compile_options(agentos_memoryrovol PRIVATE /sdl) # 启用额外安全检查
         target_compile_options(agentos_memoryrovol PRIVATE /guard:cf) # 控制流防护
     else()
-        target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic -Wno-stringop-truncation -Wno-format-truncation)
         if(WARNINGS_AS_ERRORS)
             target_compile_options(agentos_memoryrovol PRIVATE -Werror=all -Werror=extra)
         endif()

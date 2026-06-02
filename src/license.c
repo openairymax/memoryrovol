@@ -346,7 +346,9 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
     }
 
     strncpy(status->license_id, license_id, sizeof(status->license_id) - 1);
+    status->license_id[sizeof(status->license_id) - 1] = '\0';
     strncpy(status->customer, customer, sizeof(status->customer) - 1);
+    status->customer[sizeof(status->customer) - 1] = '\0';
 
     if (strlen(expires_str) > 0)
     {
@@ -559,6 +561,7 @@ int agentos_license_init(const char *license_path)
         g_license_status.level         = AGENTOS_LICENSE_TRIAL;
         g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
         strncpy(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id) - 1);
+        g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
         time(&g_license_status.checked_at);
     }
 
@@ -733,9 +736,11 @@ static void load_trial_marker(void)
         if (fp)
         {
             char data[64];
+            char line_buf[128];
             snprintf(data, sizeof(data), "%llu", (unsigned long long) g_trial_first_run);
             uint32_t crc = crc32_compute((const unsigned char *) data, strlen(data));
-            fprintf(fp, "%s:%08x\n", data, crc);
+            snprintf(line_buf, sizeof(line_buf), "%s:%08x\n", data, crc);
+            fputs(line_buf, fp);
             fclose(fp);
         }
     }
@@ -1105,6 +1110,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
         result->status       = g_revocation_ctx.cached_status;
         result->last_checked = g_revocation_ctx.last_revocation_check;
         strncpy(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason) - 1);
+        result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
 #ifdef _WIN32
         LeaveCriticalSection(&g_license_cs);
 #else
@@ -1125,6 +1131,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
                 strncpy(result->revocation_reason,
                         g_revocation_ctx.entries[i].reason,
                         sizeof(result->revocation_reason) - 1);
+                result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
                 break;
             }
         }
@@ -1147,6 +1154,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
     g_revocation_ctx.cached_status         = result->status;
     g_revocation_ctx.last_revocation_check = now;
     strncpy(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason) - 1);
+    g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
 
 #ifdef _WIN32
     LeaveCriticalSection(&g_license_cs);
@@ -1307,10 +1315,14 @@ int agentos_metering_persist(const char *path)
     if (!fp)
         return AGENTOS_EINVAL;
 
-    fprintf(fp, "# MemoryRovol Usage Metering v%d\n", AGENTOS_METERING_VERSION);
-    fprintf(fp, "# Auto-generated - do not edit manually\n");
-    fprintf(fp, "license_id=%s\n", g_license_status.license_id);
-    fprintf(fp, "timestamp=%llu\n", (unsigned long long) time(NULL));
+    char buf[512];
+    snprintf(buf, sizeof(buf), "# MemoryRovol Usage Metering v%d\n", AGENTOS_METERING_VERSION);
+    fputs(buf, fp);
+    fputs("# Auto-generated - do not edit manually\n", fp);
+    snprintf(buf, sizeof(buf), "license_id=%s\n", g_license_status.license_id);
+    fputs(buf, fp);
+    snprintf(buf, sizeof(buf), "timestamp=%llu\n", (unsigned long long) time(NULL));
+    fputs(buf, fp);
 
     static const char *meter_names[] = {"records",
                                         "api_calls",
@@ -1323,8 +1335,12 @@ int agentos_metering_persist(const char *path)
 
     for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
     {
-        fprintf(fp, "usage_%s=%llu\n", meter_names[i], (unsigned long long) g_metering_ctx.quota.usage[i]);
-        fprintf(fp, "limit_%s=%llu\n", meter_names[i], (unsigned long long) g_metering_ctx.quota.limits[i]);
+        snprintf(buf, sizeof(buf), "usage_%s=%llu\n", meter_names[i],
+                 (unsigned long long) g_metering_ctx.quota.usage[i]);
+        fputs(buf, fp);
+        snprintf(buf, sizeof(buf), "limit_%s=%llu\n", meter_names[i],
+                 (unsigned long long) g_metering_ctx.quota.limits[i]);
+        fputs(buf, fp);
     }
 
     size_t data_len = 0;
@@ -1347,10 +1363,12 @@ int agentos_metering_persist(const char *path)
     FILE *mem_fp = fmemopen(data_buf, sizeof(data_buf), "w");
     if (mem_fp)
     {
-        fprintf(mem_fp, "license_id=%s\n", g_license_status.license_id);
+        snprintf(buf, sizeof(buf), "license_id=%s\n", g_license_status.license_id);
+        fputs(buf, mem_fp);
         for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
         {
-            fprintf(mem_fp, "usage_%s=%llu\n", meter_names[i], (unsigned long long) g_metering_ctx.quota.usage[i]);
+            snprintf(buf, sizeof(buf), "usage_%s=%llu\n", meter_names[i], (unsigned long long) g_metering_ctx.quota.usage[i]);
+            fputs(buf, mem_fp);
         }
         fflush(mem_fp);
         data_len = (size_t) ftell(mem_fp);
@@ -1359,7 +1377,8 @@ int agentos_metering_persist(const char *path)
 #endif
 
     uint32_t crc = crc32_compute((const unsigned char *) data_buf, data_len);
-    fprintf(fp, "crc32=%08x\n", crc);
+    snprintf(buf, sizeof(buf), "crc32=%08x\n", crc);
+    fputs(buf, fp);
 
     fclose(fp);
     return 0;
@@ -1407,12 +1426,14 @@ int agentos_metering_restore(const char *path)
 
         if (strncmp(line, "license_id=", 11) == 0)
         {
-            strncpy(stored_license_id, line + 11, sizeof(stored_license_id) - 1);
+            snprintf(stored_license_id, sizeof(stored_license_id), "%s", line + 11);
 #ifdef _WIN32
             verify_len += snprintf(verify_buf + verify_len, sizeof(verify_buf) - verify_len, "%s\n", line);
 #else
-            if (mem_fp)
-                fprintf(mem_fp, "%s\n", line);
+            if (mem_fp) {
+                fputs(line, mem_fp);
+                fputs("\n", mem_fp);
+            }
 #endif
         }
         else if (strncmp(line, "crc32=", 6) == 0)
@@ -1437,8 +1458,10 @@ int agentos_metering_restore(const char *path)
 #ifdef _WIN32
                     verify_len += snprintf(verify_buf + verify_len, sizeof(verify_buf) - verify_len, "%s\n", line);
 #else
-                    if (mem_fp)
-                        fprintf(mem_fp, "%s\n", line);
+                    if (mem_fp) {
+                        fputs(line, mem_fp);
+                        fputs("\n", mem_fp);
+                    }
 #endif
                 }
             }
