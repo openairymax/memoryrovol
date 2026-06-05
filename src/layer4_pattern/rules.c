@@ -171,7 +171,7 @@ agentos_error_t agentos_rule_generator_generate(agentos_rule_generator_t *gen,
     }
 
     agentos_llm_request_t req;
-    memset(&req, 0, sizeof(req));
+    AGENTOS_MEMSET(&req, 0, sizeof(req));
     req.model       = "gpt-4";
     req.prompt      = prompt;
     req.max_tokens  = 512;

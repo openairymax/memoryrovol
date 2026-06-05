@@ -284,6 +284,10 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 
     size_t capacity = 32;
     size_t count    = 0;
+    if (capacity > SIZE_MAX / sizeof(char *)) {
+        closedir(dir);
+        return AGENTOS_E_OVERFLOW;
+    }
     char **ids      = (char **) AGENTOS_MALLOC(capacity * sizeof(char *));
     if (!ids)
     {
@@ -340,12 +344,8 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 
     size_t capacity = 32;
     size_t count    = 0;
-    char **ids      = (char **) AGENTOS_MALLOC(capacity * sizeof(char *));
-    if (!ids)
-    {
-        FindClose(hFind);
-        return AGENTOS_ENOMEM;
-    }
+    char **ids = NULL;
+    SAFE_MALLOC_ARRAY(ids, capacity, sizeof(char *));
 
     do
     {

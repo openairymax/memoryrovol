@@ -253,6 +253,11 @@ agentos_error_t agentos_mounter_list(agentos_mounter_t *mounter, char ***out_ids
         e = e->next;
     }
 
+    if (count > SIZE_MAX / sizeof(char *))
+    {
+        agentos_mutex_unlock(mounter->lock);
+        return AGENTOS_E_OVERFLOW;
+    }
     char **ids = (char **) AGENTOS_MALLOC(count * sizeof(char *));
     if (!ids)
     {

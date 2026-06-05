@@ -195,8 +195,10 @@ static void search_layer(hnsw_index_t  *index,
     }
 
     size_t        result_count = cand_count < (size_t) ef ? cand_count : (size_t) ef;
-    hnsw_node_t **results      = (hnsw_node_t **) AGENTOS_MALLOC(result_count * sizeof(hnsw_node_t *));
-    float        *dists        = (float *) AGENTOS_MALLOC(result_count * sizeof(float));
+    hnsw_node_t **results =
+        (hnsw_node_t **) agentos_malloc_array(result_count, sizeof(hnsw_node_t *));
+    float        *dists        =
+        (float *) agentos_malloc_array(result_count, sizeof(float));
     if (!results || !dists)
     {
         if (results)
@@ -476,14 +478,8 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
     }
-    node->vector = (float *) AGENTOS_MALLOC(index->dimension * sizeof(float));
-    if (!node->vector)
-    {
-        AGENTOS_FREE(node->id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
-    }
+    node->vector = NULL;
+    SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
     memcpy(node->vector, vector, index->dimension * sizeof(float));
 
     float norm_sq = 0.0f;
@@ -883,12 +879,8 @@ agentos_error_t agentos_layer2_feature_get_vector_by_id(agentos_layer2_feature_t
         if (!l2->hnsw->nodes[i]->deleted && strcmp(l2->hnsw->nodes[i]->id, id) == 0)
         {
             size_t dim = l2->hnsw->dimension;
-            float *vec = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-            if (!vec)
-            {
-                agentos_mutex_unlock(&l2->hnsw->mutex);
-                return AGENTOS_ENOMEM;
-            }
+            float *vec = NULL;
+            SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
             memcpy(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float));
             *out_vector = vec;
             *out_dim    = dim;

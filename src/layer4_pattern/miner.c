@@ -89,10 +89,7 @@ static float *compute_distance_matrix(const float *vectors, size_t count, size_t
     if (count > SIZE_MAX / count)
         return NULL;
     size_t matrix_size = count * count;
-    if (matrix_size > SIZE_MAX / sizeof(float))
-        return NULL;
-
-    float *dist = (float *) AGENTOS_MALLOC(matrix_size * sizeof(float));
+    float *dist = (float *) agentos_malloc_array(matrix_size, sizeof(float));
     if (!dist)
         return NULL;
     for (size_t i = 0; i < count; i++)
@@ -166,9 +163,8 @@ static agentos_error_t generate_rules_for_clusters(agentos_layer4_pattern_t *min
     size_t              dim         = MINER_DEFAULT_EMBEDDING_DIM;
     size_t              pattern_cap = 16;
     size_t              pattern_cnt = 0;
-    agentos_pattern_t **patterns    = (agentos_pattern_t **) AGENTOS_MALLOC(pattern_cap * sizeof(agentos_pattern_t *));
-    if (!patterns)
-        return AGENTOS_ENOMEM;
+    agentos_pattern_t **patterns = NULL;
+    SAFE_MALLOC_ARRAY(patterns, pattern_cap, sizeof(agentos_pattern_t *));
 
     for (int c = 0; c < num_clusters; c++)
     {
@@ -183,15 +179,10 @@ static agentos_error_t generate_rules_for_clusters(agentos_layer4_pattern_t *min
             continue;
 
         // 收集该聚类的向量和ID
-        float       *cluster_vectors = (float *) AGENTOS_MALLOC(cluster_size * dim * sizeof(float));
-        const char **cluster_ids     = (const char **) AGENTOS_MALLOC(cluster_size * sizeof(const char *));
-        if (!cluster_vectors || !cluster_ids ||
-            (cluster_size > 0 && dim > 0 && cluster_size * dim / dim != cluster_size))
-        {
-            AGENTOS_FREE(cluster_vectors);
-            AGENTOS_FREE(cluster_ids);
-            continue;
-        }
+        float       *cluster_vectors = NULL;
+        const char **cluster_ids     = NULL;
+        SAFE_MALLOC_ARRAY(cluster_vectors, cluster_size * dim, sizeof(float));
+        SAFE_MALLOC_ARRAY(cluster_ids, cluster_size, sizeof(const char *));
         size_t idx = 0;
         for (size_t i = 0; i < count; i++)
         {

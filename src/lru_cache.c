@@ -422,7 +422,7 @@ void lru_cache_clear(lru_cache_t *cache)
         entry = next;
     }
 
-    memset(cache->hash_table, 0, cache->hash_table_size * sizeof(cache_entry_t *));
+    AGENTOS_MEMSET(cache->hash_table, 0, cache->hash_table_size * sizeof(cache_entry_t *));
     cache->head         = NULL;
     cache->tail         = NULL;
     cache->current_size = 0;

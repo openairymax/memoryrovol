@@ -843,7 +843,7 @@ agentos_error_t agentos_memoryrov_write_raw(
     if (metadata && metadata[0] && handle->meta_db)
     {
         agentos_raw_metadata_t meta;
-        memset(&meta, 0, sizeof(meta));
+        AGENTOS_MEMSET(&meta, 0, sizeof(meta));
         meta.record_id    = AGENTOS_STRDUP(id);
         meta.data_len     = len;
         meta.data_size    = len;
@@ -1008,7 +1008,7 @@ agentos_error_t agentos_memoryrov_mount(agentos_memoryrov_handle_t *handle, cons
         else
         {
             agentos_raw_metadata_t meta;
-            memset(&meta, 0, sizeof(meta));
+            AGENTOS_MEMSET(&meta, 0, sizeof(meta));
             meta.record_id    = AGENTOS_STRDUP(record_id);
             meta.source       = AGENTOS_STRDUP(context);
             meta.data_len     = len;

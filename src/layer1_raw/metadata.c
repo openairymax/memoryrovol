@@ -41,7 +41,7 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
         (agentos_raw_metadata_db_t *) AGENTOS_MALLOC(sizeof(agentos_raw_metadata_db_t));
     if (!db_handle)
         return AGENTOS_ENOMEM;
-    memset(db_handle, 0, sizeof(agentos_raw_metadata_db_t));
+    AGENTOS_MEMSET(db_handle, 0, sizeof(agentos_raw_metadata_db_t));
 
     int rc = sqlite3_open(db_path, &db_handle->db);
     if (rc != SQLITE_OK)
@@ -189,7 +189,7 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_ENOMEM;
     }
-    memset(meta, 0, sizeof(agentos_raw_metadata_t));
+    AGENTOS_MEMSET(meta, 0, sizeof(agentos_raw_metadata_t));
 
     meta->record_id = AGENTOS_STRDUP(record_id);
     if (!meta->record_id)
@@ -288,13 +288,9 @@ agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db
 
     size_t capacity = 16;
     size_t count    = 0;
-    char **ids      = (char **) AGENTOS_MALLOC(capacity * sizeof(char *));
-    if (!ids)
-    {
-        sqlite3_finalize(stmt);
-        agentos_mutex_unlock(db_handle->lock);
-        return AGENTOS_ENOMEM;
-    }
+    /* SEC-03: overflow check for capacity * sizeof(char *) */
+    char **ids = NULL;
+    SAFE_MALLOC_ARRAY(ids, capacity, sizeof(char *));
 
     while (sqlite3_step(stmt) == SQLITE_ROW)
     {

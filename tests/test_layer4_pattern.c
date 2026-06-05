@@ -58,7 +58,7 @@ TEST(pattern_matcher_match)
         return;
 
     float query[64];
-    memset(query, 0, sizeof(query));
+    AGENTOS_MEMSET(query, 0, sizeof(query));
     for (int i = 0; i < 64; i++)
         query[i] = (float) i / 64.0f;
 

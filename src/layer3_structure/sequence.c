@@ -19,7 +19,7 @@
 
 static float *sinusoidal_position(size_t index, size_t dim)
 {
-    float *vec = (float *) AGENTOS_MALLOC(dim * sizeof(float));
+    float *vec = (float *) agentos_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
     for (size_t i = 0; i < dim; i++)
@@ -38,7 +38,7 @@ static float *sinusoidal_position(size_t index, size_t dim)
 
 static float *linear_position(size_t index, size_t dim)
 {
-    float *vec = (float *) AGENTOS_MALLOC(dim * sizeof(float));
+    float *vec = (float *) agentos_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
     float base = (float) index * 0.01f;
@@ -177,9 +177,8 @@ agentos_error_t agentos_sequence_get_position(agentos_sequence_encoder_t *enc, s
         return AGENTOS_EOVERFLOW;
 
     size_t dim = enc->binder->dimension;
-    float *vec = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-    if (!vec)
-        return AGENTOS_ENOMEM;
+    float *vec = NULL;
+    SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
     memcpy(vec, enc->position_vectors[index], dim * sizeof(float));
 
     *out_vec = vec;

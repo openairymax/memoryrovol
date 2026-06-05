@@ -164,14 +164,9 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
         return err;
     }
 
-    float *result = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-    if (!result)
-    {
-        AGENTOS_FREE(bound_subj);
-        AGENTOS_FREE(bound_pred);
-        AGENTOS_FREE(bound_obj);
-        return AGENTOS_ENOMEM;
-    }
+    /* SEC-03: overflow check for dim * sizeof(float) */
+    float *result = NULL;
+    SAFE_MALLOC_ARRAY(result, dim, sizeof(float));
 
     for (size_t i = 0; i < dim; i++)
     {
@@ -212,8 +207,8 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
         float  from_vec_buf[768];
         float  to_vec_buf[768];
         size_t vec_dim = dim > 768 ? 768 : dim;
-        memset(from_vec_buf, 0, sizeof(float) * vec_dim);
-        memset(to_vec_buf, 0, sizeof(float) * vec_dim);
+        AGENTOS_MEMSET(from_vec_buf, 0, sizeof(float) * vec_dim);
+        AGENTOS_MEMSET(to_vec_buf, 0, sizeof(float) * vec_dim);
 
         if (rel->from_id)
         {

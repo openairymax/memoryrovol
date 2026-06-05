@@ -53,7 +53,7 @@ agentos_error_t agentos_clustering_engine_create(const char                   *m
     if (!eng)
         return AGENTOS_ENOMEM;
 
-    strncpy(eng->method, method, sizeof(eng->method) - 1);
+    AGENTOS_STRNCPY_TERM(eng->method, method, sizeof(eng->method));
     eng->lock = agentos_mutex_create();
     if (!eng->lock)
     {
@@ -112,12 +112,8 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
     hdbscan_output output;
     hdbscan_cluster(&input, &output);
 
-    int *labels = (int *) AGENTOS_MALLOC(count * sizeof(int));
-    if (!labels)
-    {
-        hdbscan_free_output(&output);
-        return AGENTOS_ENOMEM;
-    }
+    int *labels = NULL;
+    SAFE_MALLOC_ARRAY(labels, count, sizeof(int));
     memcpy(labels, output.labels, count * sizeof(int));
 
     // 计算聚类中心（可选，HDBSCAN不直接提供）
@@ -149,15 +145,10 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
         if (labels[i] != -1)
             continue;
 
-        float *neighbors    = (float *) AGENTOS_MALLOC(count * sizeof(float));
-        int   *neighbor_idx = (int *) AGENTOS_MALLOC(count * sizeof(int));
-        if (!neighbors || !neighbor_idx)
-        {
-            AGENTOS_FREE(neighbors);
-            AGENTOS_FREE(neighbor_idx);
-            AGENTOS_FREE(labels);
-            return AGENTOS_ENOMEM;
-        }
+        float *neighbors    = NULL;
+        int   *neighbor_idx = NULL;
+        SAFE_MALLOC_ARRAY(neighbors, count, sizeof(float));
+        SAFE_MALLOC_ARRAY(neighbor_idx, count, sizeof(int));
 
         int          neighbor_count = 0;
         const float *pi             = vectors + i * dim;
@@ -198,17 +189,10 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
             {
                 labels[q] = cluster_id;
 
-                float *q_neighbors    = (float *) AGENTOS_MALLOC(count * sizeof(float));
-                int   *q_neighbor_idx = (int *) AGENTOS_MALLOC(count * sizeof(int));
-                if (!q_neighbors || !q_neighbor_idx)
-                {
-                    AGENTOS_FREE(q_neighbors);
-                    AGENTOS_FREE(q_neighbor_idx);
-                    AGENTOS_FREE(neighbors);
-                    AGENTOS_FREE(neighbor_idx);
-                    AGENTOS_FREE(labels);
-                    return AGENTOS_ENOMEM;
-                }
+                float *q_neighbors    = NULL;
+                int   *q_neighbor_idx = NULL;
+                SAFE_MALLOC_ARRAY(q_neighbors, count, sizeof(float));
+                SAFE_MALLOC_ARRAY(q_neighbor_idx, count, sizeof(int));
 
                 int          q_count = 0;
                 const float *pq      = vectors + q * dim;
@@ -293,6 +277,105 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
             }
         }
         AGENTOS_FREE(cluster_counts);
+    }
+
+    /* === 编码契约: 聚类质量门禁 === */
+    if (num_clusters > 0)
+    {
+        /* 1. 最小簇大小检查 */
+        for (int c = 0; c < num_clusters; c++)
+        {
+            int cluster_size = 0;
+            for (size_t i = 0; i < count; i++)
+            {
+                if (labels[i] == c + 1)
+                    cluster_size++;
+            }
+            if (cluster_size < min_pts)
+            {
+                AGENTOS_LOG_WARN("Cluster %d size (%d) below min_pts (%d)",
+                                 c + 1, cluster_size, min_pts);
+            }
+        }
+
+        /* 2. 噪声比例检查 */
+        size_t noise_count = 0;
+        for (size_t i = 0; i < count; i++)
+        {
+            if (labels[i] <= 0)
+                noise_count++;
+        }
+        float noise_ratio = (float)noise_count / (float)count;
+        if (noise_ratio > 0.5f)
+        {
+            AGENTOS_LOG_WARN("High noise ratio: %.1f%% (%zu/%zu points)",
+                             noise_ratio * 100.0f, noise_count, count);
+        }
+
+        /* 3. 轮廓系数（简化版：基于簇内紧密度） */
+        if (num_clusters > 1 && centroids)
+        {
+            float total_cohesion = 0.0f;
+            size_t assigned_count = 0;
+            for (size_t i = 0; i < count; i++)
+            {
+                int cid = labels[i];
+                if (cid <= 0 || cid > num_clusters)
+                    continue;
+                const float *pi      = vectors + i * dim;
+                const float *cent    = centroids + (cid - 1) * dim;
+                float        dist_sq = 0.0f;
+                for (int d = 0; d < dim; d++)
+                {
+                    float diff = pi[d] - cent[d];
+                    dist_sq += diff * diff;
+                }
+                total_cohesion += sqrtf(dist_sq);
+                assigned_count++;
+            }
+
+            if (assigned_count > 0)
+            {
+                float avg_cohesion = total_cohesion / (float)assigned_count;
+
+                /* 计算平均簇间距离 */
+                float total_separation = 0.0f;
+                int   sep_pairs        = 0;
+                for (int ca = 0; ca < num_clusters; ca++)
+                {
+                    for (int cb = ca + 1; cb < num_clusters; cb++)
+                    {
+                        const float *ca_cent  = centroids + ca * dim;
+                        const float *cb_cent  = centroids + cb * dim;
+                        float        dist_sq  = 0.0f;
+                        for (int d = 0; d < dim; d++)
+                        {
+                            float diff = ca_cent[d] - cb_cent[d];
+                            dist_sq += diff * diff;
+                        }
+                        total_separation += sqrtf(dist_sq);
+                        sep_pairs++;
+                    }
+                }
+
+                float avg_separation = sep_pairs > 0 ? total_separation / (float)sep_pairs : 0.0f;
+                float silhouette = 0.0f;
+                if (avg_separation + avg_cohesion > 0.0f)
+                {
+                    silhouette = (avg_separation - avg_cohesion) /
+                                 (avg_separation > avg_cohesion ? avg_separation : avg_cohesion);
+                }
+
+                AGENTOS_LOG_INFO("Clustering quality: silhouette=%.3f, noise=%.1f%%, clusters=%d",
+                                 (double)silhouette, (double)(noise_ratio * 100.0f), num_clusters);
+
+                if (silhouette < 0.5f && silhouette >= 0.0f)
+                {
+                    AGENTOS_LOG_WARN("Low silhouette score (%.3f < 0.5), clustering quality may be poor",
+                                     (double)silhouette);
+                }
+            }
+        }
     }
 
     *out_labels       = labels;

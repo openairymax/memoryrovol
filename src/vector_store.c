@@ -88,7 +88,7 @@ agentos_error_t agentos_vector_store_create(const agentos_vector_store_config_t 
     }
 
     /* 复制配置 */
-    strncpy(store->db_path, config->db_path, sizeof(store->db_path) - 1);
+    AGENTOS_STRNCPY_TERM(store->db_path, config->db_path, sizeof(store->db_path));
     store->db_path[sizeof(store->db_path) - 1] = '\0';
     store->dimension                           = config->dimension;
 
@@ -383,13 +383,9 @@ agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, cha
     }
 
     /* 分配数组 */
-    char **ids = (char **) AGENTOS_MALLOC(count * sizeof(char *));
-    if (!ids)
-    {
-        sqlite3_finalize(stmt);
-        return AGENTOS_ENOMEM;
-    }
-    memset(ids, 0, count * sizeof(char *));
+    char **ids = NULL;
+    SAFE_MALLOC_ARRAY(ids, count, sizeof(char *));
+    AGENTOS_MEMSET(ids, 0, count * sizeof(char *));
 
     /* 重置语句并重新执行 */
     sqlite3_reset(stmt);

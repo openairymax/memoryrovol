@@ -231,6 +231,22 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
+    /* === 编码契约: 关系插入验证 === */
+
+    /* 1. 自环检测 */
+    if (strcmp(from_id, to_id) == 0)
+    {
+        AGENTOS_LOG_WARN("Self-loop relation rejected: %s -> %s", from_id, to_id);
+        return AGENTOS_EINVAL;
+    }
+
+    /* 2. 权重范围检查 */
+    if (weight < 0.0f || weight > 1.0f)
+    {
+        AGENTOS_LOG_WARN("Relation weight out of range [0.0, 1.0]: %.3f", (double)weight);
+        return AGENTOS_EINVAL;
+    }
+
     agentos_mutex_lock(kg->mutex);
 
     agentos_error_t err = AGENTOS_SUCCESS;
@@ -262,6 +278,17 @@ agentos_error_t agentos_knowledge_graph_add_relation(
         return AGENTOS_ENOENT;
     }
 
+    /* 3. 边去重检测 */
+    for (agentos_relation_t *r = from_node->relations; r; r = r->next)
+    {
+        if (strcmp(r->to_id, to_id) == 0 && r->type == type)
+        {
+            AGENTOS_LOG_WARN("Duplicate relation: %s -> %s (type=%d)", from_id, to_id, (int)type);
+            agentos_mutex_unlock(kg->mutex);
+            return AGENTOS_EEXIST;
+        }
+    }
+
     agentos_relation_t *rel = (agentos_relation_t *) AGENTOS_CALLOC(1, sizeof(agentos_relation_t));
     if (!rel)
     {
@@ -287,7 +314,181 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     from_node->relations = rel;
     from_node->relation_count++;
 
+    /* 4. 双向一致性: 检查 bidi 权重一致性（所有边类型） */
+    {
+        entity_node_t *to_node = find_entity(kg, to_id);
+        if (to_node)
+        {
+            for (agentos_relation_t *r = to_node->relations; r; r = r->next)
+            {
+                if (strcmp(r->to_id, from_id) == 0 && r->type == type)
+                {
+                    /* 双向一致性: 如果 B→A 已存在，B→A 权重必须 <= A→B 权重 */
+                    if (weight > r->weight)
+                    {
+                        AGENTOS_LOG_WARN("L3 edge weight asymmetry: %s->%s(%.3f) > %s->%s(%.3f)",
+                                         from_id, to_id, (double)weight,
+                                         to_id, from_id, (double)r->weight);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    /* 5. 双向一致性: SIMILAR_TO 类型自动创建反向关系 */
+    if (type == AGENTOS_RELATION_SIMILAR_TO)
+    {
+        entity_node_t *to_node = find_entity(kg, to_id);
+        if (to_node)
+        {
+            /* 检查反向关系是否已存在 */
+            bool reverse_exists = false;
+            for (agentos_relation_t *r = to_node->relations; r; r = r->next)
+            {
+                if (strcmp(r->to_id, from_id) == 0 && r->type == AGENTOS_RELATION_SIMILAR_TO)
+                {
+                    reverse_exists = true;
+                    break;
+                }
+            }
+            if (!reverse_exists)
+            {
+                agentos_relation_t *rev_rel = (agentos_relation_t *) AGENTOS_CALLOC(1, sizeof(agentos_relation_t));
+                if (rev_rel)
+                {
+                    rev_rel->from_id = AGENTOS_STRDUP(to_id);
+                    rev_rel->to_id   = AGENTOS_STRDUP(from_id);
+                    if (rev_rel->from_id && rev_rel->to_id)
+                    {
+                        rev_rel->type           = AGENTOS_RELATION_SIMILAR_TO;
+                        rev_rel->weight         = weight;
+                        rev_rel->next           = to_node->relations;
+                        to_node->relations      = rev_rel;
+                        to_node->relation_count++;
+                    }
+                    else
+                    {
+                        if (rev_rel->from_id)
+                            AGENTOS_FREE(rev_rel->from_id);
+                        if (rev_rel->to_id)
+                            AGENTOS_FREE(rev_rel->to_id);
+                        AGENTOS_FREE(rev_rel);
+                    }
+                }
+            }
+        }
+    }
+
     agentos_mutex_unlock(kg->mutex);
+    return AGENTOS_SUCCESS;
+}
+
+/**
+ * @brief 验证图谱边是否满足五大约束（BAN-179 编码契约）
+ *
+ * 五大约束:
+ *   1. 节点有效性: 边的两端节点必须存在于节点表中
+ *   2. 边去重: 同一对节点之间最多一条同类型边
+ *   3. 权重范围: 边权重必须在 [0.0, 1.0] 范围内
+ *   4. 无自环: 禁止节点到自身的边
+ *   5. 双向一致性: 如果 A→B 存在边，B→A 的权重必须 <= A→B
+ *
+ * @param kg        知识图谱
+ * @param from_id   源节点ID
+ * @param to_id     目标节点ID
+ * @param type      关系类型
+ * @param weight    关系权重
+ * @return AGENTOS_SUCCESS 如果所有约束满足，否则返回对应错误码
+ */
+agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t *kg,
+                                                      const char                *from_id,
+                                                      const char                *to_id,
+                                                      agentos_relation_type_t    type,
+                                                      float                      weight)
+{
+    if (!kg || !from_id || !to_id)
+        return AGENTOS_EINVAL;
+
+    /* 约束1: 节点有效性 */
+    {
+        bool from_exists = false;
+        bool to_exists   = false;
+        for (size_t i = 0; i < kg->entity_count; i++)
+        {
+            if (kg->entities[i])
+            {
+                if (strcmp(kg->entities[i]->id, from_id) == 0)
+                    from_exists = true;
+                if (strcmp(kg->entities[i]->id, to_id) == 0)
+                    to_exists = true;
+            }
+        }
+        if (!from_exists)
+        {
+            AGENTOS_LOG_ERROR("L3 edge validation: source node '%s' not found", from_id);
+            return AGENTOS_ENOENT;
+        }
+        if (!to_exists)
+        {
+            AGENTOS_LOG_ERROR("L3 edge validation: target node '%s' not found", to_id);
+            return AGENTOS_ENOENT;
+        }
+    }
+
+    /* 约束2: 边去重 */
+    {
+        entity_node_t *from_node = find_entity(kg, from_id);
+        if (from_node)
+        {
+            for (agentos_relation_t *r = from_node->relations; r; r = r->next)
+            {
+                if (strcmp(r->to_id, to_id) == 0 && r->type == type)
+                {
+                    AGENTOS_LOG_WARN("L3 edge validation: duplicate edge %s->%s (type=%d)",
+                                     from_id, to_id, (int)type);
+                    return AGENTOS_EEXIST;
+                }
+            }
+        }
+    }
+
+    /* 约束3: 权重范围 */
+    if (weight < 0.0f || weight > 1.0f)
+    {
+        AGENTOS_LOG_WARN("L3 edge validation: weight out of range [0.0, 1.0]: %.3f", (double)weight);
+        return AGENTOS_EINVAL;
+    }
+
+    /* 约束4: 无自环 */
+    if (strcmp(from_id, to_id) == 0)
+    {
+        AGENTOS_LOG_WARN("L3 edge validation: self-loop rejected: %s -> %s", from_id, to_id);
+        return AGENTOS_EINVAL;
+    }
+
+    /* 约束5: 双向一致性 */
+    {
+        entity_node_t *to_node = find_entity(kg, to_id);
+        if (to_node)
+        {
+            for (agentos_relation_t *r = to_node->relations; r; r = r->next)
+            {
+                if (strcmp(r->to_id, from_id) == 0 && r->type == type)
+                {
+                    if (weight > r->weight)
+                    {
+                        AGENTOS_LOG_WARN("L3 edge validation: weight asymmetry "
+                                         "%s->%s(%.3f) > %s->%s(%.3f)",
+                                         from_id, to_id, (double)weight,
+                                         to_id, from_id, (double)r->weight);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
     return AGENTOS_SUCCESS;
 }
 

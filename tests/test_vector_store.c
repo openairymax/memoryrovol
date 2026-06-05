@@ -82,7 +82,7 @@ static char *make_temp_db_path(void)
 static agentos_vector_store_t *create_test_store(char **out_db_path)
 {
     agentos_vector_store_config_t config;
-    memset(&config, 0, sizeof(config));
+    AGENTOS_MEMSET(&config, 0, sizeof(config));
     char *db_path = make_temp_db_path();
     if (!db_path)
         return NULL;

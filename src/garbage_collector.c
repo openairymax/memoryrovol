@@ -72,7 +72,7 @@ garbage_collector_t *gc_create(const gc_config_t *config)
         return NULL;
 
     gc->config = config ? *config : gc_default_config;
-    memset(&gc->stats, 0, sizeof(gc_stats_t));
+    AGENTOS_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
     gc->lock = agentos_mutex_create();
     if (!gc->lock)
     {
@@ -575,7 +575,7 @@ int gc_reset_stats(garbage_collector_t *gc)
     if (!gc)
         return AGENTOS_EINVAL;
     agentos_mutex_lock(gc->lock);
-    memset(&gc->stats, 0, sizeof(gc_stats_t));
+    AGENTOS_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
     gc->last_time_gc_ns = gc_time_ns();
     agentos_mutex_unlock(gc->lock);
     return 0;

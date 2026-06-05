@@ -112,13 +112,8 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     first_vec = NULL;
 
     // 构建候选向量矩阵
-    patterns = (float *) AGENTOS_MALLOC(candidate_count * dim * sizeof(float));
-    if (!patterns || (candidate_count > 0 && dim > 0 && candidate_count * dim / dim != candidate_count))
-    {
-        AGENTOS_LOG_ERROR("Failed to allocate patterns matrix");
-        err = AGENTOS_ENOMEM;
-        goto cleanup;
-    }
+    patterns = NULL;
+    SAFE_MALLOC_ARRAY(patterns, candidate_count * dim, sizeof(float));
 
     for (size_t i = 0; i < candidate_count; i++)
     {
@@ -141,32 +136,20 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     }
 
     // 初始状态 = 查询向量（需归一化）
-    state = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-    if (!state)
-    {
-        err = AGENTOS_ENOMEM;
-        goto cleanup;
-    }
+    state = NULL;
+    SAFE_MALLOC_ARRAY(state, dim, sizeof(float));
     memcpy(state, query_vector, dim * sizeof(float));
 
     // 迭代
-    new_state = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-    if (!new_state)
-    {
-        err = AGENTOS_ENOMEM;
-        goto cleanup;
-    }
+    new_state = NULL;
+    SAFE_MALLOC_ARRAY(new_state, dim, sizeof(float));
 
-    proj = (float *) AGENTOS_MALLOC(candidate_count * sizeof(float));
-    if (!proj)
-    {
-        err = AGENTOS_ENOMEM;
-        goto cleanup;
-    }
+    proj = NULL;
+    SAFE_MALLOC_ARRAY(proj, candidate_count, sizeof(float));
 
     for (uint32_t iter = 0; iter < net->manager.max_iterations; iter++)
     {
-        memset(proj, 0, candidate_count * sizeof(float));
+        AGENTOS_MEMSET(proj, 0, candidate_count * sizeof(float));
         for (size_t i = 0; i < candidate_count; i++)
         {
             const float *pat = patterns + i * dim;

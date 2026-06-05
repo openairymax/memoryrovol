@@ -171,7 +171,7 @@ static agentos_error_t mr_stats(agentos_memory_provider_t *provider, agentos_mem
         agentos_memoryrov_stats(impl->handle, &rov_stats);
     }
 
-    memset(out_stats, 0, sizeof(*out_stats));
+    AGENTOS_MEMSET(out_stats, 0, sizeof(*out_stats));
     snprintf(out_stats->provider_name, sizeof(out_stats->provider_name), "memoryrovol");
     snprintf(out_stats->provider_version, sizeof(out_stats->provider_version), "2.0.0");
 
@@ -327,7 +327,7 @@ __attribute__((constructor(65535))) static void memoryrovol_provider_auto_regist
     if (!impl)
         return;
 
-    memset(&provider, 0, sizeof(provider));
+    AGENTOS_MEMSET(&provider, 0, sizeof(provider));
 
     provider.name    = "memoryrovol";
     provider.version = "0.1.0";

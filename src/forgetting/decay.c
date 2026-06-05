@@ -192,7 +192,7 @@ static void init_adaptive_state(adaptive_state_t *state)
     if (!state)
         return;
 
-    memset(state, 0, sizeof(adaptive_state_t));
+    AGENTOS_MEMSET(state, 0, sizeof(adaptive_state_t));
     state->learning_rate = DEFAULT_LEARNING_RATE;
     state->enabled       = 0; /* 默认禁用 */
 }
@@ -212,7 +212,7 @@ static void record_adaptive_sample(adaptive_state_t *state, const char *record_i
     adaptive_record_t *record = &state->samples[state->sample_index];
 
     /* 记录样本数据 */
-    strncpy(record->record_id, record_id, sizeof(record->record_id) - 1);
+    AGENTOS_STRNCPY_TERM(record->record_id, record_id, sizeof(record->record_id));
     record->record_id[sizeof(record->record_id) - 1] = '\0';
     record->predicted_weight                         = predicted;
     record->actual_access_rate                       = actual_accessed ? 1.0f : 0.0f;

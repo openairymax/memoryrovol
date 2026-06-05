@@ -152,35 +152,23 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
 
     size_t result_count  = (item_count < top_k) ? item_count : top_k;
-    char **result_ids    = AGENTOS_MALLOC(result_count * sizeof(char *));
-    float *result_scores = AGENTOS_MALLOC(result_count * sizeof(float));
-    if (!result_ids || !result_scores)
-    {
-        for (size_t i = 0; i < item_count; i++)
-            AGENTOS_FREE(items[i].id);
-        AGENTOS_FREE(items);
-        if (result_ids)
-            AGENTOS_FREE(result_ids);
-        if (result_scores)
-            AGENTOS_FREE(result_scores);
-        return AGENTOS_ENOMEM;
-    }
-
+    char **result_ids    = NULL;
+    float *result_scores = NULL;
+    SAFE_MALLOC_ARRAY(result_ids, result_count, sizeof(char *));
+    SAFE_MALLOC_ARRAY(result_scores, result_count, sizeof(float));
     for (size_t i = 0; i < result_count; i++)
     {
-        result_ids[i]    = items[i].id; // 转移所有权
+        result_ids[i]    = AGENTOS_STRDUP(items[i].id);
         result_scores[i] = items[i].score;
     }
-    // 释放未使用的 items
-    for (size_t i = result_count; i < item_count; i++)
-    {
+
+    /* 清理 */
+    for (size_t i = 0; i < item_count; i++)
         AGENTOS_FREE(items[i].id);
-    }
     AGENTOS_FREE(items);
 
-    *out_record_ids = result_ids;
-    *out_scores     = result_scores;
-    *out_count      = result_count;
+    *out_ids    = result_ids;
+    *out_scores = result_scores;
     return AGENTOS_SUCCESS;
 }
 
@@ -293,19 +281,10 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
 
     size_t result_count  = (item_count < top_k) ? item_count : top_k;
-    char **result_ids    = AGENTOS_MALLOC(result_count * sizeof(char *));
-    float *result_scores = AGENTOS_MALLOC(result_count * sizeof(float));
-    if (!result_ids || !result_scores)
-    {
-        for (size_t i = 0; i < item_count; i++)
-            AGENTOS_FREE(items[i].id);
-        AGENTOS_FREE(items);
-        if (result_ids)
-            AGENTOS_FREE(result_ids);
-        if (result_scores)
-            AGENTOS_FREE(result_scores);
-        return AGENTOS_ENOMEM;
-    }
+    char **result_ids    = NULL;
+    float *result_scores = NULL;
+    SAFE_MALLOC_ARRAY(result_ids, result_count, sizeof(char *));
+    SAFE_MALLOC_ARRAY(result_scores, result_count, sizeof(float));
 
     for (size_t i = 0; i < result_count; i++)
     {

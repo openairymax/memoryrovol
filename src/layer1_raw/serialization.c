@@ -86,7 +86,7 @@ agentos_raw_metadata_t *agentos_raw_metadata_from_json(const char *json)
         cJSON_Delete(root);
         return NULL;
     }
-    memset(meta, 0, sizeof(agentos_raw_metadata_t));
+    AGENTOS_MEMSET(meta, 0, sizeof(agentos_raw_metadata_t));
 
     cJSON *item;
     item = cJSON_GetObjectItem(root, "record_id");

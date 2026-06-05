@@ -299,7 +299,7 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
     if (!json_content || !status)
         return AGENTOS_EINVAL;
 
-    memset(status, 0, sizeof(*status));
+    AGENTOS_MEMSET(status, 0, sizeof(*status));
     status->level = AGENTOS_LICENSE_INVALID;
     status->valid = 0;
 
@@ -345,9 +345,9 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
         targets[f][len] = '\0';
     }
 
-    strncpy(status->license_id, license_id, sizeof(status->license_id) - 1);
+    AGENTOS_STRNCPY_TERM(status->license_id, license_id, sizeof(status->license_id));
     status->license_id[sizeof(status->license_id) - 1] = '\0';
-    strncpy(status->customer, customer, sizeof(status->customer) - 1);
+    AGENTOS_STRNCPY_TERM(status->customer, customer, sizeof(status->customer));
     status->customer[sizeof(status->customer) - 1] = '\0';
 
     if (strlen(expires_str) > 0)
@@ -556,11 +556,11 @@ int agentos_license_init(const char *license_path)
 
     if (result != 0)
     {
-        memset(&g_license_status, 0, sizeof(g_license_status));
+        AGENTOS_MEMSET(&g_license_status, 0, sizeof(g_license_status));
         g_license_status.valid         = 0;
         g_license_status.level         = AGENTOS_LICENSE_TRIAL;
         g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
-        strncpy(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id) - 1);
+        AGENTOS_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
         g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
         time(&g_license_status.checked_at);
     }
@@ -607,8 +607,8 @@ void agentos_license_shutdown(void)
     agentos_metering_shutdown();
     crl_free_entries();
     g_license_initialized = 0;
-    memset(&g_license_status, 0, sizeof(g_license_status));
-    memset(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
+    AGENTOS_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+    AGENTOS_MEMSET(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
 #ifdef _WIN32
     DeleteCriticalSection(&g_license_cs);
 #endif
@@ -826,7 +826,7 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
     if (!line || !entry || line_len == 0)
         return AGENTOS_EINVAL;
 
-    memset(entry, 0, sizeof(*entry));
+    AGENTOS_MEMSET(entry, 0, sizeof(*entry));
 
     const char *p = line;
     while (*p == ' ' || *p == '\t')
@@ -911,12 +911,8 @@ int agentos_license_load_crl(const char *crl_path)
         valid_count = AGENTOS_CRL_MAX_ENTRIES;
     }
 
-    crl_entry_t *new_entries = (crl_entry_t *) AGENTOS_MALLOC(valid_count * sizeof(crl_entry_t));
-    if (!new_entries)
-    {
-        fclose(fp);
-        return AGENTOS_EINVAL;
-    }
+    crl_entry_t *new_entries = NULL;
+    SAFE_MALLOC_ARRAY(new_entries, valid_count, sizeof(crl_entry_t));
 
     fseek(fp, saved_pos, SEEK_SET);
     size_t entry_count = 0;
@@ -1088,7 +1084,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
     if (!result)
         return AGENTOS_EINVAL;
 
-    memset(result, 0, sizeof(*result));
+    AGENTOS_MEMSET(result, 0, sizeof(*result));
     result->status = AGENTOS_REVOCATION_UNKNOWN;
 
     if (!g_license_initialized || !g_license_status.valid)
@@ -1109,7 +1105,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
     {
         result->status       = g_revocation_ctx.cached_status;
         result->last_checked = g_revocation_ctx.last_revocation_check;
-        strncpy(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason) - 1);
+        AGENTOS_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason));
         result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
 #ifdef _WIN32
         LeaveCriticalSection(&g_license_cs);
@@ -1128,9 +1124,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
         {
             if (strcmp(g_revocation_ctx.entries[i].license_id, g_license_status.license_id) == 0)
             {
-                strncpy(result->revocation_reason,
-                        g_revocation_ctx.entries[i].reason,
-                        sizeof(result->revocation_reason) - 1);
+                AGENTOS_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.entries[i].reason, sizeof(result->revocation_reason));
                 result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
                 break;
             }
@@ -1153,7 +1147,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
 
     g_revocation_ctx.cached_status         = result->status;
     g_revocation_ctx.last_revocation_check = now;
-    strncpy(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason) - 1);
+    AGENTOS_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason));
     g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
 
 #ifdef _WIN32
@@ -1230,7 +1224,7 @@ int agentos_metering_init(void)
     if (g_metering_ctx.initialized)
         return 0;
 
-    memset(&g_metering_ctx.quota, 0, sizeof(g_metering_ctx.quota));
+    AGENTOS_MEMSET(&g_metering_ctx.quota, 0, sizeof(g_metering_ctx.quota));
 
     agentos_license_level_t level = g_license_status.level;
     metering_set_limits_for_level(level);
@@ -1245,7 +1239,7 @@ void agentos_metering_shutdown(void)
     {
         agentos_metering_persist(g_metering_ctx.persist_path);
     }
-    memset(&g_metering_ctx, 0, sizeof(g_metering_ctx));
+    AGENTOS_MEMSET(&g_metering_ctx, 0, sizeof(g_metering_ctx));
 }
 
 int agentos_metering_increment(agentos_meter_type_t type, uint64_t count)
@@ -1520,7 +1514,7 @@ int agentos_metering_reset(void)
     pthread_mutex_lock(&g_license_mutex);
 #endif
 
-    memset(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
+    AGENTOS_MEMSET(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
 
 #ifdef _WIN32
     LeaveCriticalSection(&g_license_cs);

@@ -89,9 +89,8 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
     uint32_t dim         = binder->dimension;
     size_t   result_size = (size_t) count * dim;
 
-    *out_result = (float *) AGENTOS_MALLOC(result_size * sizeof(float));
-    if (!*out_result)
-        return AGENTOS_ENOMEM;
+    *out_result = NULL;
+    SAFE_MALLOC_ARRAY(*out_result, result_size, sizeof(float));
 
     if (binder->bind_matrices && binder->Q)
     {

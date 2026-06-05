@@ -206,9 +206,8 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         return AGENTOS_SUCCESS;
     }
 
-    edge_t *edges = (edge_t *)AGENTOS_MALLOC(num_edges * sizeof(edge_t));
-    if (!edges)
-        return AGENTOS_ENOMEM;
+    edge_t *edges = NULL;
+    SAFE_MALLOC_ARRAY(edges, num_edges, sizeof(edge_t));
 
     size_t e = 0;
     for (size_t i = 0; i < count; i++)
@@ -224,12 +223,8 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
 
     qsort(edges, num_edges, sizeof(edge_t), edge_compare);
 
-    uf_node_t *uf = (uf_node_t *)AGENTOS_MALLOC(count * sizeof(uf_node_t));
-    if (!uf)
-    {
-        AGENTOS_FREE(edges);
-        return AGENTOS_ENOMEM;
-    }
+    uf_node_t *uf = NULL;
+    SAFE_MALLOC_ARRAY(uf, count, sizeof(uf_node_t));
 
     for (size_t i = 0; i < count; i++)
     {

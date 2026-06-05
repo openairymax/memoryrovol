@@ -64,7 +64,7 @@ agentos_error_t layer1_raw_ensure_directory_exists(const char *path)
     char  buffer[MAX_FILE_PATH_LENGTH];
     char *p = buffer;
 
-    strncpy(buffer, path, sizeof(buffer) - 1);
+    AGENTOS_STRNCPY_TERM(buffer, path, sizeof(buffer));
     buffer[sizeof(buffer) - 1] = '\0';
 
     while (*p != '\0')

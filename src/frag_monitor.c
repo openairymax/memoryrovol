@@ -162,7 +162,7 @@ void frag_monitor_reset_stats(frag_monitor_t *monitor)
 {
     if (!monitor)
         return;
-    memset(&monitor->stats, 0, sizeof(frag_monitor_stats_t));
+    AGENTOS_MEMSET(&monitor->stats, 0, sizeof(frag_monitor_stats_t));
     monitor->alert_count    = 0;
     monitor->critical_count = 0;
 }

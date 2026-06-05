@@ -323,7 +323,12 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
     }
 
     size_t count = (size_t) cJSON_GetArraySize(embedding_arr);
-    float *emb   = (float *) AGENTOS_MALLOC(count * sizeof(float));
+    if (count > SIZE_MAX / sizeof(float)) {
+        cJSON_Delete(root);
+        AGENTOS_FREE(chunk.data);
+        return 0;
+    }
+    float *emb   = (float *) agentos_malloc_array(count, sizeof(float));
 
     if (emb)
     {
@@ -436,7 +441,13 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
 
     size_t count = cJSON_GetArraySize(embedding_arr);
-    float *emb   = (float *) AGENTOS_MALLOC(count * sizeof(float));
+    if (count > SIZE_MAX / sizeof(float))
+    {
+        cJSON_Delete(root);
+        AGENTOS_FREE(chunk.data);
+        return 0;
+    }
+    float *emb   = (float *) agentos_malloc_array(count, sizeof(float));
 
     if (emb)
     {
@@ -688,12 +699,9 @@ static size_t generate_onnx_embedding(const char *text, float **out_embedding, i
             goto onnx_fallback;
         }
 
-        float *emb = (float *) AGENTOS_MALLOC(dimension * sizeof(float));
+        float *emb = (float *) agentos_malloc_array(dimension, sizeof(float));
         if (emb)
         {
-            size_t model_dim = (size_t) dimension;
-            if (model_dim > (size_t) dimension)
-                model_dim = (size_t) dimension;
             memcpy(emb, output_data, model_dim * sizeof(float));
 
             float norm = 0.0f;

@@ -260,7 +260,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
         return AGENTOS_ENOMEM;
     }
 
-    strncpy(engine->inner->storage_path, config->storage_path, sizeof(engine->inner->storage_path) - 1);
+    AGENTOS_STRNCPY_TERM(engine->inner->storage_path, config->storage_path, sizeof(engine->inner->storage_path));
     engine->inner->storage_path[sizeof(engine->inner->storage_path) - 1] = '\0';
 
     agentos_error_t dir_result = layer1_raw_ensure_directory_exists(config->storage_path);

@@ -14,6 +14,12 @@ set(MEMORYROVOL_TEST_TARGETS
     test_license
     test_license_gating
     test_vector_store
+    test_full_stack_integration
+    test_l1_throughput_bench
+    test_l2_embedding_recall
+    test_l3_graph_perf
+    test_l4_clustering_quality
+    test_encoding_contracts
 )
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)
@@ -66,6 +72,12 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
     
     if(UNIX)
         target_link_libraries(${test} PRIVATE m)
+    endif()
+    
+    # 吞吐基准测试需要 zlib (压缩比验证)
+    if(${test} STREQUAL "test_l1_throughput_bench")
+        find_package(ZLIB REQUIRED)
+        target_link_libraries(${test} PRIVATE ZLIB::ZLIB)
     endif()
     
     if(UNIX AND NOT APPLE)

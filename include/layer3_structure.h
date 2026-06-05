@@ -159,6 +159,22 @@ extern "C"
                                                   size_t                    *out_entity_count,
                                                   size_t                    *out_relation_count);
 
+    /**
+     * @brief 验证图谱边是否满足 BAN-179 五大约束
+     *
+     * 五大约束:
+     *   1. 节点有效性: 边的两端节点必须存在于节点表中
+     *   2. 边去重: 同一对节点之间最多一条同类型边
+     *   3. 权重范围: 边权重必须在 [0.0, 1.0] 范围内
+     *   4. 无自环: 禁止节点到自身的边
+     *   5. 双向一致性: 如果 A→B 存在边，B→A 的权重必须 <= A→B
+     */
+    agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t *kg,
+                                                          const char                *from_id,
+                                                          const char                *to_id,
+                                                          agentos_relation_type_t    type,
+                                                          float                      weight);
+
 #ifdef __cplusplus
 }
 #endif

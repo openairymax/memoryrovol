@@ -139,7 +139,7 @@ int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, co
     }
 
     bm25_doc_t *doc = &idx->docs[idx->doc_count];
-    memset(doc, 0, sizeof(bm25_doc_t));
+    AGENTOS_MEMSET(doc, 0, sizeof(bm25_doc_t));
     doc->doc_id = AGENTOS_STRDUP(doc_id);
     if (!doc->doc_id)
         return AGENTOS_EINVAL;
@@ -268,6 +268,10 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
         }
     }
 
+    if (n > SIZE_MAX / sizeof(size_t)) {
+        AGENTOS_FREE(scores);
+        return AGENTOS_E_OVERFLOW;
+    }
     size_t *ranked = AGENTOS_MALLOC(n * sizeof(size_t));
     if (!ranked)
     {

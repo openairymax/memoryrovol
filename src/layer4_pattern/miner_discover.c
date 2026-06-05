@@ -88,13 +88,8 @@ agentos_error_t miner_discover_patterns(const int *labels, size_t n,
     if (top_k > 0 && top_k < result_count)
         result_count = top_k;
 
-    miner_pattern_info_t *result =
-        (miner_pattern_info_t *)AGENTOS_MALLOC(result_count * sizeof(miner_pattern_info_t));
-    if (!result)
-    {
-        AGENTOS_FREE(info);
-        return AGENTOS_ENOMEM;
-    }
+    miner_pattern_info_t *result = NULL;
+    SAFE_MALLOC_ARRAY(result, result_count, sizeof(miner_pattern_info_t));
 
     memcpy(result, info, result_count * sizeof(miner_pattern_info_t));
     AGENTOS_FREE(info);

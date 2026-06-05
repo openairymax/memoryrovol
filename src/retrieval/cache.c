@@ -79,7 +79,7 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
     cache->enable_lfu   = 0; /* 默认不启用LFU */
 
     /* 初始化统计信息 */
-    memset(&cache->stats, 0, sizeof(cache_stats_t));
+    AGENTOS_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
     cache->stats.last_stats_reset = agentos_time_monotonic_ns();
 
     cache->lock = agentos_mutex_create();
@@ -244,12 +244,8 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
             }
 
             /* 复制结果 */
-            char **ids = (char **) AGENTOS_MALLOC(node->result_count * sizeof(char *));
-            if (!ids)
-            {
-                agentos_mutex_unlock(cache->lock);
-                return AGENTOS_ENOMEM;
-            }
+            char **ids = NULL;
+            SAFE_MALLOC_ARRAY(ids, node->result_count, sizeof(char *));
             for (size_t i = 0; i < node->result_count; i++)
             {
                 ids[i] = AGENTOS_STRDUP(node->result_ids[i]);
@@ -311,14 +307,9 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
             for (size_t i = 0; i < node->result_count; i++)
                 AGENTOS_FREE(node->result_ids[i]);
             AGENTOS_FREE(node->result_ids);
-            // 复制新结�?
-            node->result_ids = (char **) AGENTOS_MALLOC(result_count * sizeof(char *));
-            if (!node->result_ids)
-            {
-                node->result_count = 0;
-                agentos_mutex_unlock(cache->lock);
-                return AGENTOS_ENOMEM;
-            }
+            // 复制新结?
+            node->result_ids = NULL;
+            SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
             for (size_t i = 0; i < result_count; i++)
             {
                 node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
@@ -356,14 +347,8 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
         agentos_mutex_unlock(cache->lock);
         return AGENTOS_ENOMEM;
     }
-    node->result_ids = (char **) AGENTOS_MALLOC(result_count * sizeof(char *));
-    if (!node->result_ids)
-    {
-        AGENTOS_FREE(node->key);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_ENOMEM;
-    }
+    node->result_ids = NULL;
+    SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
     for (size_t i = 0; i < result_count; i++)
     {
         node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
@@ -465,7 +450,7 @@ agentos_error_t agentos_retrieval_cache_reset_stats(agentos_retrieval_cache_t *c
         return AGENTOS_EINVAL;
 
     agentos_mutex_lock(cache->lock);
-    memset(&cache->stats, 0, sizeof(cache_stats_t));
+    AGENTOS_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
     cache->stats.last_stats_reset = agentos_time_monotonic_ns();
     agentos_mutex_unlock(cache->lock);
 

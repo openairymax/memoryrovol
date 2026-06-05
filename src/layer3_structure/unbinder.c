@@ -51,16 +51,16 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
 {
     if (mat)
     {
-        float *gk = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-        float *gu = (float *) AGENTOS_MALLOC(dim * sizeof(float));
+        float *gk = (float *) agentos_malloc_array(dim, sizeof(float));
+        float *gu = (float *) agentos_malloc_array(dim, sizeof(float));
         if (!gk || !gu)
         {
             AGENTOS_FREE(gk);
             AGENTOS_FREE(gu);
-            memset(out, 0, dim * sizeof(float));
+            AGENTOS_MEMSET(out, 0, dim * sizeof(float));
             return;
         }
-        memset(gk, 0, dim * sizeof(float));
+        AGENTOS_MEMSET(gk, 0, dim * sizeof(float));
         for (size_t i = 0; i < dim; i++)
         {
             for (size_t j = 0; j < dim; j++)
@@ -132,16 +132,11 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
     if (known_count != 1)
         return AGENTOS_ENOTSUP;
 
-    float **results = (float **) AGENTOS_MALLOC(sizeof(float *));
-    if (!results)
-        return AGENTOS_ENOMEM;
+    float **results = NULL;
+    SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
 
-    float *unknown = (float *) AGENTOS_MALLOC(dim * sizeof(float));
-    if (!unknown)
-    {
-        AGENTOS_FREE(results);
-        return AGENTOS_ENOMEM;
-    }
+    float *unknown = NULL;
+    SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
 
     agentos_mutex_lock(unbinder->lock);
 
@@ -153,22 +148,23 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
     {
         if (Q == 1 && binder->bind_matrices)
         {
-            float *g_output = (float *) AGENTOS_MALLOC(dim * sizeof(float));
+            float *g_output = (float *) agentos_malloc_array(dim, sizeof(float));
             if (!g_output)
-            {
-                memset(unknown, 0, dim * sizeof(float));
-            }
-            else
-            {
-                memset(g_output, 0, dim * sizeof(float));
-                binder->bind_matrices(binder, known_vectors[0], g_output);
-                unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
-                AGENTOS_FREE(g_output);
+                {
+                    AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
+                }
+                else
+                {
+                    AGENTOS_MEMSET(g_output, 0, dim * sizeof(float));
+                    binder->bind_matrices(binder, known_vectors[0], g_output);
+                    unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
+                    AGENTOS_FREE(g_output);
+                }
             }
         }
         else
         {
-            memset(unknown, 0, dim * sizeof(float));
+            AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
         }
     }
 

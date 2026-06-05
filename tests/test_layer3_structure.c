@@ -240,10 +240,151 @@ TEST(kg_relation_types)
     agentos_knowledge_graph_destroy(kg);
 }
 
+/* === BAN-179: L3 图谱边五大约束验证 === */
+
+TEST(kg_validate_edge_self_loop)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "X");
+
+    /* 约束4: 无自环 — 应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "X", "X", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(kg_validate_edge_weight_range)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "A");
+    agentos_knowledge_graph_add_entity(kg, "B");
+
+    /* 约束3: 权重范围 — 负数应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, -0.1f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    /* 约束3: 权重范围 — 超1.0应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 1.5f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    /* 约束3: 权重范围 — 0.0~1.0应通过 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(kg_validate_edge_node_validity)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "A");
+
+    /* 约束1: 节点有效性 — 目标节点不存在应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "NONEXIST", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    /* 约束1: 节点有效性 — 源节点不存在应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "NONEXIST", "A", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    /* 约束1: 节点有效性 — 两节点都存在应通过 */
+    agentos_knowledge_graph_add_entity(kg, "B");
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(kg_validate_edge_dedup)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "A");
+    agentos_knowledge_graph_add_entity(kg, "B");
+
+    /* 约束2: 边去重 — 首次添加应通过 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    /* 添加同类型边 */
+    agentos_knowledge_graph_add_relation(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
+
+    /* 约束2: 边去重 — 同类型重复应拒绝 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.8f);
+    ASSERT_EQ(rc != AGENTOS_SUCCESS, true);
+
+    /* 约束2: 边去重 — 不同类型应通过 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_SIMILAR_TO, 0.5f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(kg_validate_edge_bidi_consistency)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "A");
+    agentos_knowledge_graph_add_entity(kg, "B");
+
+    /* 添加 A->B 权重 0.3 */
+    agentos_knowledge_graph_add_relation(kg, "A", "B", AGENTOS_RELATION_BEFORE, 0.3f);
+
+    /* 约束5: 双向一致性 — B->A 权重 0.5 > A->B 权重 0.3，应通过（仅警告） */
+    rc = agentos_knowledge_graph_validate_edge(kg, "B", "A", AGENTOS_RELATION_BEFORE, 0.5f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    /* 约束5: 双向一致性 — B->A 权重 0.2 <= A->B 权重 0.3，应通过 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "B", "A", AGENTOS_RELATION_BEFORE, 0.2f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
+TEST(kg_validate_edge_all_constraints_pass)
+{
+    agentos_knowledge_graph_t *kg = NULL;
+    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
+    if (rc != AGENTOS_SUCCESS || !kg)
+        return;
+
+    agentos_knowledge_graph_add_entity(kg, "X");
+    agentos_knowledge_graph_add_entity(kg, "Y");
+    agentos_knowledge_graph_add_entity(kg, "Z");
+
+    /* 所有约束满足: 有效节点、无自环、权重合理、无重复、无反向边 */
+    rc = agentos_knowledge_graph_validate_edge(kg, "X", "Y", AGENTOS_RELATION_CAUSES, 0.7f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    rc = agentos_knowledge_graph_validate_edge(kg, "Y", "Z", AGENTOS_RELATION_SIMILAR_TO, 1.0f);
+    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+
+    agentos_knowledge_graph_destroy(kg);
+}
+
 TEST(relation_encode_event_basic)
 {
     agentos_relation_encoder_t encoder;
-    memset(&encoder, 0, sizeof(encoder));
+    AGENTOS_MEMSET(&encoder, 0, sizeof(encoder));
     ASSERT_NOT_NULL(&encoder);
 }
 
@@ -270,6 +411,12 @@ int main(void)
     RUN_TEST(kg_stats);
     RUN_TEST(kg_null_params);
     RUN_TEST(kg_relation_types);
+    RUN_TEST(kg_validate_edge_self_loop);
+    RUN_TEST(kg_validate_edge_weight_range);
+    RUN_TEST(kg_validate_edge_node_validity);
+    RUN_TEST(kg_validate_edge_dedup);
+    RUN_TEST(kg_validate_edge_bidi_consistency);
+    RUN_TEST(kg_validate_edge_all_constraints_pass);
     RUN_TEST(relation_encode_event_basic);
     RUN_TEST(relation_encode_event_multi_relation);
     RUN_TEST(relation_encode_event_null_params);

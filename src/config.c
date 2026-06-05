@@ -214,7 +214,7 @@ void agentos_memoryrov_config_free(agentos_memoryrov_config_t *cfg)
     AGENTOS_FREE(cfg->pattern_storage_path);
     AGENTOS_FREE(cfg->embedding_model);
     AGENTOS_FREE(cfg->llm_model);
-    memset(cfg, 0, sizeof(agentos_memoryrov_config_t));
+    AGENTOS_MEMSET(cfg, 0, sizeof(agentos_memoryrov_config_t));
 }
 
 agentos_error_t agentos_memoryrov_config_default(agentos_memoryrov_config_t **out_config)
