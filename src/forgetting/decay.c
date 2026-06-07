@@ -304,7 +304,7 @@ static float adapt_lambda(agentos_forgetting_engine_t *engine)
     else
     {
         /* 移动历史记录 */
-        memmove(state->lambda_history, state->lambda_history + 1, 99 * sizeof(float));
+        agentos_memmove_s(state->lambda_history, 100 * sizeof(float), state->lambda_history + 1, 99 * sizeof(float));
         state->lambda_history[99] = new_lambda;
     }
 

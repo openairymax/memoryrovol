@@ -248,7 +248,7 @@ agentos_error_t agentos_vector_store_get(agentos_vector_store_t *store,
                 return AGENTOS_ENOMEM;
             }
 
-            memcpy(*out_vector, blob, expected_bytes);
+            AGENTOS_MEMCPY_SAFE(*out_vector, blob, expected_bytes, expected_bytes);
             *out_dim = (size_t) dim;
 
             sqlite3_finalize(stmt);

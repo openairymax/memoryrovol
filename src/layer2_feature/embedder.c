@@ -62,7 +62,7 @@ static size_t write_callback(void *contents, size_t size, size_t nmemb, void *us
         return 0;
     }
     mem->data = ptr;
-    memcpy(&(mem->data[mem->size]), contents, realsize);
+    AGENTOS_MEMCPY_SAFE(&(mem->data[mem->size]), contents, realsize, realsize);
     mem->size += realsize;
     mem->data[mem->size] = 0;
     return realsize;
@@ -702,7 +702,7 @@ static size_t generate_onnx_embedding(const char *text, float **out_embedding, i
         float *emb = (float *) agentos_malloc_array(dimension, sizeof(float));
         if (emb)
         {
-            memcpy(emb, output_data, model_dim * sizeof(float));
+            AGENTOS_MEMCPY_SAFE(emb, output_data, model_dim * sizeof(float), dimension * sizeof(float));
 
             float norm = 0.0f;
             for (int i = 0; i < dimension; i++)

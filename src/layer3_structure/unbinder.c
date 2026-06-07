@@ -134,9 +134,15 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
 
     float **results = NULL;
     SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
+    if (!results)
+        return AGENTOS_ENOMEM;
 
     float *unknown = NULL;
     SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
+    if (!unknown) {
+        AGENTOS_FREE(results);
+        return AGENTOS_ENOMEM;
+    }
 
     agentos_mutex_lock(unbinder->lock);
 
@@ -150,16 +156,15 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
         {
             float *g_output = (float *) agentos_malloc_array(dim, sizeof(float));
             if (!g_output)
-                {
-                    AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
-                }
-                else
-                {
-                    AGENTOS_MEMSET(g_output, 0, dim * sizeof(float));
-                    binder->bind_matrices(binder, known_vectors[0], g_output);
-                    unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
-                    AGENTOS_FREE(g_output);
-                }
+            {
+                AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
+            }
+            else
+            {
+                AGENTOS_MEMSET(g_output, 0, dim * sizeof(float));
+                binder->bind_matrices(binder, known_vectors[0], g_output);
+                unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
+                AGENTOS_FREE(g_output);
             }
         }
         else

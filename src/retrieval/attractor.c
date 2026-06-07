@@ -131,14 +131,14 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
             err = AGENTOS_EINVAL;
             goto cleanup;
         }
-        memcpy(patterns + i * dim, vec->data, dim * sizeof(float));
+        AGENTOS_MEMCPY_SAFE(patterns + i * dim, vec->data, dim * sizeof(float), dim * sizeof(float));
         agentos_feature_vector_free(vec);
     }
 
     // 初始状态 = 查询向量（需归一化）
     state = NULL;
     SAFE_MALLOC_ARRAY(state, dim, sizeof(float));
-    memcpy(state, query_vector, dim * sizeof(float));
+    AGENTOS_MEMCPY_SAFE(state, query_vector, dim * sizeof(float), dim * sizeof(float));
 
     // 迭代
     new_state = NULL;
@@ -179,7 +179,7 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
             float d = state[j] - new_state[j];
             diff += d * d;
         }
-        memcpy(state, new_state, dim * sizeof(float));
+        AGENTOS_MEMCPY_SAFE(state, new_state, dim * sizeof(float), dim * sizeof(float));
         if (diff < net->manager.tolerance)
             break;
     }

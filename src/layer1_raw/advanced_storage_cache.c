@@ -63,7 +63,7 @@ cache_entry_t *advanced_cache_entry_create(const char             *id,
         return NULL;
     }
 
-    memcpy(entry->data, data, data_size);
+    AGENTOS_MEMCPY_SAFE(entry->data, data, data_size, data_size);
     entry->data_size        = data_size;
     entry->compressed_size  = data_size;
     entry->access_count     = 1;

@@ -171,7 +171,7 @@ agentos_error_t agentos_rule_generator_from_cluster(agentos_rule_generator_t *ge
                     char  *rule     = AGENTOS_MALLOC(json_len + 1);
                     if (rule)
                     {
-                        memcpy(rule, json_start, json_len);
+                        AGENTOS_MEMCPY_SAFE(rule, json_start, json_len, json_len + 1);
                         rule[json_len] = '\0';
                         *out_rule      = rule;
                         gen->rule_count++;

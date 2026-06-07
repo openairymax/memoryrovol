@@ -527,7 +527,7 @@ agentos_error_t agentos_layer1_raw_write_async_production(
         return AGENTOS_ENOMEM;
     }
 
-    memcpy(request->data, data, len);
+    AGENTOS_MEMCPY_SAFE(request->data, data, len, len);
     request->data_len     = len;
     request->timestamp_ns = agentos_get_monotonic_time_ns();
     request->retry_count  = 0;

@@ -50,7 +50,7 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
         return AGENTOS_EIO;
     }
 
-    // 创建�?
+    // 创建表
     const char *create_sql = "CREATE TABLE IF NOT EXISTS raw_metadata ("
                              "record_id TEXT PRIMARY KEY,"
                              "timestamp INTEGER,"
@@ -59,7 +59,13 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
                              "last_access INTEGER,"
                              "source TEXT,"
                              "trace_id TEXT,"
-                             "tags TEXT"
+                             "tags TEXT,"
+                             "content_type TEXT,"
+                             "created_ns INTEGER,"
+                             "modified_ns INTEGER,"
+                             "data_size INTEGER,"
+                             "importance REAL DEFAULT 1.0,"
+                             "tags_json TEXT"
                              ");"
                              "CREATE INDEX IF NOT EXISTS idx_timestamp ON raw_metadata(timestamp);"
                              "CREATE INDEX IF NOT EXISTS idx_source ON raw_metadata(source);"
@@ -374,8 +380,9 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
     }
 
     meta->record_id    = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 0));
-    meta->source       = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 1));
-    meta->content_type = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 2));
+    meta->source       = AGENTOS_STRDUP(
+        sqlite3_column_text(stmt, 1) ? (const char *) sqlite3_column_text(stmt, 1) : "");
+    meta->timestamp    = (uint64_t) sqlite3_column_int64(stmt, 2);
     meta->created_ns   = (uint64_t) sqlite3_column_int64(stmt, 3);
     meta->modified_ns  = (uint64_t) sqlite3_column_int64(stmt, 4);
     meta->last_access  = (uint64_t) sqlite3_column_int64(stmt, 5);
@@ -383,10 +390,12 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
     meta->data_len     = (size_t) sqlite3_column_int64(stmt, 7);
     meta->access_count = (uint32_t) sqlite3_column_int(stmt, 8);
     meta->importance   = sqlite3_column_double(stmt, 9);
-    meta->trace_id     = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 10));
-    meta->tags_json    = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 11));
+    meta->trace_id     = AGENTOS_STRDUP(
+        sqlite3_column_text(stmt, 10) ? (const char *) sqlite3_column_text(stmt, 10) : "");
+    meta->tags_json    = AGENTOS_STRDUP(
+        sqlite3_column_text(stmt, 11) ? (const char *) sqlite3_column_text(stmt, 11) : "");
 
-    if (!meta->record_id || !meta->source || !meta->content_type || !meta->trace_id || !meta->tags_json)
+    if (!meta->record_id || !meta->source || !meta->trace_id || !meta->tags_json)
     {
         agentos_raw_metadata_free(meta);
         sqlite3_finalize(stmt);

@@ -161,7 +161,7 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
             AGENTOS_FREE(data);
             return AGENTOS_ENOMEM;
         }
-        memcpy(new_text, data, len);
+        AGENTOS_MEMCPY_SAFE(new_text, data, len, len + 1);
         new_text[len] = '\0';
         AGENTOS_FREE(data);
         text = new_text;

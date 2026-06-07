@@ -73,7 +73,7 @@ async_operation_t *advanced_async_op_create(async_operation_type_t type,
             AGENTOS_LOG_ERROR("Failed to allocate async operation input data");
             return NULL;
         }
-        memcpy(op->input_data, data, data_size);
+        AGENTOS_MEMCPY_SAFE(op->input_data, data, data_size, data_size);
         op->input_size = data_size;
     }
 

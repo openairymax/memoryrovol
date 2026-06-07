@@ -91,6 +91,8 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
 
     *out_result = NULL;
     SAFE_MALLOC_ARRAY(*out_result, result_size, sizeof(float));
+    if (!*out_result)
+        return AGENTOS_ENOMEM;
 
     if (binder->bind_matrices && binder->Q)
     {
@@ -141,7 +143,7 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
             const float *v = vectors[i];
             if (!v)
                 continue;
-            memcpy((*out_result) + i * dim, v, dim * sizeof(float));
+            AGENTOS_MEMCPY_SAFE((*out_result) + i * dim, v, dim * sizeof(float), dim * sizeof(float));
         }
     }
 

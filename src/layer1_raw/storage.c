@@ -308,7 +308,7 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
         char *id = (char *) AGENTOS_MALLOC(name_len - 3);
         if (!id)
             continue;
-        memcpy(id, name, name_len - 4);
+        AGENTOS_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
         if (!is_path_component_safe(id))
@@ -357,7 +357,7 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
         char *id = (char *) AGENTOS_MALLOC(name_len - 3);
         if (!id)
             continue;
-        memcpy(id, name, name_len - 4);
+        AGENTOS_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
         if (!is_path_component_safe(id))

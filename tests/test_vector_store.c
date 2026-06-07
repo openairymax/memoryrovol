@@ -9,6 +9,7 @@
  */
 
 #include "vector_store.h"
+#include "memory_compat.h"
 
 #include <assert.h>
 #include <math.h>

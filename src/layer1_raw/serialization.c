@@ -164,7 +164,12 @@ agentos_error_t agentos_layer1_raw_serialize(
     p[2]             = (meta_len_u32 >> 8) & 0xFF;
     p[3]             = meta_len_u32 & 0xFF;
 
-    size_t total_len = sizeof(uint32_t) + meta_len + data_len;
+    size_t total_len = (size_t) sizeof(uint32_t) + meta_len + data_len;
+    /* Check for integer overflow */
+    if (total_len < meta_len || total_len < data_len) {
+        AGENTOS_FREE(meta_json);
+        return AGENTOS_EINVAL;
+    }
     void  *buf       = AGENTOS_MALLOC(total_len);
     if (!buf)
     {
@@ -172,9 +177,9 @@ agentos_error_t agentos_layer1_raw_serialize(
         return AGENTOS_ENOMEM;
     }
 
-    memcpy(buf, &meta_len_be, sizeof(uint32_t));
-    memcpy((char *) buf + sizeof(uint32_t), meta_json, meta_len);
-    memcpy((char *) buf + sizeof(uint32_t) + meta_len, data, data_len);
+    AGENTOS_MEMCPY_SAFE(buf, &meta_len_be, sizeof(uint32_t), sizeof(uint32_t));
+    AGENTOS_MEMCPY_SAFE((char *) buf + sizeof(uint32_t), meta_json, meta_len, meta_len);
+    AGENTOS_MEMCPY_SAFE((char *) buf + sizeof(uint32_t) + meta_len, data, data_len, data_len);
 
     AGENTOS_FREE(meta_json);
     *out_bytes = buf;
@@ -199,7 +204,7 @@ agentos_error_t agentos_layer1_raw_deserialize(
         return AGENTOS_EINVAL;
 
     uint32_t meta_len_be;
-    memcpy(&meta_len_be, bytes, sizeof(uint32_t));
+    AGENTOS_MEMCPY_SAFE(&meta_len_be, bytes, sizeof(uint32_t), sizeof(uint32_t));
     unsigned char *bp = (unsigned char *) &meta_len_be;
     uint32_t       meta_len =
         ((uint32_t) bp[0] << 24) | ((uint32_t) bp[1] << 16) | ((uint32_t) bp[2] << 8) | (uint32_t) bp[3];
@@ -210,7 +215,7 @@ agentos_error_t agentos_layer1_raw_deserialize(
     char       *meta_json_copy = (char *) AGENTOS_MALLOC(meta_len + 1);
     if (!meta_json_copy)
         return AGENTOS_ENOMEM;
-    memcpy(meta_json_copy, meta_json, meta_len);
+    AGENTOS_MEMCPY_SAFE(meta_json_copy, meta_json, meta_len, meta_len + 1);
     meta_json_copy[meta_len] = '\0';
 
     agentos_raw_metadata_t *meta = agentos_raw_metadata_from_json(meta_json_copy);
@@ -225,7 +230,7 @@ agentos_error_t agentos_layer1_raw_deserialize(
         agentos_raw_metadata_free(meta);
         return AGENTOS_ENOMEM;
     }
-    memcpy(data, (const char *) bytes + sizeof(uint32_t) + meta_len, data_len);
+    AGENTOS_MEMCPY_SAFE(data, (const char *) bytes + sizeof(uint32_t) + meta_len, data_len, data_len);
 
     *out_meta     = meta;
     *out_data     = data;

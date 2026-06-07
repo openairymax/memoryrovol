@@ -91,7 +91,7 @@ agentos_error_t miner_discover_patterns(const int *labels, size_t n,
     miner_pattern_info_t *result = NULL;
     SAFE_MALLOC_ARRAY(result, result_count, sizeof(miner_pattern_info_t));
 
-    memcpy(result, info, result_count * sizeof(miner_pattern_info_t));
+    AGENTOS_MEMCPY_SAFE(result, info, result_count * sizeof(miner_pattern_info_t), result_count * sizeof(miner_pattern_info_t));
     AGENTOS_FREE(info);
 
     *out_patterns = result;

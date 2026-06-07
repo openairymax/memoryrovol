@@ -179,7 +179,7 @@ agentos_error_t agentos_sequence_get_position(agentos_sequence_encoder_t *enc, s
     size_t dim = enc->binder->dimension;
     float *vec = NULL;
     SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
-    memcpy(vec, enc->position_vectors[index], dim * sizeof(float));
+    AGENTOS_MEMCPY_SAFE(vec, enc->position_vectors[index], dim * sizeof(float), dim * sizeof(float));
 
     *out_vec = vec;
     return AGENTOS_SUCCESS;

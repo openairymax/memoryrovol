@@ -40,15 +40,16 @@ if(TARGET agentos_common)
     set(TEST_LINK_LIBS agentos_memoryrovol agentos_common agentos_coreloopthree)
 else()
     # 独立构建：使用手动路径
-    if(AGENTOS_ROOT AND EXISTS "${AGENTOS_ROOT}/agentos")
+    if(AGENTOS_ROOT AND EXISTS "${AGENTOS_ROOT}/AgentOS/agentos")
         set(TEST_EXTRA_INCLUDE_DIRS
-            ${AGENTOS_ROOT}/agentos/commons/utils/memory/include
-            ${AGENTOS_ROOT}/agentos/commons/utils/string/include
-            ${AGENTOS_ROOT}/agentos/commons/platform/include
-            ${AGENTOS_ROOT}/agentos/commons/utils/error/include
-            ${AGENTOS_ROOT}/agentos/atoms/corekern/include
-            ${AGENTOS_ROOT}/agentos/atoms/coreloopthree/include
-            ${AGENTOS_ROOT}/agentos/atoms/coreloopthree/src/cognition
+            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/memory/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/string/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/commons/platform/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/error/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/compat/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/corekern/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/coreloopthree/include
+            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/coreloopthree/src/cognition
         )
     endif()
     set(TEST_LINK_LIBS agentos_memoryrovol)

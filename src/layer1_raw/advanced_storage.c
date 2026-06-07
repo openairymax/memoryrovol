@@ -322,12 +322,12 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
             AGENTOS_FREE(tag);
         return AGENTOS_ENOMEM;
     }
-    memcpy(stored_data, encrypted_data, encrypted_len);
+    AGENTOS_MEMCPY_SAFE(stored_data, encrypted_data, encrypted_len, encrypted_len);
     uint32_t tag_len_u32 = (uint32_t) tag_len;
-    memcpy((uint8_t *) stored_data + encrypted_len, &tag_len_u32, 4);
+    AGENTOS_MEMCPY_SAFE((uint8_t *) stored_data + encrypted_len, &tag_len_u32, 4, 4);
     if (tag && tag_len > 0)
     {
-        memcpy((uint8_t *) stored_data + encrypted_len + 4, tag, tag_len);
+        AGENTOS_MEMCPY_SAFE((uint8_t *) stored_data + encrypted_len + 4, tag, tag_len, tag_len);
     }
     AGENTOS_FREE(encrypted_data);
     if (tag)
@@ -384,7 +384,7 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
         return AGENTOS_EINVAL;
     }
     uint32_t stored_tag_len = 0;
-    memcpy(&stored_tag_len, (uint8_t *) encrypted_data + encrypted_len - 4, 4);
+    AGENTOS_MEMCPY_SAFE(&stored_tag_len, (uint8_t *) encrypted_data + encrypted_len - 4, 4, sizeof(uint32_t));
     if (stored_tag_len > encrypted_len - 4)
     {
         AGENTOS_LOG_ERROR("Invalid tag length %u exceeds data size %zu", stored_tag_len, encrypted_len);

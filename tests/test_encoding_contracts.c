@@ -15,6 +15,8 @@
  */
 
 #include "memoryrovol.h"
+#include "memoryrovol_internal.h"
+#include "memory_compat.h"
 #include "layer1_raw.h"
 #include "layer2_feature.h"
 #include "layer3_structure.h"
@@ -287,8 +289,8 @@ int test_contract_l4_distance_matrix_dimension(void)
     if (features)
     {
         for (size_t i = 0; i < feature_count; i++)
-            free(features[i]);
-        free(features);
+            AGENTOS_FREE(features[i]);
+        AGENTOS_FREE(features);
     }
 
     agentos_persistence_calculator_destroy(calc);
@@ -334,9 +336,9 @@ int test_contract_l4_symmetric_matrix(void)
                    i, features[i]->dimension,
                    features[i]->birth, features[i]->death,
                    features[i]->persistence);
-            free(features[i]);
+            AGENTOS_FREE(features[i]);
         }
-        free(features);
+        AGENTOS_FREE(features);
     }
 
     agentos_persistence_calculator_destroy(calc);
@@ -377,7 +379,7 @@ int test_contract_l1_write_atomicity(void)
     {
         TEST_ASSERT(memcmp(out_data, data, strlen(data)) == 0,
                     "Data content should be identical");
-        free(out_data);
+        AGENTOS_FREE(out_data);
     }
 
     /* 删除后不应可读 */
@@ -389,7 +391,7 @@ int test_contract_l1_write_atomicity(void)
                 "Deleted record should not be readable");
 
     if (out_data)
-        free(out_data);
+        AGENTOS_FREE(out_data);
 
     agentos_layer1_raw_destroy(l1);
     TEST_PASS("contract_l1_write_atomicity");
@@ -450,7 +452,7 @@ int test_contract_l2_vector_dimension(void)
     {
         printf("  INFO: L2 vector dimension: %zu (expected 256)\n", dim);
         TEST_ASSERT(dim == 256, "Vector dimension should match configuration (256)");
-        free(vector);
+        AGENTOS_FREE(vector);
     }
 
     agentos_layer2_feature_destroy(l2);
@@ -490,11 +492,11 @@ int test_contract_end_to_end(void)
     {
         for (size_t i = 0; i < count; i++)
         {
-            free(results[i].record_id);
-            free(results[i].data);
-            free(results[i].metadata);
+            AGENTOS_FREE(results[i].record_id);
+            AGENTOS_FREE(results[i].data);
+            AGENTOS_FREE(results[i].metadata);
         }
-        free(results);
+        AGENTOS_FREE(results);
     }
 
     /* 3. 触发 evolve (L3 图谱构建 + L4 模式挖掘) */
@@ -508,7 +510,7 @@ int test_contract_end_to_end(void)
     {
         TEST_ASSERT(strstr(stats, "l1_raw") != NULL, "Stats should contain l1_raw");
         TEST_ASSERT(strstr(stats, "l2_feature") != NULL, "Stats should contain l2_feature");
-        free(stats);
+        AGENTOS_FREE(stats);
     }
 
     agentos_memoryrov_destroy(handle);

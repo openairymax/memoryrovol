@@ -341,7 +341,7 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
         size_t len = (size_t) (val_end - val_start);
         if (len >= sizes[f])
             len = sizes[f] - 1;
-        memcpy(targets[f], val_start, len);
+        AGENTOS_MEMCPY_SAFE(targets[f], val_start, len, sizes[f]);
         targets[f][len] = '\0';
     }
 
@@ -460,7 +460,7 @@ static int do_license_verify(const char *path)
         AGENTOS_FREE(content);
         return AGENTOS_EINVAL;
     }
-    memcpy(sig_b64, sig_start, sig_b64_len);
+    AGENTOS_MEMCPY_SAFE(sig_b64, sig_start, sig_b64_len, sig_b64_len + 1);
     sig_b64[sig_b64_len] = '\0';
 
     char *json_end = strstr(content, ",\"signature\"");
@@ -475,7 +475,7 @@ static int do_license_verify(const char *path)
         AGENTOS_FREE(content);
         return AGENTOS_EINVAL;
     }
-    memcpy(json_data, content, json_data_len);
+    AGENTOS_MEMCPY_SAFE(json_data, content, json_data_len, json_data_len + 1);
     json_data[json_data_len] = '\0';
 
     const char *crc_marker = "\"crc32\":\"";
@@ -490,7 +490,7 @@ static int do_license_verify(const char *path)
             char   crc_str[16] = {0};
             if (crc_str_len < sizeof(crc_str))
             {
-                memcpy(crc_str, crc_start, crc_str_len);
+                AGENTOS_MEMCPY_SAFE(crc_str, crc_start, crc_str_len, sizeof(crc_str));
                 uint32_t expected_crc = (uint32_t) strtoul(crc_str, NULL, 16);
                 uint32_t actual_crc   = crc32_compute((const unsigned char *) json_data, json_data_len);
                 if (actual_crc != expected_crc)
@@ -536,7 +536,7 @@ static int do_license_verify(const char *path)
     }
     s_last_check = now;
 
-    memcpy(&g_license_status, &temp_status, sizeof(g_license_status));
+    AGENTOS_MEMCPY_SAFE(&g_license_status, &temp_status, sizeof(g_license_status), sizeof(g_license_status));
     g_license_status.valid = 1;
     time(&g_license_status.checked_at);
 
@@ -841,7 +841,7 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
     size_t id_len = (size_t) (p - id_start);
     if (id_len == 0 || id_len >= sizeof(entry->license_id))
         return AGENTOS_EINVAL;
-    memcpy(entry->license_id, id_start, id_len);
+    AGENTOS_MEMCPY_SAFE(entry->license_id, id_start, id_len, sizeof(entry->license_id));
     entry->license_id[id_len] = '\0';
 
     if (*p == ',')
@@ -855,7 +855,7 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
         {
             if (reason_len >= sizeof(entry->reason))
                 reason_len = sizeof(entry->reason) - 1;
-            memcpy(entry->reason, reason_start, reason_len);
+            AGENTOS_MEMCPY_SAFE(entry->reason, reason_start, reason_len, sizeof(entry->reason));
             entry->reason[reason_len] = '\0';
         }
 
@@ -922,7 +922,7 @@ int agentos_license_load_crl(const char *crl_path)
         int         parse_result = crl_parse_line(line, strlen(line), &entry);
         if (parse_result == 0)
         {
-            memcpy(&new_entries[entry_count], &entry, sizeof(crl_entry_t));
+            AGENTOS_MEMCPY_SAFE(&new_entries[entry_count], &entry, sizeof(crl_entry_t), sizeof(crl_entry_t));
             entry_count++;
         }
     }
@@ -1061,7 +1061,7 @@ static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agen
                 size_t rlen = (size_t) (reason_end - reason_start);
                 if (rlen >= sizeof(result->revocation_reason))
                     rlen = sizeof(result->revocation_reason) - 1;
-                memcpy(result->revocation_reason, reason_start, rlen);
+                AGENTOS_MEMCPY_SAFE(result->revocation_reason, reason_start, rlen, sizeof(result->revocation_reason));
                 result->revocation_reason[rlen] = '\0';
             }
         }
@@ -1492,7 +1492,7 @@ int agentos_metering_restore(const char *path)
     pthread_mutex_lock(&g_license_mutex);
 #endif
 
-    memcpy(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage));
+    AGENTOS_MEMCPY_SAFE(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage), sizeof(restored_usage));
 
 #ifdef _WIN32
     LeaveCriticalSection(&g_license_cs);

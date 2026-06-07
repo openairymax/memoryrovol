@@ -88,7 +88,7 @@ static size_t write_callback(void *contents, size_t size, size_t nmemb, void *us
     }
 
     mem->data = ptr;
-    memcpy(&(mem->data[mem->size]), contents, realsize);
+    AGENTOS_MEMCPY_SAFE(&(mem->data[mem->size]), contents, realsize, realsize);
     mem->size += realsize;
     mem->data[mem->size] = 0;
 

@@ -1,4 +1,5 @@
 #include "layer3_structure.h"
+#include "memory_compat.h"
 
 #include <assert.h>
 #include <stdio.h>

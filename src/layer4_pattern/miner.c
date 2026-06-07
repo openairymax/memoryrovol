@@ -165,6 +165,8 @@ static agentos_error_t generate_rules_for_clusters(agentos_layer4_pattern_t *min
     size_t              pattern_cnt = 0;
     agentos_pattern_t **patterns = NULL;
     SAFE_MALLOC_ARRAY(patterns, pattern_cap, sizeof(agentos_pattern_t *));
+    if (!patterns)
+        return AGENTOS_ENOMEM;
 
     for (int c = 0; c < num_clusters; c++)
     {
@@ -183,12 +185,20 @@ static agentos_error_t generate_rules_for_clusters(agentos_layer4_pattern_t *min
         const char **cluster_ids     = NULL;
         SAFE_MALLOC_ARRAY(cluster_vectors, cluster_size * dim, sizeof(float));
         SAFE_MALLOC_ARRAY(cluster_ids, cluster_size, sizeof(const char *));
+        if (!cluster_vectors || !cluster_ids) {
+            if (cluster_vectors) AGENTOS_FREE(cluster_vectors);
+            if (cluster_ids) AGENTOS_FREE(cluster_ids);
+            for (size_t k = 0; k < pattern_cnt; k++)
+                AGENTOS_FREE(patterns[k]);
+            AGENTOS_FREE(patterns);
+            return AGENTOS_ENOMEM;
+        }
         size_t idx = 0;
         for (size_t i = 0; i < count; i++)
         {
             if (labels[i] == c)
             {
-                memcpy(cluster_vectors + idx * dim, vectors + i * dim, dim * sizeof(float));
+                AGENTOS_MEMCPY_SAFE(cluster_vectors + idx * dim, vectors + i * dim, dim * sizeof(float), dim * sizeof(float));
                 cluster_ids[idx] = vector_ids[i];
                 idx++;
             }

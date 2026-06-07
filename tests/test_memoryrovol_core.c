@@ -9,6 +9,7 @@
  */
 
 #include "agentos_memory.h"
+#include "memory_compat.h"
 #include "memoryrovol.h"
 
 #include <assert.h>

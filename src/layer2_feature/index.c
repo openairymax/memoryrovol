@@ -359,7 +359,7 @@ static float *generate_text_embedding(const char *text, uint32_t dim)
             return NULL;
         }
         uint32_t copy_dim = embed_dim < dim ? (uint32_t) embed_dim : dim;
-        memcpy(vector, embedding, copy_dim * sizeof(float));
+        AGENTOS_MEMCPY_SAFE(vector, embedding, copy_dim * sizeof(float), copy_dim * sizeof(float));
         AGENTOS_FREE(embedding);
         return vector;
     }
@@ -480,7 +480,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     }
     node->vector = NULL;
     SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
-    memcpy(node->vector, vector, index->dimension * sizeof(float));
+    AGENTOS_MEMCPY_SAFE(node->vector, vector, index->dimension * sizeof(float), index->dimension * sizeof(float));
 
     float norm_sq = 0.0f;
     for (uint32_t i = 0; i < index->dimension; i++)
@@ -881,7 +881,7 @@ agentos_error_t agentos_layer2_feature_get_vector_by_id(agentos_layer2_feature_t
             size_t dim = l2->hnsw->dimension;
             float *vec = NULL;
             SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
-            memcpy(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float));
+            AGENTOS_MEMCPY_SAFE(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float), dim * sizeof(float));
             *out_vector = vec;
             *out_dim    = dim;
             agentos_mutex_unlock(&l2->hnsw->mutex);

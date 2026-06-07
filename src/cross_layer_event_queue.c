@@ -92,9 +92,9 @@ void cross_layer_event_cleanup(void)
         {
             if (node->event->payload && node->event->payload_free_fn)
                 node->event->payload_free_fn(node->event->payload);
-            free(node->event);
+            AGENTOS_FREE(node->event);
         }
-        free(node);
+        AGENTOS_FREE(node);
         node = next;
     }
 
@@ -108,7 +108,7 @@ cross_layer_event_t *cross_layer_event_create(cross_layer_event_type_t type,
                                               size_t payload_size,
                                               void (*payload_free_fn)(void *))
 {
-    cross_layer_event_t *event = (cross_layer_event_t *)calloc(1, sizeof(cross_layer_event_t));
+    cross_layer_event_t *event = (cross_layer_event_t *)AGENTOS_CALLOC(1, sizeof(cross_layer_event_t));
     if (!event)
         return NULL;
 
@@ -135,7 +135,7 @@ void cross_layer_event_destroy(cross_layer_event_t *event)
     if (event->payload && event->payload_free_fn)
         event->payload_free_fn(event->payload);
 
-    free(event);
+    AGENTOS_FREE(event);
 }
 
 int event_queue_push(cross_layer_event_t *event)
@@ -154,12 +154,12 @@ int event_queue_push(cross_layer_event_t *event)
                 g_event_queue.tail = NULL;
             if (old->event)
                 cross_layer_event_destroy(old->event);
-            free(old);
+            AGENTOS_FREE(old);
             g_event_queue.count--;
         }
     }
 
-    event_node_t *node = (event_node_t *)calloc(1, sizeof(event_node_t));
+    event_node_t *node = (event_node_t *)AGENTOS_CALLOC(1, sizeof(event_node_t));
     if (!node)
         return AGENTOS_ENOMEM;
 
@@ -247,7 +247,7 @@ int event_queue_process(int max_events)
             }
             cross_layer_event_destroy(node->event);
         }
-        free(node);
+        AGENTOS_FREE(node);
         processed++;
     }
 

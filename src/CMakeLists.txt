@@ -121,11 +121,13 @@ if(NOT TARGET agentos_atoms)
     set(AGENTOS_PLATFORM_SOURCES
         ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/platform/platform.c
         ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
+        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
     )
     target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
     if(AGENTOS_COMPLIANCE_STRICT)
         set_source_files_properties(
             ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
+            ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AGENTOS_COMPLIANCE_IMPL"
         )
     endif()

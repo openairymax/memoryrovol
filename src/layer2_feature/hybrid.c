@@ -167,8 +167,9 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
         AGENTOS_FREE(items[i].id);
     AGENTOS_FREE(items);
 
-    *out_ids    = result_ids;
-    *out_scores = result_scores;
+    *out_record_ids = result_ids;
+    *out_scores     = result_scores;
+    *out_count      = result_count;
     return AGENTOS_SUCCESS;
 }
 

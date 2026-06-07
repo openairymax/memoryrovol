@@ -268,7 +268,7 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
                 agentos_mutex_unlock(cache->lock);
                 return AGENTOS_EINVAL;
             }
-            memcpy(entry->value, value, size);
+            AGENTOS_MEMCPY_SAFE(entry->value, value, size, size);
             entry->value_size = size;
             entry->access_count++;
             entry->last_access_ns = get_timestamp_ns();
@@ -311,7 +311,7 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
         return AGENTOS_EINVAL;
     }
 
-    memcpy(new_entry->value, value, size);
+    AGENTOS_MEMCPY_SAFE(new_entry->value, value, size, size);
     new_entry->value_size     = size;
     new_entry->create_time_ns = get_timestamp_ns();
     new_entry->last_access_ns = new_entry->create_time_ns;

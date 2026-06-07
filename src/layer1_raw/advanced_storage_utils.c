@@ -122,7 +122,7 @@ agentos_error_t advanced_storage_compress(const void             *data,
         void *copy = AGENTOS_MALLOC(data_len);
         if (!copy)
             return AGENTOS_ENOMEM;
-        memcpy(copy, data, data_len);
+        AGENTOS_MEMCPY_SAFE(copy, data, data_len, data_len);
         *out_compressed     = copy;
         *out_compressed_len = data_len;
         return AGENTOS_SUCCESS;
@@ -164,7 +164,7 @@ agentos_error_t advanced_storage_compress(const void             *data,
         void *copy = AGENTOS_MALLOC(data_len);
         if (!copy)
             return AGENTOS_ENOMEM;
-        memcpy(copy, data, data_len);
+        AGENTOS_MEMCPY_SAFE(copy, data, data_len, data_len);
         *out_compressed     = copy;
         *out_compressed_len = data_len;
         break;
@@ -230,7 +230,7 @@ agentos_error_t advanced_storage_decompress(const void             *compressed_d
         void *copy = AGENTOS_MALLOC(compressed_len);
         if (!copy)
             return AGENTOS_ENOMEM;
-        memcpy(copy, compressed_data, compressed_len);
+        AGENTOS_MEMCPY_SAFE(copy, compressed_data, compressed_len, compressed_len);
         *out_data     = copy;
         *out_data_len = compressed_len;
         break;
@@ -264,7 +264,7 @@ agentos_error_t advanced_storage_encrypt(const void            *plaintext,
         void *copy = AGENTOS_MALLOC(plaintext_len);
         if (!copy)
             return AGENTOS_ENOMEM;
-        memcpy(copy, plaintext, plaintext_len);
+        AGENTOS_MEMCPY_SAFE(copy, plaintext, plaintext_len, plaintext_len);
         *out_ciphertext     = copy;
         *out_ciphertext_len = plaintext_len;
         if (out_tag)
@@ -403,7 +403,7 @@ agentos_error_t advanced_storage_decrypt(const void            *ciphertext,
         void *copy = AGENTOS_MALLOC(ciphertext_len);
         if (!copy)
             return AGENTOS_ENOMEM;
-        memcpy(copy, ciphertext, ciphertext_len);
+        AGENTOS_MEMCPY_SAFE(copy, ciphertext, ciphertext_len, ciphertext_len);
         *out_plaintext     = copy;
         *out_plaintext_len = ciphertext_len;
         return AGENTOS_SUCCESS;

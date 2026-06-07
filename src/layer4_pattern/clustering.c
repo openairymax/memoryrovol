@@ -101,9 +101,17 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
         return AGENTOS_EINVAL;
 
 #ifdef HAVE_HDBSCAN
-    // Use HDBSCAN for clustering
+    // Use HDBSCAN for clustering - convert float vectors to double for HDBSCAN
+    double *double_vectors = (double *)AGENTOS_MALLOC((size_t)count * (size_t)engine->dim * sizeof(double));
+    if (!double_vectors)
+        return AGENTOS_ENOMEM;
+    for (int i = 0; i < count; i++) {
+        for (int d = 0; d < (int)engine->dim; d++) {
+            double_vectors[i * (int)engine->dim + d] = (double)vectors[i * (int)engine->dim + d];
+        }
+    }
     hdbscan_input input;
-    input.data             = (double *) vectors;
+    input.data             = double_vectors;
     input.num_points       = count;
     input.dim              = (int) engine->dim;
     input.min_cluster_size = 5;
@@ -112,9 +120,11 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
     hdbscan_output output;
     hdbscan_cluster(&input, &output);
 
+    AGENTOS_FREE(double_vectors);
+
     int *labels = NULL;
     SAFE_MALLOC_ARRAY(labels, count, sizeof(int));
-    memcpy(labels, output.labels, count * sizeof(int));
+    AGENTOS_MEMCPY_SAFE(labels, output.labels, count * sizeof(int), count * sizeof(int));
 
     // 计算聚类中心（可选，HDBSCAN不直接提供）
     float *centroids    = NULL;
