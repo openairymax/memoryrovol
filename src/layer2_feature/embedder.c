@@ -4,16 +4,16 @@
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
  */
 
+#include <curl/curl.h>
+
 #include "embedder.h"
 
 #include "../../include/layer2_feature.h"
-#include "agentos.h"
 #include "logging_compat.h"
 #include "memory_compat.h"
 #include "string_compat.h"
 
 #include <cjson/cJSON.h>
-#include <curl/curl.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -34,14 +34,21 @@ typedef struct embedding_entry
 #define UNICODE_ESCAPE_LEN 6   /* \uXXXX 的长度 */
 #define UNICODE_SNPRINTF_BUF 7 /* snprintf缓冲区大小（6+1） */
 
-/* 嵌入器类型 */
+/* 嵌入器类型
+ * FIX S6: 必须与 embedder.h 中 agentos_embedder_type_t 顺序完全一致
+ *   AGENTOS_EMBEDDER_LOCAL = 0
+ *   AGENTOS_EMBEDDER_OPENAI = 1
+ *   AGENTOS_EMBEDDER_DEEPSEEK = 2
+ *   AGENTOS_EMBEDDER_SENTENCE_TRANSFORMERS = 3
+ *   AGENTOS_EMBEDDER_ONNX_RUNTIME = 4
+ */
 typedef enum
 {
+    EMBEDDER_LOCAL = 0,
     EMBEDDER_OPENAI,
     EMBEDDER_DEEPSEEK,
     EMBEDDER_SENTENCE_TRANSFORMERS,
-    EMBEDDER_ONNX_RUNTIME,
-    EMBEDDER_LOCAL
+    EMBEDDER_ONNX_RUNTIME
 } embedder_type_t;
 
 /* 内存缓冲区（用于 HTTP 响应） */
@@ -202,9 +209,11 @@ static void ensure_initialized(void)
         g_embedder = (embedder_instance_t *) AGENTOS_CALLOC(1, sizeof(embedder_instance_t));
         if (g_embedder)
         {
-            g_embedder->type      = EMBEDDER_OPENAI;
-            g_embedder->dimension = 1536;
-            g_embedder->lock      = agentos_mutex_create();
+            /* === S18 FIX: 默认使用本地哈希嵌入，避免无API密钥时的无效网络调用 === */
+            g_embedder->type            = EMBEDDER_LOCAL;
+            g_embedder->dimension       = 384;
+            g_embedder->enable_fallback = 1;
+            g_embedder->lock            = agentos_mutex_create();
             __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
         }
     }
@@ -438,9 +447,21 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     }
 
     cJSON *embedding_obj = cJSON_GetArrayItem(data, 0);
+    if (!embedding_obj)
+    {
+        cJSON_Delete(root);
+        AGENTOS_FREE(chunk.data);
+        return 0;
+    }
     cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
+    if (!embedding_arr || !cJSON_IsArray(embedding_arr))
+    {
+        cJSON_Delete(root);
+        AGENTOS_FREE(chunk.data);
+        return 0;
+    }
 
-    size_t count = cJSON_GetArraySize(embedding_arr);
+    size_t count = (size_t) cJSON_GetArraySize(embedding_arr);
     if (count > SIZE_MAX / sizeof(float))
     {
         cJSON_Delete(root);
@@ -454,7 +475,7 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
         for (size_t i = 0; i < count; i++)
         {
             cJSON *val = cJSON_GetArrayItem(embedding_arr, i);
-            emb[i]     = (float) val->valuedouble;
+            emb[i]     = val ? (float) val->valuedouble : 0.0f;
         }
         *out_embedding = emb;
     }
@@ -702,7 +723,7 @@ static size_t generate_onnx_embedding(const char *text, float **out_embedding, i
         float *emb = (float *) agentos_malloc_array(dimension, sizeof(float));
         if (emb)
         {
-            AGENTOS_MEMCPY_SAFE(emb, output_data, model_dim * sizeof(float), dimension * sizeof(float));
+            AGENTOS_MEMCPY_SAFE(emb, output_data, dimension * sizeof(float), dimension * sizeof(float));
 
             float norm = 0.0f;
             for (int i = 0; i < dimension; i++)

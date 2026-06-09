@@ -1,7 +1,10 @@
 /**
  * @file attractor.c
- * @brief 吸引子网络检索实现
+ * @brief 吸引子网络检索实现（现代 Hopfield 网络）
  * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ *
+ * FIX A1: 从经典 Hopfield (tanh) 升级为现代 Hopfield (softmax)
+ * 参考: Ramsauer et al., ICLR 2021; Hu et al., ICML 2025
  */
 
 #include "../include/layer2_feature.h"
@@ -29,7 +32,6 @@ agentos_error_t agentos_attractor_network_create(agentos_layer2_feature_t       
                                                  const agentos_retrieval_config_t *manager,
                                                  agentos_attractor_network_t     **out_net)
 {
-
     if (!layer2 || !out_net)
         return AGENTOS_EINVAL;
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR))
@@ -75,7 +77,15 @@ void agentos_attractor_network_destroy(agentos_attractor_network_t *net)
 }
 
 /**
- * @brief 使用现代Hopfield网络迭代更新状态
+ * @brief 现代 Hopfield 网络 (softmax-based) 迭代更新状态
+ *
+ * 现代 Hopfield 能量函数:
+ *   E = -beta^{-1} * log( sum_i exp(beta * dot(xi_i, x)) ) + 0.5 * ||x||^2
+ *
+ * 状态更新规则 (软注意力):
+ *   x(t+1) = sum_i softmax_i( beta * dot(xi_i, x(t)) ) * xi_i
+ *
+ * 优势: 存储容量从 O(d) 提升至 O(exp(d))，可存储指数级模式
  */
 static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
                                          const float                 *query_vector,
@@ -84,14 +94,14 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
                                          char                       **best_id,
                                          float                       *best_confidence)
 {
-
     agentos_error_t           err       = AGENTOS_SUCCESS;
     size_t                    dim       = 0;
     agentos_feature_vector_t *first_vec = NULL;
     float                    *patterns  = NULL;
     float                    *state     = NULL;
     float                    *new_state = NULL;
-    float                    *proj      = NULL;
+    float                    *dot_prods = NULL;
+    float                    *attn_wts  = NULL;
 
     if (candidate_count == 0)
     {
@@ -100,7 +110,7 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
         return AGENTOS_SUCCESS;
     }
 
-    // 获取所有候选向量的维度（假设第一个即可）
+    /* 获取维度 */
     err = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[0], &first_vec);
     if (err != AGENTOS_SUCCESS)
     {
@@ -111,106 +121,187 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     agentos_feature_vector_free(first_vec);
     first_vec = NULL;
 
-    // 构建候选向量矩阵
+    /* 构建候选向量矩阵 (L2归一化)
+     * FIX S28: 将 candidate_count * dim 拆分为两个参数传入，避免
+     * 在 SAFE_MALLOC_ARRAY 宏外部发生乘法溢出。
+     * SAFE_MALLOC_ARRAY 内部通过 agentos_malloc_array 进行溢出保护。 */
     patterns = NULL;
-    SAFE_MALLOC_ARRAY(patterns, candidate_count * dim, sizeof(float));
+    SAFE_MALLOC_ARRAY(patterns, candidate_count, dim * sizeof(float));
+    if (!patterns)
+    {
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
+    }
 
     for (size_t i = 0; i < candidate_count; i++)
     {
         agentos_feature_vector_t *vec = NULL;
-        err                           = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[i], &vec);
+        err = agentos_layer2_feature_get_vector(net->layer2, candidate_ids[i], &vec);
         if (err != AGENTOS_SUCCESS)
-        {
             goto cleanup;
-        }
         if (vec->dim != dim)
         {
-            AGENTOS_LOG_ERROR(
-                "Dimension mismatch for candidate %s: expected %zu, got %zu", candidate_ids[i], dim, vec->dim);
             agentos_feature_vector_free(vec);
             err = AGENTOS_EINVAL;
             goto cleanup;
         }
-        AGENTOS_MEMCPY_SAFE(patterns + i * dim, vec->data, dim * sizeof(float), dim * sizeof(float));
+        float norm = 0.0f;
+        for (size_t j = 0; j < dim; j++)
+            norm += vec->data[j] * vec->data[j];
+        norm = sqrtf(norm);
+        if (norm > 1e-8f)
+        {
+            for (size_t j = 0; j < dim; j++)
+                patterns[i * dim + j] = vec->data[j] / norm;
+        }
+        else
+        {
+            AGENTOS_MEMSET(patterns + i * dim, 0, dim * sizeof(float));
+        }
         agentos_feature_vector_free(vec);
     }
 
-    // 初始状态 = 查询向量（需归一化）
+    /* 初始状态 = 查询向量 (L2归一化) */
     state = NULL;
     SAFE_MALLOC_ARRAY(state, dim, sizeof(float));
-    AGENTOS_MEMCPY_SAFE(state, query_vector, dim * sizeof(float), dim * sizeof(float));
+    if (!state)
+    {
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
+    }
+    float q_norm = 0.0f;
+    for (size_t j = 0; j < dim; j++)
+        q_norm += query_vector[j] * query_vector[j];
+    q_norm = sqrtf(q_norm);
+    if (q_norm > 1e-8f)
+    {
+        for (size_t j = 0; j < dim; j++)
+            state[j] = query_vector[j] / q_norm;
+    }
+    else
+    {
+        AGENTOS_MEMSET(state, 0, dim * sizeof(float));
+    }
 
-    // 迭代
+    /* 临时数组 */
     new_state = NULL;
     SAFE_MALLOC_ARRAY(new_state, dim, sizeof(float));
+    dot_prods = NULL;
+    SAFE_MALLOC_ARRAY(dot_prods, candidate_count, sizeof(float));
+    attn_wts = NULL;
+    SAFE_MALLOC_ARRAY(attn_wts, candidate_count, sizeof(float));
+    if (!new_state || !dot_prods || !attn_wts)
+    {
+        err = AGENTOS_ENOMEM;
+        goto cleanup;
+    }
 
-    proj = NULL;
-    SAFE_MALLOC_ARRAY(proj, candidate_count, sizeof(float));
+    /* === O1: 现代 Hopfield 迭代 (softmax attention) ===
+     * 双重收敛判据:
+     * 1. L2 状态变化 < tolerance (标准判据)
+     * 2. 注意力分布最大变化 < attention_tol (辅助判据，避免震荡)
+     * 当两个条件同时满足时提前退出。 */
+    float *prev_attn = NULL;
+    SAFE_MALLOC_ARRAY(prev_attn, candidate_count, sizeof(float));
+    float attention_tol = net->manager.tolerance * 10.0f; /* 注意力容差，比状态容差宽松 */
 
     for (uint32_t iter = 0; iter < net->manager.max_iterations; iter++)
     {
-        AGENTOS_MEMSET(proj, 0, candidate_count * sizeof(float));
+        /* Step 1: 计算所有候选的内积 */
+        float max_dot = -1e30f;
         for (size_t i = 0; i < candidate_count; i++)
         {
             const float *pat = patterns + i * dim;
             float        dot = 0.0f;
             for (size_t j = 0; j < dim; j++)
-            {
                 dot += pat[j] * state[j];
-            }
-            proj[i] = dot;
+            dot_prods[i] = net->manager.beta * dot;
+            if (dot_prods[i] > max_dot)
+                max_dot = dot_prods[i];
         }
 
-        // Update state vector
-        for (size_t j = 0; j < dim; j++)
+        /* Step 2: Softmax (数值稳定: 减去 max) */
+        float sum_exp = 0.0f;
+        for (size_t i = 0; i < candidate_count; i++)
         {
-            float sum = 0.0f;
-            for (size_t i = 0; i < candidate_count; i++)
-            {
-                sum += patterns[i * dim + j] * proj[i];
-            }
-            new_state[j] = tanhf(net->manager.beta * sum);
+            attn_wts[i] = expf(dot_prods[i] - max_dot);
+            sum_exp += attn_wts[i];
+        }
+        float inv_sum = (sum_exp > 1e-12f) ? 1.0f / sum_exp : 1.0f;
+        for (size_t i = 0; i < candidate_count; i++)
+            attn_wts[i] *= inv_sum;
+
+        /* Step 3: 状态更新 x(t+1) = sum_i attn[i] * xi_i */
+        AGENTOS_MEMSET(new_state, 0, dim * sizeof(float));
+        for (size_t i = 0; i < candidate_count; i++)
+        {
+            const float *pat = patterns + i * dim;
+            float        w   = attn_wts[i];
+            if (w < 1e-8f) continue; /* 跳过可忽略的权重, 减少计算 */
+            for (size_t j = 0; j < dim; j++)
+                new_state[j] += w * pat[j];
         }
 
-        // 检查收�?
-        float diff = 0.0f;
+        /* Step 4: L2归一化 */
+        float ns_norm = 0.0f;
+        for (size_t j = 0; j < dim; j++)
+            ns_norm += new_state[j] * new_state[j];
+        ns_norm = sqrtf(ns_norm);
+        if (ns_norm > 1e-8f)
+        {
+            float inv_ns = 1.0f / ns_norm;
+            for (size_t j = 0; j < dim; j++)
+                new_state[j] *= inv_ns;
+        }
+
+        /* Step 5: 双重收敛检查 */
+        float state_diff = 0.0f;
+        float attn_diff  = 0.0f;
         for (size_t j = 0; j < dim; j++)
         {
             float d = state[j] - new_state[j];
-            diff += d * d;
+            state_diff += d * d;
+        }
+        if (prev_attn && iter > 0)
+        {
+            for (size_t i = 0; i < candidate_count; i++)
+            {
+                float d = attn_wts[i] - prev_attn[i];
+                attn_diff += d * d;
+            }
+        }
+        if (prev_attn)
+        {
+            AGENTOS_MEMCPY_SAFE(prev_attn, attn_wts, candidate_count * sizeof(float), candidate_count * sizeof(float));
         }
         AGENTOS_MEMCPY_SAFE(state, new_state, dim * sizeof(float), dim * sizeof(float));
-        if (diff < net->manager.tolerance)
+        if (state_diff < net->manager.tolerance && attn_diff < attention_tol)
             break;
     }
+    AGENTOS_FREE(prev_attn);
 
-    AGENTOS_FREE(proj);
-
-    // 找到与最终状态最接近的候选模式
+    /* 找到与最终状态最接近的候选模式，并计算归一化置信度 */
     float best_sim = -1.0f;
     int   best_idx = -1;
     for (size_t i = 0; i < candidate_count; i++)
     {
         const float *pat = patterns + i * dim;
-        float        dot = 0.0f, norm_pat = 0.0f, norm_state = 0.0f;
+        float        dot = 0.0f;
         for (size_t j = 0; j < dim; j++)
-        {
             dot += pat[j] * state[j];
-            norm_pat += pat[j] * pat[j];
-            norm_state += state[j] * state[j];
-        }
-        float sim = dot / (sqrtf(norm_pat) * sqrtf(norm_state) + 1e-8f);
-        if (sim > best_sim)
+        if (dot > best_sim)
         {
-            best_sim = sim;
-            best_idx = i;
+            best_sim = dot;
+            best_idx = (int) i;
         }
     }
 
     if (best_idx >= 0)
     {
-        *best_id         = AGENTOS_STRDUP(candidate_ids[best_idx]);
-        *best_confidence = best_sim;
+        *best_id = AGENTOS_STRDUP(candidate_ids[best_idx]);
+        /* O1: 归一化置信度到 [0,1]
+         * 余弦相似度 ∈ [-1, 1], 线性映射: conf = (sim + 1) / 2 */
+        *best_confidence = (best_sim + 1.0f) * 0.5f;
     }
     else
     {
@@ -221,13 +312,17 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     AGENTOS_FREE(patterns);
     AGENTOS_FREE(state);
     AGENTOS_FREE(new_state);
+    AGENTOS_FREE(dot_prods);
+    AGENTOS_FREE(attn_wts);
     return AGENTOS_SUCCESS;
 
 cleanup:
+    AGENTOS_FREE(prev_attn);
     AGENTOS_FREE(patterns);
     AGENTOS_FREE(state);
     AGENTOS_FREE(new_state);
-    AGENTOS_FREE(proj);
+    AGENTOS_FREE(dot_prods);
+    AGENTOS_FREE(attn_wts);
     return AGENTOS_ENOMEM;
 }
 
@@ -238,10 +333,15 @@ agentos_error_t agentos_attractor_network_retrieve(agentos_attractor_network_t *
                                                    char                       **out_best_id,
                                                    float                       *out_confidence)
 {
-
     if (!net || !query_vector || !out_best_id || !out_confidence)
         return AGENTOS_EINVAL;
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR))
         return AGENTOS_ELICENSE;
-    return attractor_iterate(net, query_vector, candidate_ids, candidate_count, out_best_id, out_confidence);
+
+    /* FIX S28: 加锁保护检索操作的线程安全性 */
+    agentos_mutex_lock(net->lock);
+    agentos_error_t err = attractor_iterate(
+        net, query_vector, candidate_ids, candidate_count, out_best_id, out_confidence);
+    agentos_mutex_unlock(net->lock);
+    return err;
 }

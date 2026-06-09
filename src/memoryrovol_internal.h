@@ -21,6 +21,14 @@
 extern "C" {
 #endif
 
+/*
+ * 前向声明：挂载器、吸引子网络、重排序器类型
+ * 必须在 struct 体外声明（C 标准不允许在 struct 体内出现无成员名的声明）
+ */
+struct agentos_mounter;
+struct agentos_attractor_network;
+struct agentos_reranker;
+
 /**
  * @brief MemoryRovol 系统句柄结构（内部可见）
  */
@@ -28,9 +36,15 @@ struct agentos_memoryrov_handle {
     agentos_layer1_raw_t     *l1_raw;     /**< L1 原始卷 */
     agentos_layer2_feature_t *l2_feature; /**< L2 特征层 */
 #ifndef MEMORYROVOL_OSS
-    agentos_knowledge_graph_t   *l3_struct;  /**< L3 结构层（知识图谱） */
-    agentos_rule_generator_t    *l4_pattern; /**< L4 模式层（规则生成器） */
-    agentos_forgetting_engine_t *forgetting; /**< 遗忘模块 */
+    agentos_knowledge_graph_t        *l3_struct;     /**< L3 结构层（知识图谱） */
+    agentos_rule_generator_t         *l4_pattern;    /**< L4 模式层（规则生成器） */
+    agentos_forgetting_engine_t      *forgetting;    /**< 遗忘模块 */
+    char                            **l4_rules;      /**< L4 已存储规则列表 */
+    size_t                            l4_rule_count; /**< L4 已存储规则数 */
+    agentos_mutex_t                  *l4_rule_lock;  /**< L4 规则列表互斥锁 */
+    struct agentos_mounter           *mounter;       /**< 记忆挂载器 */
+    struct agentos_attractor_network *attractor;     /**< 吸引子网络检索器 */
+    struct agentos_reranker          *reranker;       /**< 重排序器 */
 #else
     void *l3_struct;
     void *l4_pattern;

@@ -39,6 +39,7 @@ set(L4_SOURCES
     layer4_pattern/layer4_pattern.c
     layer4_pattern/persistence.c
     layer4_pattern/persistence_io.c
+    layer4_pattern/validator.c
     llm_client.c
 )
 
@@ -67,6 +68,7 @@ set(RETRIEVAL_PRO_SOURCES
 # === 核心源文件（OSS + PRO 共享） ===
 set(CORE_SOURCES
     config.c
+    cross_layer_event_queue.c
     license.c
     garbage_collector.c
     lru_cache.c
@@ -122,6 +124,7 @@ if(NOT TARGET agentos_atoms)
         ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/platform/platform.c
         ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
         ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
+        logging_stub.c
     )
     target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
     if(AGENTOS_COMPLIANCE_STRICT)
@@ -131,6 +134,13 @@ if(NOT TARGET agentos_atoms)
             PROPERTIES COMPILE_DEFINITIONS "AGENTOS_COMPLIANCE_IMPL"
         )
     endif()
+    # 对AgentOS源文件放宽编译警告（第三方代码）
+    set_source_files_properties(
+        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
+        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
+        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/platform/platform.c
+        PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
+    )
 endif()
 
 # OSS 模式添加编译定义
@@ -171,6 +181,7 @@ target_include_directories(agentos_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/daemon/common/include>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory>
+    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory/src>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/taskflow/include>
     $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>

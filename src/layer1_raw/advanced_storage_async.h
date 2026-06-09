@@ -21,7 +21,8 @@ typedef enum
     ASYNC_OP_RUNNING,     /**< 运行中 */
     ASYNC_OP_COMPLETED,   /**< 已完成 */
     ASYNC_OP_FAILED,      /**< 失败 */
-    ASYNC_OP_CANCELLED    /**< 已取消 */
+    ASYNC_OP_CANCELLED,   /**< 已取消 */
+    ASYNC_OP_TIMEOUT      /**< 超时 */
 } async_operation_state_t;
 
 /**

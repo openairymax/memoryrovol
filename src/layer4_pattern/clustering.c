@@ -149,103 +149,168 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
     for (size_t i = 0; i < count; i++)
         labels[i] = -1;
 
+    /* === O4: 单次遍历邻居计算 ===
+     * 原实现分两次遍历（先计数、再填充），每对距离计算两次。
+     * 改为使用动态数组 (realloc) 在一次遍历中完成计数和填充，
+     * 将距离计算次数从 2*n² 降至 n²。 */
+    float   eps_sq        = eps * eps;
+    int   **neighbor_lists = (int **) AGENTOS_CALLOC(count, sizeof(int *));
+    size_t *neighbor_caps  = (size_t *) AGENTOS_CALLOC(count, sizeof(size_t));
+    size_t *neighbor_cnts  = (size_t *) AGENTOS_CALLOC(count, sizeof(size_t));
+    if (!neighbor_lists || !neighbor_cnts || !neighbor_caps)
+    {
+        AGENTOS_FREE(neighbor_lists);
+        AGENTOS_FREE(neighbor_cnts);
+        AGENTOS_FREE(neighbor_caps);
+        AGENTOS_FREE(labels);
+        return AGENTOS_ENOMEM;
+    }
+
+    /* 预分配初始容量（估计邻域大小） */
+    for (size_t i = 0; i < count; i++)
+    {
+        neighbor_caps[i] = 8; /* 初始小容量，按需扩展 */
+        neighbor_lists[i] = (int *) AGENTOS_MALLOC(neighbor_caps[i] * sizeof(int));
+        if (!neighbor_lists[i])
+        {
+            for (size_t k = 0; k < i; k++)
+                AGENTOS_FREE(neighbor_lists[k]);
+            AGENTOS_FREE(neighbor_lists);
+            AGENTOS_FREE(neighbor_cnts);
+            AGENTOS_FREE(neighbor_caps);
+            AGENTOS_FREE(labels);
+            return AGENTOS_ENOMEM;
+        }
+    }
+
+    /* 单次遍历：计算距离并直接填充邻居 */
+    for (size_t i = 0; i < count; i++)
+    {
+        const float *pi = vectors + i * dim;
+        for (size_t j = i + 1; j < count; j++)
+        {
+            const float *pj = vectors + j * dim;
+            float dist_sq = 0.0f;
+            for (int d = 0; d < dim; d++)
+            {
+                float diff = pi[d] - pj[d];
+                dist_sq += diff * diff;
+            }
+            if (dist_sq <= eps_sq)
+            {
+                /* 将 j 加入 i 的邻居列表 */
+                if (neighbor_cnts[i] >= neighbor_caps[i])
+                {
+                    neighbor_caps[i] *= 2;
+                    int *new_list = (int *) AGENTOS_REALLOC(neighbor_lists[i], neighbor_caps[i] * sizeof(int));
+                    if (!new_list)
+                    {
+                        for (size_t k = 0; k < count; k++)
+                            AGENTOS_FREE(neighbor_lists[k]);
+                        AGENTOS_FREE(neighbor_lists);
+                        AGENTOS_FREE(neighbor_cnts);
+                        AGENTOS_FREE(neighbor_caps);
+                        AGENTOS_FREE(labels);
+                        return AGENTOS_ENOMEM;
+                    }
+                    neighbor_lists[i] = new_list;
+                }
+                neighbor_lists[i][neighbor_cnts[i]++] = (int)j;
+
+                /* 将 i 加入 j 的邻居列表 */
+                if (neighbor_cnts[j] >= neighbor_caps[j])
+                {
+                    neighbor_caps[j] *= 2;
+                    int *new_list2 = (int *) AGENTOS_REALLOC(neighbor_lists[j], neighbor_caps[j] * sizeof(int));
+                    if (!new_list2)
+                    {
+                        for (size_t k = 0; k < count; k++)
+                            AGENTOS_FREE(neighbor_lists[k]);
+                        AGENTOS_FREE(neighbor_lists);
+                        AGENTOS_FREE(neighbor_cnts);
+                        AGENTOS_FREE(neighbor_caps);
+                        AGENTOS_FREE(labels);
+                        return AGENTOS_ENOMEM;
+                    }
+                    neighbor_lists[j] = new_list2;
+                }
+                neighbor_lists[j][neighbor_cnts[j]++] = (int)i;
+            }
+        }
+    }
+    AGENTOS_FREE(neighbor_caps);
+    neighbor_caps = NULL;
+
+    /* 第二步：DBSCAN聚类（使用预计算邻居列表） */
     int cluster_id = 0;
     for (size_t i = 0; i < count; i++)
     {
         if (labels[i] != -1)
             continue;
 
-        float *neighbors    = NULL;
-        int   *neighbor_idx = NULL;
-        SAFE_MALLOC_ARRAY(neighbors, count, sizeof(float));
-        SAFE_MALLOC_ARRAY(neighbor_idx, count, sizeof(int));
-
-        int          neighbor_count = 0;
-        const float *pi             = vectors + i * dim;
-        for (size_t j = 0; j < count; j++)
+        if (neighbor_cnts[i] < (size_t) min_pts)
         {
-            if (i == j)
-                continue;
-            const float *pj      = vectors + j * dim;
-            float        dist_sq = 0.0f;
-            for (int d = 0; d < dim; d++)
-            {
-                float diff = pi[d] - pj[d];
-                dist_sq += diff * diff;
-            }
-            float dist = sqrtf(dist_sq);
-            if (dist <= eps)
-            {
-                neighbor_idx[neighbor_count] = (int) j;
-                neighbor_count++;
-            }
-        }
-
-        if (neighbor_count < min_pts)
-        {
-            labels[i] = -1;
-            AGENTOS_FREE(neighbors);
-            AGENTOS_FREE(neighbor_idx);
+            labels[i] = -1; /* 噪声点（暂时标记，后续可能被其他核心点包含） */
             continue;
         }
 
         cluster_id++;
         labels[i] = cluster_id;
 
-        for (int k = 0; k < neighbor_count; k++)
+        /* 用栈模拟递归扩展簇 */
+        int   *stack      = (int *) AGENTOS_MALLOC(count * sizeof(int));
+        size_t stack_size = 0;
+        if (!stack)
         {
-            int q = neighbor_idx[k];
-            if (labels[q] == -1)
+            for (size_t k = 0; k < count; k++)
+                AGENTOS_FREE(neighbor_lists[k]);
+            AGENTOS_FREE(neighbor_lists);
+            AGENTOS_FREE(neighbor_cnts);
+            AGENTOS_FREE(labels);
+            return AGENTOS_ENOMEM;
+        }
+
+        /* 将种子点入栈 */
+        for (size_t n = 0; n < neighbor_cnts[i]; n++)
+        {
+            int q = neighbor_lists[i][n];
+            if (labels[q] == -1 || labels[q] == 0)
             {
-                labels[q] = cluster_id;
-
-                float *q_neighbors    = NULL;
-                int   *q_neighbor_idx = NULL;
-                SAFE_MALLOC_ARRAY(q_neighbors, count, sizeof(float));
-                SAFE_MALLOC_ARRAY(q_neighbor_idx, count, sizeof(int));
-
-                int          q_count = 0;
-                const float *pq      = vectors + q * dim;
-                for (size_t r = 0; r < count; r++)
-                {
-                    if (r == (size_t) q)
-                        continue;
-                    const float *pr      = vectors + r * dim;
-                    float        dist_sq = 0.0f;
-                    for (int d = 0; d < dim; d++)
-                    {
-                        float diff = pq[d] - pr[d];
-                        dist_sq += diff * diff;
-                    }
-                    if (sqrtf(dist_sq) <= eps)
-                    {
-                        q_neighbor_idx[q_count] = (int) r;
-                        q_count++;
-                    }
-                }
-
-                if (q_count >= min_pts)
-                {
-                    for (int s = 0; s < q_count; s++)
-                    {
-                        int r_idx = q_neighbor_idx[s];
-                        if (labels[r_idx] == -1)
-                        {
-                            labels[r_idx]                = cluster_id;
-                            neighbor_idx[neighbor_count] = r_idx;
-                            neighbor_count++;
-                        }
-                    }
-                }
-                AGENTOS_FREE(q_neighbors);
-                AGENTOS_FREE(q_neighbor_idx);
+                labels[q]      = cluster_id;
+                stack[stack_size++] = q;
             }
         }
-        AGENTOS_FREE(neighbors);
-        AGENTOS_FREE(neighbor_idx);
+
+        while (stack_size > 0)
+        {
+            int    q      = stack[--stack_size];
+            size_t q_ncnt = neighbor_cnts[q];
+
+            /* 检查q是否为核心点 */
+            if (q_ncnt < (size_t) min_pts)
+                continue;
+
+            for (size_t n = 0; n < q_ncnt; n++)
+            {
+                int r = neighbor_lists[q][n];
+                if (labels[r] == -1 || labels[r] == 0)
+                {
+                    labels[r]      = cluster_id;
+                    stack[stack_size++] = r;
+                }
+            }
+        }
+
+        AGENTOS_FREE(stack);
     }
 
     int num_clusters = cluster_id;
+
+    /* 释放邻居列表 */
+    for (size_t k = 0; k < count; k++)
+        AGENTOS_FREE(neighbor_lists[k]);
+    AGENTOS_FREE(neighbor_lists);
+    AGENTOS_FREE(neighbor_cnts);
 
     float *centroids = NULL;
     if (num_clusters > 0 && out_centroids)

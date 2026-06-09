@@ -4,10 +4,14 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 # MemoryRovol 记忆交换算法设计
 
 **版本**: Doc V1.0
-**更新日期**: 2026-05-08
-**作者**: Team C — Spharx Ltd.
+**最新**: 2026-05-08
+**作者**: 
+    - Chen Zhang | SJTU CSC Lab. 
+    - Zhixian Zhou | SPHARX Ltd. 
+    - Liren Wang | SPHARX Ltd.  
+
 **状态**: 设计草案
-**依赖**: MemoryRovol v0.0.5 L1-L4基础架构、分时推理框架
+**依赖**: MemoryRovol v0.1.0 L1-L4基础架构、分时推理框架
 **路径**: `MemoryRovol/docs/memory_swap_design.md`
 
 ---

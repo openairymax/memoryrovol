@@ -5,9 +5,12 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 **版本**: Doc V1.0
 **更新日期**: 2026-05-08
-**作者**: Team C — Spharx Ltd.
+**作者**: 
+  - Chen Zhang | SJTU CSC Lab. 
+  - Zhixian Zhou | SPHARX Ltd. 
+  - Liren Wang | SPHARX Ltd. 
 **状态**: 设计草案
-**依赖**: MemoryRovol v0.0.5 L1-L4基础架构
+**依赖**: MemoryRovol v0.1.0 L1-L4基础架构
 **路径**: `MemoryRovol/docs/time_slicing_design.md`
 
 ---
@@ -18,7 +21,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 MemoryRovol 的设计目标是实现"无限上下文"记忆系统，但实际运行中面临一个根本性约束：**LLM 推理的上下文窗口长度有限**。当记忆积累超过上下文窗口容量时，系统必须在有限的窗口内决定加载哪些记忆、忽略哪些记忆。
 
-当前 v0.0.5 系统的检索模式是一次性将所有相关记忆加载到上下文中，这在记忆量超过窗口容量时会导致：
+当前 v0.1.0 系统的检索模式是一次性将所有相关记忆加载到上下文中，这在记忆量超过窗口容量时会导致：
 - 最旧记忆被截断丢失
 - 检索结果无法完整呈现
 - 长程依赖关系断裂

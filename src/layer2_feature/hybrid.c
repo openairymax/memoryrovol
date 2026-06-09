@@ -26,6 +26,7 @@ typedef struct
     int   vec_rank;
 } hybrid_item_t;
 
+/* FIX S7: qsort 比较函数必须返回 -1/0/1，不能返回错误码 */
 static int cmp_score_desc(const void *a, const void *b)
 {
     const hybrid_item_t *ha = (const hybrid_item_t *) a;
@@ -33,8 +34,70 @@ static int cmp_score_desc(const void *a, const void *b)
     if (hb->score > ha->score)
         return 1;
     if (hb->score < ha->score)
-        return AGENTOS_EINVAL;
+        return -1;
     return 0;
+}
+
+/* FIX S8: 将查询字符串按空白和标点拆分为独立词条 */
+static size_t tokenize_query(const char *query, char ***out_terms)
+{
+    if (!query || !query[0] || !out_terms)
+        return 0;
+
+    size_t max_terms = 64;
+    char **terms     = (char **) AGENTOS_CALLOC(max_terms, sizeof(char *));
+    if (!terms)
+        return 0;
+
+    size_t        count  = 0;
+    const char   *start  = NULL;
+
+    for (const char *p = query; ; p++)
+    {
+        unsigned char c = (unsigned char) *p;
+        /* 分隔符：ASCII空白和标点。高位字节(UTF-8多字节)视为词条字符 */
+        int is_sep = (c < 0x80) && (
+                      c == ' '  || c == '\t' || c == '\n' || c == '\r' ||
+                      c == ','  || c == '.'  || c == '!'  || c == '?'  ||
+                      c == ';'  || c == ':'  || c == '\"' || c == '\'' ||
+                      c == '('  || c == ')'  || c == '['  || c == ']'  ||
+                      c == '{'  || c == '}'  || c == '\0');
+
+        if (!is_sep && !start)
+        {
+            start = p;  /* 词条开始 */
+        }
+        else if (is_sep && start)
+        {
+            size_t len = (size_t)(p - start);
+            if (len > 0 && len < 256 && count < max_terms)
+            {
+                terms[count] = (char *) AGENTOS_MALLOC(len + 1);
+                if (terms[count])
+                {
+                    AGENTOS_MEMCPY_SAFE(terms[count], start, len, len + 1);
+                    terms[count][len] = '\0';
+                    count++;
+                }
+            }
+            start = NULL;
+        }
+
+        if (c == '\0')
+            break;
+    }
+
+    *out_terms = terms;
+    return count;
+}
+
+static void free_tokens(char **tokens, size_t count)
+{
+    if (!tokens)
+        return;
+    for (size_t i = 0; i < count; i++)
+        AGENTOS_FREE(tokens[i]);
+    AGENTOS_FREE(tokens);
 }
 
 agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
@@ -63,13 +126,18 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
         return err;
 
     // 获取BM25搜索结果
-    char      **bm25_ids       = NULL;
-    double     *bm25_dscores   = NULL;
-    size_t      bm25_count     = 0;
-    const char *query_terms[2] = {query, NULL};
-    err = agentos_bm25_index_search(bm25_idx, query_terms, 1, top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
+    /* === FIX S8: 分词查询而非整串作为单个词条 === */
+    char      **query_tokens  = NULL;
+    size_t      query_tok_cnt = tokenize_query(query, &query_tokens);
+    char      **bm25_ids      = NULL;
+    double     *bm25_dscores  = NULL;
+    size_t      bm25_count    = 0;
+    err = agentos_bm25_index_search(bm25_idx,
+                                     (const char **) query_tokens, query_tok_cnt,
+                                     top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
     if (err != AGENTOS_SUCCESS)
     {
+        free_tokens(query_tokens, query_tok_cnt);  /* FIX S8: 清理token */
         for (size_t i = 0; i < vec_count; i++)
             AGENTOS_FREE(vec_ids[i]);
         AGENTOS_FREE(vec_ids);
@@ -170,6 +238,7 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
     *out_record_ids = result_ids;
     *out_scores     = result_scores;
     *out_count      = result_count;
+    free_tokens(query_tokens, query_tok_cnt);  /* FIX S8: 清理token */
     return AGENTOS_SUCCESS;
 }
 
@@ -197,13 +266,18 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
     if (err != AGENTOS_SUCCESS)
         return err;
 
-    char      **bm25_ids        = NULL;
-    double     *bm25_dscores    = NULL;
-    size_t      bm25_count      = 0;
-    const char *query_terms2[2] = {query, NULL};
-    err = agentos_bm25_index_search(bm25_idx, query_terms2, 1, top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
+    /* === FIX S8: 分词查询 === */
+    char      **query_tokens2  = NULL;
+    size_t      query_tok_cnt2 = tokenize_query(query, &query_tokens2);
+    char      **bm25_ids       = NULL;
+    double     *bm25_dscores   = NULL;
+    size_t      bm25_count     = 0;
+    err = agentos_bm25_index_search(bm25_idx,
+                                     (const char **) query_tokens2, query_tok_cnt2,
+                                     top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
     if (err != AGENTOS_SUCCESS)
     {
+        free_tokens(query_tokens2, query_tok_cnt2);  /* FIX S8 */
         for (size_t i = 0; i < vec_count; i++)
             AGENTOS_FREE(vec_ids[i]);
         AGENTOS_FREE(vec_ids);
@@ -301,5 +375,6 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
     *out_record_ids = result_ids;
     *out_scores     = result_scores;
     *out_count      = result_count;
+    free_tokens(query_tokens2, query_tok_cnt2);  /* FIX S8 */
     return AGENTOS_SUCCESS;
 }

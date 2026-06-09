@@ -79,8 +79,7 @@ agentos_error_t agentos_retrieval_search(const char                  *query,
 
         if ((*out_results)[i].record_id)
             valid_count++;
-        else
-            break;
+        /* 不因单个 record_id 为 NULL 而丢弃后续结果 */
     }
 
     *out_count = valid_count;

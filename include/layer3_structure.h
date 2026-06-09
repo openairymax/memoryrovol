@@ -57,6 +57,7 @@ extern "C"
         uint32_t         dimension;
         float           *Q;
         int              use_complex;
+        int              q_repetitions; /**< 绑定重复次数（控制VSA卷积绑定强度，默认1） */
         void (*bind_matrices)(struct agentos_binder *self, const float *input, float *output);
     } agentos_binder_t;
 
@@ -64,6 +65,14 @@ extern "C"
                                         const float     **vectors,
                                         size_t            count,
                                         float           **out_result);
+
+    /**
+     * @brief 初始化Binder的Q矩阵为随机正交矩阵
+     *
+     * 使用高斯随机矩阵 + Gram-Schmidt正交化生成随机正交矩阵。
+     * 在首次使用Binder之前调用，确保VSA绑定/解绑操作的正交性。
+     */
+    agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder);
 
     void agentos_binder_cleanup(void);
 

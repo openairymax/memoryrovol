@@ -45,12 +45,58 @@ struct agentos_reranker
 };
 typedef struct agentos_reranker agentos_reranker_t;
 
+/* === S19 FIX: 文件作用域比较函数，用于 qsort 替代 O(n²) 冒泡排序 === */
+typedef struct
+{
+    char  *id;
+    double rrf_score;
+    float  best_original_score;
+    int    seen;
+} rrf_entry_t;
+
+static int cmp_score_desc(const void *a, const void *b)
+{
+    float sa = ((const agentos_retrieval_result_t *)a)->score;
+    float sb = ((const agentos_retrieval_result_t *)b)->score;
+    if (sa > sb) return -1;
+    if (sa < sb) return 1;
+    return 0;
+}
+
+static int cmp_rrf_score_desc(const void *a, const void *b)
+{
+    double sa = ((const rrf_entry_t *)a)->rrf_score;
+    double sb = ((const rrf_entry_t *)b)->rrf_score;
+    if (sa > sb) return -1;
+    if (sa < sb) return 1;
+    return 0;
+}
+
+/* === O5: FNV-1a 哈希辅助函数 === */
+#define RRF_HT_EMPTY ((size_t)-1)
+
+static size_t rrf_hash_str(const char *s)
+{
+    size_t h = 14695981039346656037ULL;
+    while (*s)
+    {
+        h ^= (unsigned char)*s;
+        h *= 1099511628211ULL;
+        s++;
+    }
+    return h;
+}
+
+static size_t rrf_next_pow2(size_t n)
+{
+    size_t p = 1;
+    while (p < n)
+        p <<= 1;
+    return p;
+}
+
 /**
  * @brief 创建重排序器实例
- *
- * @param llm [in] LLM服务客户端（非NULL）
- * @param layer1 [in] 原始层存储（非NULL）
- * @param out_reranker [out] 输出重排序器实例
  * @return AGENTOS_SUCCESS 成功
  * @return AGENTOS_EINVAL 参数无效
  * @return AGENTOS_ENOMEM 内存分配失败
@@ -168,18 +214,8 @@ agentos_error_t agentos_reranker_rerank(agentos_reranker_t         *reranker,
         }
     }
 
-    for (size_t i = 0; i < count - 1; i++)
-    {
-        for (size_t j = 0; j < count - i - 1; j++)
-        {
-            if (results[j].score < results[j + 1].score)
-            {
-                agentos_retrieval_result_t temp = results[j];
-                results[j]                      = results[j + 1];
-                results[j + 1]                  = temp;
-            }
-        }
-    }
+    /* === S19 FIX: 使用 qsort 替代 O(n²) 冒泡排序 === */
+    qsort(results, count, sizeof(agentos_retrieval_result_t), cmp_score_desc);
 
     agentos_mutex_unlock(reranker->lock);
     return AGENTOS_SUCCESS;
@@ -203,23 +239,29 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
     if (k == 0)
         k = 60;
 
-    typedef struct
-    {
-        char  *id;
-        double rrf_score;
-        float  best_original_score;
-        int    seen;
-    } rrf_entry_t;
-
+    /* === O5: FNV-1a 哈希表去重，O(n) 平均复杂度 === */
     size_t total_entries = 0;
     for (size_t l = 0; l < num_lists; l++)
         total_entries += list_counts[l];
 
+    /* 分配条目数组和哈希表 */
     rrf_entry_t *entries = (rrf_entry_t *) AGENTOS_CALLOC(total_entries, sizeof(rrf_entry_t));
     if (!entries)
         return AGENTOS_ENOMEM;
 
+    /* 哈希表: ht_size 为 2 的幂 >= total_entries * 2 (负载因子 0.5) */
+    size_t  ht_size    = rrf_next_pow2(total_entries * 2);
+    size_t *ht_indices = (size_t *) AGENTOS_MALLOC(ht_size * sizeof(size_t));
+    if (!ht_indices)
+    {
+        AGENTOS_FREE(entries);
+        return AGENTOS_ENOMEM;
+    }
+    for (size_t h = 0; h < ht_size; h++)
+        ht_indices[h] = RRF_HT_EMPTY;
+
     size_t unique_count = 0;
+    size_t ht_mask      = ht_size - 1;
 
     for (size_t l = 0; l < num_lists; l++)
     {
@@ -229,25 +271,35 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
             if (!rid)
                 continue;
 
+            /* 哈希查找或插入 */
+            size_t hash = rrf_hash_str(rid) & ht_mask;
+            size_t probe = hash;
             rrf_entry_t *found = NULL;
-            for (size_t e = 0; e < unique_count; e++)
+
+            while (ht_indices[probe] != RRF_HT_EMPTY)
             {
-                if (entries[e].id && strcmp(entries[e].id, rid) == 0)
+                rrf_entry_t *e = &entries[ht_indices[probe]];
+                if (e->id && strcmp(e->id, rid) == 0)
                 {
-                    found = &entries[e];
+                    found = e;
                     break;
                 }
+                probe = (probe + 1) & ht_mask;
+                if (probe == hash)
+                    break; /* 表满（不应发生） */
             }
 
             if (!found)
             {
                 if (unique_count >= total_entries)
                     break;
-                found                      = &entries[unique_count++];
+                found                      = &entries[unique_count];
                 found->id                  = AGENTOS_STRDUP(rid);
                 found->rrf_score           = 0.0;
                 found->best_original_score = 0.0f;
                 found->seen                = 0;
+                ht_indices[probe]          = unique_count;
+                unique_count++;
             }
 
             found->rrf_score += 1.0 / (double) (k + r + 1);
@@ -259,18 +311,10 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
         }
     }
 
-    for (size_t i = 0; i < unique_count - 1; i++)
-    {
-        for (size_t j = 0; j < unique_count - i - 1; j++)
-        {
-            if (entries[j].rrf_score < entries[j + 1].rrf_score)
-            {
-                rrf_entry_t tmp = entries[j];
-                entries[j]      = entries[j + 1];
-                entries[j + 1]  = tmp;
-            }
-        }
-    }
+    AGENTOS_FREE(ht_indices);
+
+    /* === S19 FIX: 使用 qsort 替代 O(n²) 冒泡排序 === */
+    qsort(entries, unique_count, sizeof(rrf_entry_t), cmp_rrf_score_desc);
 
     agentos_retrieval_result_t *fused =
         (agentos_retrieval_result_t *) AGENTOS_CALLOC(unique_count, sizeof(agentos_retrieval_result_t));

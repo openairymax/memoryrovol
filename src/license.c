@@ -34,22 +34,14 @@
     #include <openssl/pem.h>
 #endif
 
-#ifdef _WIN32
-    #include <windows.h>
-#else
-    #include <pthread.h>
-#endif
+#include "platform.h"
 
 /* ========== 内部状态 ========== */
 
 static agentos_license_status_t g_license_status;
 static int                      g_license_initialized = 0;
 
-#ifdef _WIN32
-static CRITICAL_SECTION g_license_cs;
-#else
-static pthread_mutex_t g_license_mutex = PTHREAD_MUTEX_INITIALIZER;
-#endif
+static agentos_mutex_t g_license_mutex;
 
 /* ========== CRL 吊销列表 ========== */
 
@@ -547,9 +539,7 @@ static int do_license_verify(const char *path)
 
 int agentos_license_init(const char *license_path)
 {
-#ifdef _WIN32
-    InitializeCriticalSection(&g_license_cs);
-#endif
+    agentos_mutex_init(&g_license_mutex);
 
     const char *path   = license_path ? license_path : get_default_license_path();
     int         result = do_license_verify(path);
@@ -609,9 +599,7 @@ void agentos_license_shutdown(void)
     g_license_initialized = 0;
     AGENTOS_MEMSET(&g_license_status, 0, sizeof(g_license_status));
     AGENTOS_MEMSET(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
-#ifdef _WIN32
-    DeleteCriticalSection(&g_license_cs);
-#endif
+    agentos_mutex_destroy(&g_license_mutex);
 }
 
 const agentos_license_status_t *agentos_license_get_status(void)
@@ -928,11 +916,7 @@ int agentos_license_load_crl(const char *crl_path)
     }
     fclose(fp);
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     crl_free_entries();
     g_revocation_ctx.entries     = new_entries;
@@ -940,11 +924,7 @@ int agentos_license_load_crl(const char *crl_path)
     g_revocation_ctx.capacity    = valid_count;
     g_revocation_ctx.last_loaded = time(NULL);
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -954,19 +934,11 @@ int agentos_license_set_ocsp_url(const char *ocsp_url)
     if (!ocsp_url)
         return AGENTOS_EINVAL;
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     snprintf(g_revocation_ctx.ocsp_url, sizeof(g_revocation_ctx.ocsp_url), "%s", ocsp_url);
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -1093,11 +1065,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
         return 0;
     }
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     time_t now = time(NULL);
     if (g_revocation_ctx.cached_status != AGENTOS_REVOCATION_UNKNOWN &&
@@ -1107,11 +1075,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
         result->last_checked = g_revocation_ctx.last_revocation_check;
         AGENTOS_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason));
         result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
-#ifdef _WIN32
-        LeaveCriticalSection(&g_license_cs);
-#else
-        pthread_mutex_unlock(&g_license_mutex);
-#endif
+        agentos_mutex_unlock(&g_license_mutex);
         return 0;
     }
 
@@ -1150,11 +1114,7 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
     AGENTOS_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason));
     g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -1244,32 +1204,26 @@ void agentos_metering_shutdown(void)
 
 int agentos_metering_increment(agentos_meter_type_t type, uint64_t count)
 {
+    /* === S15 FIX: 计费未初始化时静默忽略（无许可证时允许自由使用） === */
     if (!g_metering_ctx.initialized)
-        return AGENTOS_EINVAL;
+        return 0;
     if ((unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
         return AGENTOS_EINVAL;
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     g_metering_ctx.quota.usage[type] += count;
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
 
 int agentos_metering_check_quota(agentos_meter_type_t type)
 {
+    /* === S15 FIX: 计费未初始化时不强制执行配额限制 === */
     if (!g_metering_ctx.initialized)
-        return AGENTOS_EINVAL;
+        return 0;
     if ((unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
         return AGENTOS_EINVAL;
 
@@ -1486,19 +1440,11 @@ int agentos_metering_restore(const char *path)
         return -4;
     }
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     AGENTOS_MEMCPY_SAFE(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage), sizeof(restored_usage));
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -1508,19 +1454,11 @@ int agentos_metering_reset(void)
     if (!g_metering_ctx.initialized)
         return AGENTOS_EINVAL;
 
-#ifdef _WIN32
-    EnterCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_lock(&g_license_mutex);
-#endif
+    agentos_mutex_lock(&g_license_mutex);
 
     AGENTOS_MEMSET(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
 
-#ifdef _WIN32
-    LeaveCriticalSection(&g_license_cs);
-#else
-    pthread_mutex_unlock(&g_license_mutex);
-#endif
+    agentos_mutex_unlock(&g_license_mutex);
 
     return 0;
 }

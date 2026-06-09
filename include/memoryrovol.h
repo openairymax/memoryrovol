@@ -190,6 +190,17 @@ extern "C"
 
     agentos_error_t agentos_memoryrov_forget(agentos_memoryrov_handle_t *handle);
 
+    /**
+     * @brief 获取 L4 模式层生成的所有规则
+     * @param handle [in] 系统句柄（非 NULL）
+     * @param out_rules [out] 输出规则文本数组（需调用者释放每条规则）
+     * @param out_count [out] 输出规则数量
+     * @return agentos_error_t
+     */
+    agentos_error_t agentos_memoryrov_get_rules(agentos_memoryrov_handle_t *handle,
+                                                char                    ***out_rules,
+                                                size_t                    *out_count);
+
 #ifdef __cplusplus
 }
 #endif

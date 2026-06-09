@@ -77,6 +77,8 @@ static float cosine_similarity_precomputed(
 
 static uint32_t random_level(uint32_t m)
 {
+    if (m <= 1)
+        return 0;
     double r = (double) rand() / ((double) RAND_MAX + 1.0);
     if (r <= 0.0)
         r = DBL_MIN;
@@ -247,16 +249,38 @@ static size_t select_neighbors_heuristic(hnsw_node_t  *query_node,
                                          hnsw_index_t *index)
 {
     if (candidate_count == 0)
-    (void)query_node;
-    (void)query_norm_sq;
-    (void)index;
-        return 0;
-
-    for (size_t i = 0; i < candidate_count && i < max_neighbors; i++)
     {
-        float  min_dist = 1e9f;
-        size_t min_idx  = 0;
-        for (size_t j = 0; j < candidate_count; j++)
+        (void)query_node;
+        (void)query_norm_sq;
+        (void)index;
+        return 0;
+    }
+
+    /* === FIX S33: 实现 HNSW 论文标准的启发式邻居选择（含剪枝） ===
+     *
+     * 论文: Malkov & Yashunin, "Efficient and robust approximate nearest
+     * neighbor search using Hierarchical Navigable Small World graphs",
+     * TPAMI 2020, Algorithm 4 (SELECT_NEIGHBORS_HEURISTIC).
+     *
+     * 核心思想: 不是简单取前 M 个最近邻居，而是基于以下准则剪枝:
+     *   如果候选 c 与已选邻居 s 的距离 < 查询节点与 c 的距离，
+     *   则 s 已经覆盖了 c，不需要重复连接。
+     *
+     * 这避免了在同方向上的冗余出边，提升了图的导航效率。
+     */
+
+    size_t result_count = 0;
+
+    /* Step 1: 按到查询节点的距离排序所有候选 */
+    for (size_t i = 0; i < candidate_count; i++)
+    {
+        if (!candidates[i] || candidate_dists[i] > 999999.0f)
+            continue;
+
+        float  min_dist = candidate_dists[i];
+        size_t min_idx  = i;
+
+        for (size_t j = i + 1; j < candidate_count; j++)
         {
             if (!candidates[j] || candidate_dists[j] > 999999.0f)
                 continue;
@@ -266,20 +290,54 @@ static size_t select_neighbors_heuristic(hnsw_node_t  *query_node,
                 min_idx  = j;
             }
         }
+
         if (min_dist > 999999.0f)
             break;
 
-        result[i]                = candidates[min_idx];
-        candidates[min_idx]      = NULL;
-        candidate_dists[min_idx] = 1e9f;
+        /* Swap candidate i with the nearest one */
+        if (min_idx != i)
+        {
+            hnsw_node_t *tmp_node = candidates[i];
+            candidates[i]         = candidates[min_idx];
+            candidates[min_idx]   = tmp_node;
+
+            float tmp_dist        = candidate_dists[i];
+            candidate_dists[i]    = candidate_dists[min_idx];
+            candidate_dists[min_idx] = tmp_dist;
+        }
+
+        /* Step 2: 剪枝检查 - 如果候选与任何已选邻居的距离
+         * 小于候选到查询节点的距离，则跳过该候选 */
+        int pruned = 0;
+        for (size_t r = 0; r < result_count; r++)
+        {
+            hnsw_node_t *selected = result[r];
+            if (!selected || selected == candidates[i])
+                continue;
+
+            float sel_dist = -cosine_similarity_precomputed(
+                candidates[i]->vector, selected->vector,
+                candidates[i]->norm, selected->norm,
+                index->dimension);
+
+            /* 如果已选邻居 s 比查询更接近候选 c，
+             * 则 s 已经覆盖了 c，剪枝此候选 */
+            if (sel_dist < min_dist)
+            {
+                pruned = 1;
+                break;
+            }
+        }
+
+        if (!pruned)
+        {
+            result[result_count] = candidates[i];
+            result_count++;
+            if (result_count >= max_neighbors)
+                break;
+        }
     }
 
-    size_t result_count = 0;
-    for (size_t i = 0; i < max_neighbors && i < candidate_count; i++)
-    {
-        if (result[i])
-            result_count++;
-    }
     return result_count;
 }
 
@@ -480,6 +538,13 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     }
     node->vector = NULL;
     SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
+    if (!node->vector)
+    {
+        AGENTOS_FREE(node->id);
+        AGENTOS_FREE(node);
+        agentos_mutex_unlock(&index->mutex);
+        return AGENTOS_ENOMEM;
+    }
     AGENTOS_MEMCPY_SAFE(node->vector, vector, index->dimension * sizeof(float), index->dimension * sizeof(float));
 
     float norm_sq = 0.0f;

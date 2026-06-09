@@ -139,6 +139,9 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
     if (!root)
     {
         AGENTOS_LOG_WARN("Failed to parse JSON config: %s", file_path);
+        agentos_memoryrov_config_free(*out_config);
+        AGENTOS_FREE(*out_config);
+        *out_config = NULL;
         return AGENTOS_EINVAL;
     }
 

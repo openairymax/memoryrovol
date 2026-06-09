@@ -10,6 +10,10 @@
  * - 本地模型服务
  */
 
+/* CURL HTTP 客户端（libcurl 已通过CMake检测并定义 AGENTOS_HAS_CURL=1）
+ * 必须在 agentos 合规头文件之前包含，避免 #pragma GCC poison printf 冲突 */
+#include <curl/curl.h>
+
 #include "../include/llm_client.h"
 
 #include "../include/license.h"
@@ -22,9 +26,6 @@
 
 #include <stdio.h>
 #include <string.h>
-
-/* CURL HTTP 客户端（libcurl 已通过CMake检测并定义 AGENTOS_HAS_CURL=1） */
-#include <curl/curl.h>
 
 /* JSON 解析（cJSON 已通过CMake检测并定义 AGENTOS_HAS_CJSON=1） */
 #include <cjson/cJSON.h>

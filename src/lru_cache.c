@@ -262,6 +262,9 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
         {
             if (entry->value)
                 AGENTOS_FREE(entry->value);
+            /* 更新 current_size: 先减去旧值大小 */
+            if (entry->value_size <= cache->current_size)
+                cache->current_size -= entry->value_size;
             entry->value = AGENTOS_MALLOC(size);
             if (!entry->value)
             {
@@ -270,6 +273,7 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
             }
             AGENTOS_MEMCPY_SAFE(entry->value, value, size, size);
             entry->value_size = size;
+            cache->current_size += size;
             entry->access_count++;
             entry->last_access_ns = get_timestamp_ns();
 

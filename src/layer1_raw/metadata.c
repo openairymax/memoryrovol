@@ -349,7 +349,7 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
 
     agentos_mutex_lock(db_handle->lock);
 
-    const char *sql = "SELECT record_id, source, content_type, "
+    const char *sql = "SELECT record_id, timestamp, source, content_type, "
                       "created_ns, modified_ns, last_access, data_size, "
                       "data_len, access_count, importance, trace_id, tags_json "
                       "FROM raw_metadata WHERE record_id=?;";
@@ -380,22 +380,24 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
     }
 
     meta->record_id    = AGENTOS_STRDUP((const char *) sqlite3_column_text(stmt, 0));
+    meta->timestamp    = (uint64_t) sqlite3_column_int64(stmt, 1);
     meta->source       = AGENTOS_STRDUP(
-        sqlite3_column_text(stmt, 1) ? (const char *) sqlite3_column_text(stmt, 1) : "");
-    meta->timestamp    = (uint64_t) sqlite3_column_int64(stmt, 2);
-    meta->created_ns   = (uint64_t) sqlite3_column_int64(stmt, 3);
-    meta->modified_ns  = (uint64_t) sqlite3_column_int64(stmt, 4);
-    meta->last_access  = (uint64_t) sqlite3_column_int64(stmt, 5);
-    meta->data_size    = (size_t) sqlite3_column_int64(stmt, 6);
-    meta->data_len     = (size_t) sqlite3_column_int64(stmt, 7);
-    meta->access_count = (uint32_t) sqlite3_column_int(stmt, 8);
-    meta->importance   = sqlite3_column_double(stmt, 9);
+        sqlite3_column_text(stmt, 2) ? (const char *) sqlite3_column_text(stmt, 2) : "");
+    meta->content_type = AGENTOS_STRDUP(
+        sqlite3_column_text(stmt, 3) ? (const char *) sqlite3_column_text(stmt, 3) : "");
+    meta->created_ns   = (uint64_t) sqlite3_column_int64(stmt, 4);
+    meta->modified_ns  = (uint64_t) sqlite3_column_int64(stmt, 5);
+    meta->last_access  = (uint64_t) sqlite3_column_int64(stmt, 6);
+    meta->data_size    = (size_t) sqlite3_column_int64(stmt, 7);
+    meta->data_len     = (size_t) sqlite3_column_int64(stmt, 8);
+    meta->access_count = (uint32_t) sqlite3_column_int(stmt, 9);
+    meta->importance   = sqlite3_column_double(stmt, 10);
     meta->trace_id     = AGENTOS_STRDUP(
-        sqlite3_column_text(stmt, 10) ? (const char *) sqlite3_column_text(stmt, 10) : "");
-    meta->tags_json    = AGENTOS_STRDUP(
         sqlite3_column_text(stmt, 11) ? (const char *) sqlite3_column_text(stmt, 11) : "");
+    meta->tags_json    = AGENTOS_STRDUP(
+        sqlite3_column_text(stmt, 12) ? (const char *) sqlite3_column_text(stmt, 12) : "");
 
-    if (!meta->record_id || !meta->source || !meta->trace_id || !meta->tags_json)
+    if (!meta->record_id || !meta->source || !meta->content_type || !meta->trace_id || !meta->tags_json)
     {
         agentos_raw_metadata_free(meta);
         sqlite3_finalize(stmt);

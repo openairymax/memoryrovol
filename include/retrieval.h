@@ -54,6 +54,37 @@ extern "C"
     struct agentos_attractor_network;
     typedef struct agentos_attractor_network agentos_attractor_network_t;
 
+    /* 前向声明：L2特征层类型 */
+    struct agentos_layer2_feature;
+    typedef struct agentos_layer2_feature agentos_layer2_feature_t;
+
+    agentos_error_t agentos_attractor_network_create(agentos_layer2_feature_t         *layer2,
+                                                     const agentos_retrieval_config_t *manager,
+                                                     agentos_attractor_network_t     **out_net);
+
+    void agentos_attractor_network_destroy(agentos_attractor_network_t *net);
+
+    agentos_error_t agentos_attractor_network_retrieve(agentos_attractor_network_t *net,
+                                                       const float                 *query_vector,
+                                                       const char                 **candidate_ids,
+                                                       size_t                       candidate_count,
+                                                       char                       **out_best_id,
+                                                       float                       *out_confidence);
+
+    /**
+     * @brief 现代 Hopfield 网络能量函数
+     *
+     * E = -beta^{-1} * log( sum_i exp(beta * dot(xi_i, x)) ) + 0.5 * ||x||^2
+     *
+     * @param state    当前状态向量 (L2归一化)
+     * @param patterns 存储模式矩阵
+     * @param n        模式数量
+     * @param dim      向量维度
+     * @param beta     逆温度参数 (beta > 0)
+     * @return 能量值 (越低越稳定)
+     */
+    float agentos_energy_hopfield(const float *state, const float *patterns, size_t n, size_t dim, float beta);
+
     /* 前向声明：检索缓存类型（定义在 retrieval/cache.c） */
     struct agentos_retrieval_cache;
     typedef struct agentos_retrieval_cache agentos_retrieval_cache_t;

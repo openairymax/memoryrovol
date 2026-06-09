@@ -16,9 +16,12 @@
 
 #ifdef _WIN32
     #include <direct.h>
+    #include <process.h>
     #define mkdir(path) _mkdir(path)
+    #define getpid _getpid
 #else
     #include <sys/stat.h>
+    #include <unistd.h>
 #endif
 
 #define DEFAULT_QUEUE_SIZE 1024
@@ -108,21 +111,28 @@ agentos_error_t agentos_layer1_raw_create_async(const char            *path,
     }
     else
     {
+        /* === S17 FIX: 使用PID+原子计数器确保每次创建唯一的存储目录 === */
+        static volatile uint64_t l1_instance_counter = 0;
+        uint64_t instance_id = __atomic_add_fetch(&l1_instance_counter, 1, __ATOMIC_RELAXED);
+        long     pid         = (long) getpid();
+
         const char *tmpdir = getenv("TMPDIR");
         if (tmpdir && *tmpdir)
         {
-            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path), "%s/agentos_l1_test_XXXXXX", tmpdir);
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     "%s/agentos_l1_test_%ld_%llu", tmpdir, pid, (unsigned long long)instance_id);
         }
 #ifdef P_tmpdir
         else
         {
-            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path), "%s/agentos_l1_test_XXXXXX", P_tmpdir);
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     "%s/agentos_l1_test_%ld_%llu", P_tmpdir, pid, (unsigned long long)instance_id);
         }
 #else
         else
         {
-            snprintf(
-                l1->inner->storage_path, sizeof(l1->inner->storage_path), AGENTOS_TMP_DIR "/agentos_l1_test_XXXXXX");
+            snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
+                     AGENTOS_TMP_DIR "/agentos_l1_test_%ld_%llu", pid, (unsigned long long)instance_id);
         }
 #endif
 
@@ -286,7 +296,7 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
     size_t count    = 0;
     if (capacity > SIZE_MAX / sizeof(char *)) {
         closedir(dir);
-        return AGENTOS_E_OVERFLOW;
+        return AGENTOS_EOVERFLOW;
     }
     char **ids      = (char **) AGENTOS_MALLOC(capacity * sizeof(char *));
     if (!ids)

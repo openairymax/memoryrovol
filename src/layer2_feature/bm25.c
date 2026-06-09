@@ -12,6 +12,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* === S20 FIX: 比较函数用于 qsort 替代 O(n²) 冒泡排序 === */
+typedef struct { size_t idx; double score; } bm25_score_idx_t;
+
+static int bm25_cmp_score_desc(const void *a, const void *b)
+{
+    double sa = ((const bm25_score_idx_t *)a)->score;
+    double sb = ((const bm25_score_idx_t *)b)->score;
+    if (sa > sb) return -1;
+    if (sa < sb) return 1;
+    return 0;
+}
+
 #define BM25_K1 1.2
 #define BM25_B 0.75
 
@@ -147,7 +159,10 @@ int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, co
     doc->term_cap = term_count > 0 ? term_count : 4;
     doc->terms    = AGENTOS_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
     if (!doc->terms)
+    {
+        AGENTOS_FREE(doc->doc_id);
         return AGENTOS_EINVAL;
+    }
 
     for (size_t i = 0; i < term_count; i++)
     {
@@ -270,7 +285,7 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
 
     if (n > SIZE_MAX / sizeof(size_t)) {
         AGENTOS_FREE(scores);
-        return AGENTOS_E_OVERFLOW;
+        return AGENTOS_EOVERFLOW;
     }
     size_t *ranked = AGENTOS_MALLOC(n * sizeof(size_t));
     if (!ranked)
@@ -281,15 +296,38 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     for (size_t i = 0; i < n; i++)
         ranked[i] = i;
 
-    for (size_t i = 0; i < n; i++)
+    /* === S20 FIX: 使用 qsort 替代 O(n²) 冒泡排序 === */
     {
-        for (size_t j = i + 1; j < n; j++)
+        bm25_score_idx_t *si = AGENTOS_MALLOC(n * sizeof(bm25_score_idx_t));
+        if (si)
         {
-            if (scores[ranked[j]] > scores[ranked[i]])
+            for (size_t i = 0; i < n; i++)
             {
-                size_t tmp = ranked[i];
-                ranked[i]  = ranked[j];
-                ranked[j]  = tmp;
+                si[i].idx   = i;
+                si[i].score = scores[i];
+            }
+            qsort(si, n, sizeof(bm25_score_idx_t), bm25_cmp_score_desc);
+            for (size_t i = 0; i < n; i++)
+                ranked[i] = si[i].idx;
+            AGENTOS_FREE(si);
+        }
+        /* 如果分配失败，使用简单的选择排序作为回退 */
+        else
+        {
+            for (size_t i = 0; i + 1 < n; i++)
+            {
+                size_t best = i;
+                for (size_t j = i + 1; j < n; j++)
+                {
+                    if (scores[ranked[j]] > scores[ranked[best]])
+                        best = j;
+                }
+                if (best != i)
+                {
+                    size_t tmp = ranked[i];
+                    ranked[i]  = ranked[best];
+                    ranked[best] = tmp;
+                }
             }
         }
     }

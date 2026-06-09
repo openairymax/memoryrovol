@@ -17,16 +17,23 @@
 #include <string.h>
 
 #define DEFAULT_CACHE_TTL_SEC 3600 /* 默认TTL：1小时 */
+#define CACHE_HT_LOAD_FACTOR 0.5f  /* 哈希表负载因子 */
+
+/* === O10: 哈希表条目（开放寻址），O(1) 缓存查找 === */
+#define CACHE_HT_EMPTY ((size_t)-1)
+
+/* 前向声明 */
+static size_t cache_next_pow2(size_t n);
 
 typedef struct cache_node
 {
-    char              *key;          /**< 查询键（查询文本的SHA1或其他哈希） */
-    char             **result_ids;   /**< 缓存的检索结果ID数组 */
+    char              *key;          /**< 查询键 */
+    char             **result_ids;   /**< 缓存结果ID数组 */
     size_t             result_count; /**< 结果数量 */
-    uint64_t           timestamp;    /**< 最近使用时间戳（纳秒级） */
-    uint64_t           created_at;   /**< 创建时间戳（纳秒级） */
-    uint32_t           access_count; /**< 访问次数（用于LFU辅助决策） */
-    uint32_t           ttl_seconds;  /**< 生存时间（秒），0表示永不过期 */
+    uint64_t           timestamp;    /**< 最近使用时间戳 */
+    uint64_t           created_at;   /**< 创建时间戳 */
+    uint32_t           access_count; /**< 访问次数 */
+    uint32_t           ttl_seconds;  /**< TTL */
     struct cache_node *next;
     struct cache_node *prev;
 } cache_node_t;
@@ -48,14 +55,19 @@ typedef struct cache_stats
 
 struct agentos_retrieval_cache
 {
-    cache_node_t    *head;         /**< LRU 链表头（最近使用） */
-    cache_node_t    *tail;         /**< LRU 链表尾（最久未用） */
-    size_t           max_size;     /**< 最大条目数 */
-    size_t           current_size; /**< 当前条目数 */
-    uint32_t         default_ttl;  /**< 默认TTL（秒） */
-    int              enable_stats; /**< 是否启用统计 */
-    int              enable_lfu;   /**< 是否启用LFU辅助（结合LRU+LFU） */
-    cache_stats_t    stats;        /**< 性能统计 */
+    cache_node_t    *head;          /**< LRU 链表头（最近使用） */
+    cache_node_t    *tail;          /**< LRU 链表尾（最久未用） */
+    size_t           max_size;      /**< 最大条目数 */
+    size_t           current_size;  /**< 当前条目数 */
+    /* === O10: 哈希表 O(1) 查找 === */
+    size_t          *ht_indices;    /**< 开放寻址哈希表 (存 node index, CACHE_HT_EMPTY=空) */
+    cache_node_t   **ht_nodes;      /**< 哈希表节点指针 (NULL=空) */
+    size_t           ht_size;       /**< 哈希表大小 (2的幂) */
+    size_t           ht_mask;       /**< ht_size - 1 */
+    uint32_t         default_ttl;   /**< 默认TTL（秒） */
+    int              enable_stats;  /**< 是否启用统计 */
+    int              enable_lfu;    /**< 是否启用LFU辅助 */
+    cache_stats_t    stats;         /**< 性能统计 */
     agentos_mutex_t *lock;
 };
 
@@ -76,7 +88,17 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
     cache->max_size     = max_size;
     cache->default_ttl  = DEFAULT_CACHE_TTL_SEC;
     cache->enable_stats = 1; /* 默认启用统计 */
-    cache->enable_lfu   = 0; /* 默认不启用LFU */
+    cache->enable_lfu   = 0;
+
+    /* === O10: 初始化哈希表，负载因子 0.5 === */
+    cache->ht_size = cache_next_pow2((size_t)(max_size / CACHE_HT_LOAD_FACTOR) + 1);
+    cache->ht_mask = cache->ht_size - 1;
+    cache->ht_nodes = (cache_node_t **) AGENTOS_CALLOC(cache->ht_size, sizeof(cache_node_t *));
+    if (!cache->ht_nodes)
+    {
+        AGENTOS_FREE(cache);
+        return AGENTOS_ENOMEM;
+    }
 
     /* 初始化统计信息 */
     AGENTOS_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
@@ -107,20 +129,20 @@ void agentos_retrieval_cache_destroy(agentos_retrieval_cache_t *cache)
         if (node->result_ids)
         {
             for (size_t i = 0; i < node->result_count; i++)
-            {
                 AGENTOS_FREE(node->result_ids[i]);
-            }
             AGENTOS_FREE(node->result_ids);
         }
         AGENTOS_FREE(node);
         node = next;
     }
+    /* O10: 释放哈希表 */
+    AGENTOS_FREE(cache->ht_nodes);
     agentos_mutex_unlock(cache->lock);
     agentos_mutex_destroy(cache->lock);
     AGENTOS_FREE(cache);
 }
 
-/* 简单的字符串哈希（djb2�?*/
+/* djb2 hash */
 static unsigned long hash_key(const char *str)
 {
     unsigned long hash = 5381;
@@ -128,6 +150,48 @@ static unsigned long hash_key(const char *str)
     while ((c = *str++))
         hash = ((hash << 5) + hash) + c;
     return hash;
+}
+
+/* === O10: hash table helpers === */
+
+static size_t cache_next_pow2(size_t n) { size_t p = 1; while (p < n) p <<= 1; return p; }
+
+static cache_node_t *cache_ht_find(agentos_retrieval_cache_t *c, const char *key)
+{
+    if (!c->ht_nodes || !c->ht_size) return NULL;
+    unsigned long h = hash_key(key); size_t p = h & c->ht_mask, s = p;
+    while (c->ht_nodes[p]) {
+        if (strcmp(c->ht_nodes[p]->key, key) == 0) return c->ht_nodes[p];
+        p = (p + 1) & c->ht_mask; if (p == s) break;
+    }
+    return NULL;
+}
+
+static void cache_ht_insert(agentos_retrieval_cache_t *c, cache_node_t *n)
+{
+    if (!c->ht_nodes || !c->ht_size || !n || !n->key) return;
+    unsigned long h = hash_key(n->key); size_t p = h & c->ht_mask;
+    while (c->ht_nodes[p]) p = (p + 1) & c->ht_mask;
+    c->ht_nodes[p] = n;
+}
+
+static void cache_ht_remove(agentos_retrieval_cache_t *c, cache_node_t *n)
+{
+    if (!c->ht_nodes || !c->ht_size || !n || !n->key) return;
+    unsigned long h = hash_key(n->key); size_t p = h & c->ht_mask, s = p;
+    while (c->ht_nodes[p]) {
+        if (c->ht_nodes[p] == n) {
+            c->ht_nodes[p] = NULL;
+            size_t nx = (p + 1) & c->ht_mask;
+            while (c->ht_nodes[nx]) {
+                cache_node_t *rn = c->ht_nodes[nx]; c->ht_nodes[nx] = NULL;
+                cache_ht_insert(c, rn); nx = (nx + 1) & c->ht_mask;
+                if (nx == s) break;
+            }
+            return;
+        }
+        p = (p + 1) & c->ht_mask; if (p == s) break;
+    }
 }
 
 /* 将节点移动到链表头部 */
@@ -173,113 +237,87 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
     }
 
     agentos_mutex_lock(cache->lock);
-    cache_node_t *node = cache->head;
 
-    /* 检查过期条目（在查找过程中顺便清理） */
+    /* === O10: O(1) 哈希表查找替代 O(n) 链表扫描 === */
+    cache_node_t *node = cache_ht_find(cache, key_buf);
+
+    /* 检查 TTL 过期 */
     uint64_t now = agentos_time_monotonic_ns();
-
-    while (node)
+    if (node && node->ttl_seconds > 0)
     {
-        cache_node_t *next_node = node->next; /* 保存下一个节点 */
-
-        /* 检查TTL过期 */
-        if (node->ttl_seconds > 0)
+        uint64_t age_sec = (now - node->created_at) / 1000000000ULL;
+        if (age_sec >= node->ttl_seconds)
         {
-            uint64_t age_sec = (now - node->created_at) / 1000000000ULL;
-            if (age_sec >= node->ttl_seconds)
+            /* 过期: 从链表和哈希表中移除 */
+            cache_ht_remove(cache, node);
+            if (node->prev) node->prev->next = node->next;
+            else cache->head = node->next;
+            if (node->next) node->next->prev = node->prev;
+            else cache->tail = node->prev;
+            AGENTOS_FREE(node->key);
+            if (node->result_ids)
             {
-                /* 条目已过期，移除它 */
-                /* 从链表中移除 */
-                if (node->prev)
-                    node->prev->next = node->next;
-                if (node->next)
-                    node->next->prev = node->prev;
-                if (cache->head == node)
-                    cache->head = node->next;
-                if (cache->tail == node)
-                    cache->tail = node->prev;
-
-                /* 释放资源 */
-                AGENTOS_FREE(node->key);
-                if (node->result_ids)
-                {
-                    for (size_t i = 0; i < node->result_count; i++)
-                    {
-                        AGENTOS_FREE(node->result_ids[i]);
-                    }
-                    AGENTOS_FREE(node->result_ids);
-                }
-                AGENTOS_FREE(node);
-                cache->current_size--;
-
-                if (cache->enable_stats)
-                {
-                    cache->stats.expirations++;
-                }
-
-                node = next_node;
-                continue;
+                for (size_t i = 0; i < node->result_count; i++)
+                    AGENTOS_FREE(node->result_ids[i]);
+                AGENTOS_FREE(node->result_ids);
             }
+            AGENTOS_FREE(node);
+            cache->current_size--;
+            if (cache->enable_stats) cache->stats.expirations++;
+            node = NULL; /* 视为未命中 */
+        }
+    }
+
+    if (node)
+    {
+        /* 命中 */
+        move_to_head(node, cache);
+        node->timestamp = now;
+        node->access_count++;
+
+        if (cache->enable_stats)
+        {
+            cache->stats.hits++;
+            cache->stats.total_accesses++;
+            uint64_t elapsed = agentos_time_monotonic_ns() - start_time;
+            double alpha = 0.1;
+            cache->stats.avg_access_time_ns =
+                alpha * (double) elapsed + (1.0 - alpha) * cache->stats.avg_access_time_ns;
+            cache->stats.hit_rate = (double) cache->stats.hits / (double) cache->stats.total_accesses;
         }
 
-        if (strcmp(node->key, key_buf) == 0)
+        /* 复制结果 */
+        char **ids = NULL;
+        SAFE_MALLOC_ARRAY(ids, node->result_count, sizeof(char *));
+        if (!ids) {
+            agentos_mutex_unlock(cache->lock);
+            return AGENTOS_ENOMEM;
+        }
+        for (size_t i = 0; i < node->result_count; i++)
         {
-            /* 找到缓存命中 */
-            move_to_head(node, cache);
-            node->timestamp = now;
-            node->access_count++;
-
-            /* 更新统计信息 */
-            if (cache->enable_stats)
+            ids[i] = AGENTOS_STRDUP(node->result_ids[i]);
+            if (!ids[i])
             {
-                cache->stats.hits++;
-                cache->stats.total_accesses++;
-                uint64_t elapsed = agentos_time_monotonic_ns() - start_time;
-                /* 使用移动平均更新平均访问时间 */
-                double alpha = 0.1;
-                cache->stats.avg_access_time_ns =
-                    alpha * (double) elapsed + (1.0 - alpha) * cache->stats.avg_access_time_ns;
-                /* 更新命中率 */
-                cache->stats.hit_rate = (double) cache->stats.hits / (double) cache->stats.total_accesses;
-            }
-
-            /* 复制结果 */
-            char **ids = NULL;
-            SAFE_MALLOC_ARRAY(ids, node->result_count, sizeof(char *));
-            if (!ids) {
+                for (size_t j = 0; j < i; j++) AGENTOS_FREE(ids[j]);
+                AGENTOS_FREE(ids);
                 agentos_mutex_unlock(cache->lock);
                 return AGENTOS_ENOMEM;
             }
-            for (size_t i = 0; i < node->result_count; i++)
-            {
-                ids[i] = AGENTOS_STRDUP(node->result_ids[i]);
-                if (!ids[i])
-                {
-                    for (size_t j = 0; j < i; j++)
-                        AGENTOS_FREE(ids[j]);
-                    AGENTOS_FREE(ids);
-                    agentos_mutex_unlock(cache->lock);
-                    return AGENTOS_ENOMEM;
-                }
-            }
-            *out_result_ids = ids;
-            *out_count      = node->result_count;
-            agentos_mutex_unlock(cache->lock);
-            return AGENTOS_SUCCESS;
         }
-
-        node = next_node;
+        *out_result_ids = ids;
+        *out_count      = node->result_count;
+        agentos_mutex_unlock(cache->lock);
+        return AGENTOS_SUCCESS;
     }
 
-    /* 未找到 */
+    /* 未命中 */
     if (cache->enable_stats)
     {
         cache->stats.misses++;
         cache->stats.total_accesses++;
         cache->stats.hit_rate = (double) cache->stats.hits / (double) cache->stats.total_accesses;
-
-        uint64_t elapsed                = agentos_time_monotonic_ns() - start_time;
-        double   alpha                  = 0.1;
+        uint64_t elapsed = agentos_time_monotonic_ns() - start_time;
+        double alpha = 0.1;
         cache->stats.avg_access_time_ns = alpha * (double) elapsed + (1.0 - alpha) * cache->stats.avg_access_time_ns;
     }
 
@@ -301,44 +339,42 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
 
     agentos_mutex_lock(cache->lock);
 
+    /* === O10: O(1) 哈希表查找替代 O(n) 链表扫描 === */
+    cache_node_t *node = cache_ht_find(cache, key_buf);
+
     // 如果已存在，更新并移动到头部
-    cache_node_t *node = cache->head;
-    while (node)
+    if (node)
     {
-        if (strcmp(node->key, key_buf) == 0)
+        // 释放旧结�?
+        for (size_t i = 0; i < node->result_count; i++)
+            AGENTOS_FREE(node->result_ids[i]);
+        AGENTOS_FREE(node->result_ids);
+        // 复制新结?
+        node->result_ids = NULL;
+        SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
+        if (!node->result_ids) {
+            agentos_mutex_unlock(cache->lock);
+            return AGENTOS_ENOMEM;
+        }
+        for (size_t i = 0; i < result_count; i++)
         {
-            // 释放旧结�?
-            for (size_t i = 0; i < node->result_count; i++)
-                AGENTOS_FREE(node->result_ids[i]);
-            AGENTOS_FREE(node->result_ids);
-            // 复制新结?
-            node->result_ids = NULL;
-            SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
-            if (!node->result_ids) {
+            node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
+            if (!node->result_ids[i])
+            {
+                for (size_t j = 0; j < i; j++)
+                    AGENTOS_FREE(node->result_ids[j]);
+                AGENTOS_FREE(node->result_ids);
+                node->result_ids   = NULL;
+                node->result_count = 0;
                 agentos_mutex_unlock(cache->lock);
                 return AGENTOS_ENOMEM;
             }
-            for (size_t i = 0; i < result_count; i++)
-            {
-                node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
-                if (!node->result_ids[i])
-                {
-                    for (size_t j = 0; j < i; j++)
-                        AGENTOS_FREE(node->result_ids[j]);
-                    AGENTOS_FREE(node->result_ids);
-                    node->result_ids   = NULL;
-                    node->result_count = 0;
-                    agentos_mutex_unlock(cache->lock);
-                    return AGENTOS_ENOMEM;
-                }
-            }
-            node->result_count = result_count;
-            node->timestamp    = agentos_time_monotonic_ns();
-            move_to_head(node, cache);
-            agentos_mutex_unlock(cache->lock);
-            return AGENTOS_SUCCESS;
         }
-        node = node->next;
+        node->result_count = result_count;
+        node->timestamp    = agentos_time_monotonic_ns();
+        move_to_head(node, cache);
+        agentos_mutex_unlock(cache->lock);
+        return AGENTOS_SUCCESS;
     }
 
     // 创建新节�?
@@ -393,12 +429,17 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
         cache->tail = node;
     cache->current_size++;
 
+    /* O10: 插入哈希表 */
+    cache_ht_insert(cache, node);
+
     /* 如果超过最大容量，移除尾部 */
     if (cache->current_size > cache->max_size)
     {
         cache_node_t *tail = cache->tail;
         if (tail)
         {
+            /* O10: 从哈希表中移除 */
+            cache_ht_remove(cache, tail);
             cache->tail = tail->prev;
             if (cache->tail)
                 cache->tail->next = NULL;
@@ -536,6 +577,8 @@ agentos_error_t agentos_retrieval_cache_purge_expired(agentos_retrieval_cache_t 
             uint64_t age_sec = (now - node->created_at) / 1000000000ULL;
             if (age_sec >= node->ttl_seconds)
             {
+                /* O10: 从哈希表中移除过期条目 */
+                cache_ht_remove(cache, node);
                 /* 条目已过期，移除它 */
                 if (node->prev)
                     node->prev->next = node->next;

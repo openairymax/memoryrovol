@@ -99,16 +99,36 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
 }
 
 /**
- * 复数域解�?
+ * 复数域解?
+ *
+ * FIX F3: 复数除法 (a+bi)/(c+di) = (ac+bd)/(c²+d²) + (bc-ad)/(c²+d²)i
+ * 向量按 (re, im, re, im, ...) 交织存储
  */
 static void unbind_complex_op(const float *bound, const float *known, float *out, size_t dim)
 {
-    for (size_t i = 0; i < dim; i++)
+    for (size_t k = 0; k + 1 < dim; k += 2)
     {
-        if (fabsf(known[i]) > 1e-6)
-            out[i] = bound[i] / known[i];
+        float a = bound[k];      /* bound 实部 */
+        float b = bound[k + 1];  /* bound 虚部 */
+        float c = known[k];      /* known 实部 */
+        float d = known[k + 1];  /* known 虚部 */
+
+        float denom = c * c + d * d;
+        if (denom > 1e-12f)
+        {
+            out[k]     = (a * c + b * d) / denom;
+            out[k + 1] = (b * c - a * d) / denom;
+        }
         else
-            out[i] = 0;
+        {
+            out[k]     = 0.0f;
+            out[k + 1] = 0.0f;
+        }
+    }
+    /* 奇数维度尾部填充零 */
+    if (dim % 2 != 0)
+    {
+        out[dim - 1] = 0.0f;
     }
 }
 
@@ -126,7 +146,7 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
     agentos_binder_t *binder      = unbinder->binder;
     size_t            dim         = binder->dimension;
     int               use_complex = binder->use_complex;
-    int               Q           = (binder->Q && dim > 0) ? (int) binder->Q[0] : 1;
+    int               Q           = binder->q_repetitions > 0 ? binder->q_repetitions : 1;
 
     // 目前只支持已知一个向量的情况
     if (known_count != 1)

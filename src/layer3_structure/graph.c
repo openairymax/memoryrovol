@@ -21,6 +21,90 @@
 #define MAX_PATH_LENGTH 100
 #define GROWTH_FACTOR 2
 
+/* === A10 FIX: 哈希表加速实体查找 === */
+#define HASH_TABLE_LOAD_FACTOR 0.75
+#define HASH_TABLE_INIT_SIZE 2048
+
+/**
+ * @brief 哈希表条目：entity_id -> 数组索引
+ */
+typedef struct hash_entry
+{
+    char   *key;   /**< entity_id 字符串 */
+    size_t  value; /**< entities 数组中的索引 */
+    int     occupied; /**< 是否已占用 */
+} hash_entry_t;
+
+/**
+ * @brief 简单字符串哈希 (djb2)
+ */
+static size_t entity_hash(const char *str)
+{
+    size_t hash = 5381;
+    int    c;
+    while ((c = (unsigned char)*str++))
+        hash = ((hash << 5) + hash) + (size_t)c;
+    return hash;
+}
+
+/**
+ * @brief 哈希表查找/插入
+ */
+static int hash_table_find(hash_entry_t *table, size_t table_size, const char *key)
+{
+    size_t h   = entity_hash(key) % table_size;
+    size_t start = h;
+    do {
+        if (!table[h].occupied)
+            return AGENTOS_ENOENT;
+        if (table[h].key && strcmp(table[h].key, key) == 0)
+            return (int)table[h].value;
+        h = (h + 1) % table_size;
+    } while (h != start);
+    return AGENTOS_ENOENT;
+}
+
+static int hash_table_insert(hash_entry_t *table, size_t table_size, const char *key, size_t value)
+{
+    size_t h   = entity_hash(key) % table_size;
+    size_t start = h;
+    do {
+        if (!table[h].occupied)
+        {
+            table[h].key      = AGENTOS_STRDUP(key);
+            table[h].value    = value;
+            table[h].occupied = 1;
+            return 0;
+        }
+        /* 已存在则更新 */
+        if (table[h].key && strcmp(table[h].key, key) == 0)
+        {
+            table[h].value = value;
+            return 0;
+        }
+        h = (h + 1) % table_size;
+    } while (h != start);
+    return AGENTOS_ENOTSUP; /* 表满 */
+}
+
+static void __attribute__((unused)) hash_table_remove(hash_entry_t *table, size_t table_size, const char *key)
+{
+    size_t h   = entity_hash(key) % table_size;
+    size_t start = h;
+    do {
+        if (!table[h].occupied)
+            return;
+        if (table[h].key && strcmp(table[h].key, key) == 0)
+        {
+            AGENTOS_FREE(table[h].key);
+            table[h].key      = NULL;
+            table[h].occupied = 0;
+            return;
+        }
+        h = (h + 1) % table_size;
+    } while (h != start);
+}
+
 /**
  * @brief 实体节点
  */
@@ -49,6 +133,9 @@ struct agentos_knowledge_graph
     entity_node_t  **entities;
     size_t           entity_count;
     size_t           capacity;
+    hash_entry_t    *hash_table;     /**< 哈希表：entity_id -> entity_index */
+    size_t           hash_table_size; /**< 哈希表容量 */
+    size_t           hash_entries;    /**< 哈希表条目数 */
     agentos_mutex_t *mutex;
 };
 
@@ -73,11 +160,23 @@ agentos_error_t agentos_knowledge_graph_create(agentos_knowledge_graph_t **out)
         return AGENTOS_ENOMEM;
     }
 
+    /* === A10 FIX: 初始化哈希表 === */
+    kg->hash_table_size = HASH_TABLE_INIT_SIZE;
+    kg->hash_table      = (hash_entry_t *) AGENTOS_CALLOC(kg->hash_table_size, sizeof(hash_entry_t));
+    if (!kg->hash_table)
+    {
+        AGENTOS_FREE(kg->entities);
+        AGENTOS_FREE(kg);
+        return AGENTOS_ENOMEM;
+    }
+    kg->hash_entries    = 0;
+
     kg->capacity     = INITIAL_CAPACITY;
     kg->entity_count = 0;
     kg->mutex        = agentos_mutex_create();
     if (!kg->mutex)
     {
+        AGENTOS_FREE(kg->hash_table);
         AGENTOS_FREE(kg->entities);
         AGENTOS_FREE(kg);
         return AGENTOS_ENOMEM;
@@ -120,16 +219,35 @@ void agentos_knowledge_graph_destroy(agentos_knowledge_graph_t *kg)
     }
     AGENTOS_FREE(kg->entities);
 
+    /* === A10 FIX: 释放哈希表 === */
+    if (kg->hash_table)
+    {
+        for (size_t i = 0; i < kg->hash_table_size; i++)
+        {
+            if (kg->hash_table[i].key)
+                AGENTOS_FREE(kg->hash_table[i].key);
+        }
+        AGENTOS_FREE(kg->hash_table);
+    }
+
     agentos_mutex_unlock(kg->mutex);
     agentos_mutex_destroy(kg->mutex);
     AGENTOS_FREE(kg);
 }
 
 /**
- * @brief 查找实体节点
+ * @brief 查找实体节点（O(1) 哈希表 + O(n) 回退）
  */
 static entity_node_t *find_entity(agentos_knowledge_graph_t *kg, const char *entity_id)
 {
+    /* === A10 FIX: 哈希表 O(1) 查找 === */
+    if (kg->hash_table && kg->hash_table_size > 0)
+    {
+        int idx = hash_table_find(kg->hash_table, kg->hash_table_size, entity_id);
+        if (idx >= 0 && (size_t)idx < kg->entity_count)
+            return kg->entities[idx];
+    }
+    /* 回退到线性扫描 */
     for (size_t i = 0; i < kg->entity_count; i++)
     {
         if (kg->entities[i] && strcmp(kg->entities[i]->id, entity_id) == 0)
@@ -141,13 +259,21 @@ static entity_node_t *find_entity(agentos_knowledge_graph_t *kg, const char *ent
 }
 
 /**
- * @brief 查找实体索引
+ * @brief 查找实体索引（O(1) 哈希表 + O(n) 回退）
  * @param kg 知识图谱
  * @param entity_id 实体ID
  * @return 实体索引，如果未找到返回 SIZE_MAX
  */
 static size_t find_entity_index(agentos_knowledge_graph_t *kg, const char *entity_id)
 {
+    /* === A10 FIX: 哈希表 O(1) 查找 === */
+    if (kg->hash_table && kg->hash_table_size > 0)
+    {
+        int idx = hash_table_find(kg->hash_table, kg->hash_table_size, entity_id);
+        if (idx >= 0 && (size_t)idx < kg->entity_count)
+            return (size_t)idx;
+    }
+    /* 回退到线性扫描 */
     for (size_t i = 0; i < kg->entity_count; i++)
     {
         if (kg->entities[i] && strcmp(kg->entities[i]->id, entity_id) == 0)
@@ -215,6 +341,34 @@ agentos_error_t agentos_knowledge_graph_add_entity(agentos_knowledge_graph_t *kg
     node->next           = NULL;
 
     kg->entities[kg->entity_count++] = node;
+
+    /* === A10 FIX: 插入哈希表 === */
+    if (kg->hash_table)
+    {
+        if (kg->hash_entries + 1 > (size_t)((double)kg->hash_table_size * HASH_TABLE_LOAD_FACTOR))
+        {
+            /* 哈希表扩容：2倍增长 */
+            size_t          new_size = kg->hash_table_size * 2;
+            hash_entry_t   *new_table = (hash_entry_t *) AGENTOS_CALLOC(new_size, sizeof(hash_entry_t));
+            if (new_table)
+            {
+                /* 重新插入所有条目 */
+                for (size_t i = 0; i < kg->hash_table_size; i++)
+                {
+                    if (kg->hash_table[i].occupied && kg->hash_table[i].key)
+                    {
+                        hash_table_insert(new_table, new_size, kg->hash_table[i].key, kg->hash_table[i].value);
+                        AGENTOS_FREE(kg->hash_table[i].key);
+                    }
+                }
+                AGENTOS_FREE(kg->hash_table);
+                kg->hash_table      = new_table;
+                kg->hash_table_size = new_size;
+            }
+        }
+        hash_table_insert(kg->hash_table, kg->hash_table_size, entity_id, kg->entity_count - 1);
+        kg->hash_entries++;
+    }
 
     agentos_mutex_unlock(kg->mutex);
     return AGENTOS_SUCCESS;
@@ -410,6 +564,8 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
     if (!kg || !from_id || !to_id)
         return AGENTOS_EINVAL;
 
+    agentos_mutex_lock(kg->mutex);
+
     /* 约束1: 节点有效性 */
     {
         bool from_exists = false;
@@ -427,11 +583,13 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
         if (!from_exists)
         {
             AGENTOS_LOG_ERROR("L3 edge validation: source node '%s' not found", from_id);
+            agentos_mutex_unlock(kg->mutex);
             return AGENTOS_ENOENT;
         }
         if (!to_exists)
         {
             AGENTOS_LOG_ERROR("L3 edge validation: target node '%s' not found", to_id);
+            agentos_mutex_unlock(kg->mutex);
             return AGENTOS_ENOENT;
         }
     }
@@ -447,6 +605,7 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
                 {
                     AGENTOS_LOG_WARN("L3 edge validation: duplicate edge %s->%s (type=%d)",
                                      from_id, to_id, (int)type);
+                    agentos_mutex_unlock(kg->mutex);
                     return AGENTOS_EEXIST;
                 }
             }
@@ -457,6 +616,7 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
     if (weight < 0.0f || weight > 1.0f)
     {
         AGENTOS_LOG_WARN("L3 edge validation: weight out of range [0.0, 1.0]: %.3f", (double)weight);
+        agentos_mutex_unlock(kg->mutex);
         return AGENTOS_EINVAL;
     }
 
@@ -464,6 +624,7 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
     if (strcmp(from_id, to_id) == 0)
     {
         AGENTOS_LOG_WARN("L3 edge validation: self-loop rejected: %s -> %s", from_id, to_id);
+        agentos_mutex_unlock(kg->mutex);
         return AGENTOS_EINVAL;
     }
 
@@ -489,6 +650,7 @@ agentos_error_t agentos_knowledge_graph_validate_edge(agentos_knowledge_graph_t 
         }
     }
 
+    agentos_mutex_unlock(kg->mutex);
     return AGENTOS_SUCCESS;
 }
 

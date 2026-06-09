@@ -80,7 +80,7 @@ extern "C"
                                           const float               *query_vector,
                                           uint32_t                   query_dim,
                                           uint32_t                  *out_matches,
-                                          float                     *out_confidence);
+                                          float                     *out_best_similarity);
 
     agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
                                             const char               **cluster_ids,
@@ -97,10 +97,29 @@ extern "C"
     void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc);
 
     agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
-                                                           const float                     *distance_matrix,
-                                                           size_t                           count,
-                                                           agentos_persistence_feature_t  ***out_features,
-                                                           size_t                           *out_count);
+                                                       const float                     *distance_matrix,
+                                                       size_t                           count,
+                                                       agentos_persistence_feature_t  ***out_features,
+                                                       size_t                           *out_count);
+
+    /**
+     * @brief 设置持久同调噪声因子（控制 Tukey's fence 阈值灵敏度）
+     * @param calc 持久性计算器（非NULL）
+     * @param noise_factor 噪声因子（默认 3.0，典型范围 1.0-5.0）
+     *                    值越大 → 容忍更多噪声 → 更多特征；值越小 → 更严格 → 更少特征
+     * @return agentos_error_t
+     */
+    agentos_error_t agentos_persistence_set_noise_factor(agentos_persistence_calculator_t *calc,
+                                                         double                            noise_factor);
+
+    /**
+     * @brief 获取当前噪声因子
+     * @param calc 持久性计算器（非NULL）
+     * @param out_noise_factor [out] 输出当前噪声因子
+     * @return agentos_error_t
+     */
+    agentos_error_t agentos_persistence_get_noise_factor(agentos_persistence_calculator_t *calc,
+                                                         double                           *out_noise_factor);
 
     void collector_add(feature_collector_t *col, int dim, double birth, double death);
 

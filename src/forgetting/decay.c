@@ -45,8 +45,9 @@ typedef struct adaptive_state
     int               enabled;                       /* 是否启用自适应 */
     uint64_t          total_adjustments;             /* 总调整次数 */
     float             avg_error;                     /* 平均预测误差 */
-    float             lambda_history[100];           /* lambda变化历史 */
-    size_t            history_count;                 /* 历史记录数 */
+    float             lambda_history[100];           /* lambda变化历史（环形缓冲区） */
+    size_t            history_count;                 /* 已写入总数（上限100） */
+    size_t            history_index;                 /* 环形缓冲写入位置 */
 } adaptive_state_t;
 
 static void init_adaptive_state(adaptive_state_t *state);
@@ -241,17 +242,23 @@ static float adapt_lambda(agentos_forgetting_engine_t *engine)
         return engine->manager.lambda; /* 数据不足，不调整 */
     }
 
-    /* 计算预测误差 */
-    float  total_error   = 0.0f;
+    /* === O11: 合并两次遍历为单次遍历 ===
+     * 原实现: 第一次遍历计算 total_error (行249-257),
+     *         第二次遍历计算 actual_avg / predicted_avg (行274-278)
+     * 优化后: 单次遍历同时收集所有统计量 */
+    float total_error   = 0.0f;
+    float actual_sum    = 0.0f;
+    float predicted_sum = 0.0f;
     size_t valid_samples = 0;
 
     for (size_t i = 0; i < state->sample_count; i++)
     {
         adaptive_record_t *record = &state->samples[i];
 
-        /* 计算误差：预测值与实际值的差异 */
         float error = fabsf(record->predicted_weight - record->actual_access_rate);
         total_error += error;
+        actual_sum    += record->actual_access_rate;
+        predicted_sum += record->predicted_weight;
         valid_samples++;
     }
 
@@ -261,33 +268,20 @@ static float adapt_lambda(agentos_forgetting_engine_t *engine)
     /* 更新平均误差 */
     state->avg_error = total_error / (float) valid_samples;
 
-    /* 简单的自适应规则：
-     * - 如果平均误差 > 0.3，说明遗忘太快或太慢，需要调整lambda
-     * - 如果实际访问率普遍高于预测，说明遗忘太慢，增加lambda
-     * - 如果实际访问率普遍低于预测，说明遗忘太快，减少lambda
+    float actual_avg    = actual_sum / (float) valid_samples;
+    float predicted_avg = predicted_sum / (float) valid_samples;
+
+    /* === FIX S29: 自适应 lambda 梯度方向修正 ===
+     * 艾宾浩斯公式: R = exp(-lambda * t)
+     * 当 actual > predicted（低估了访问率）时，需要减慢遗忘
+     * 即减小 lambda 使预测权重上升。
+     * diff = actual - predicted > 0 => 需要减小 lambda
+     * 因此: new_lambda = lambda - adjustment (而非 + adjustment)
      */
-    float adjustment    = 0.0f;
-    float actual_avg    = 0.0f;
-    float predicted_avg = 0.0f;
-
-    for (size_t i = 0; i < state->sample_count; i++)
-    {
-        actual_avg += state->samples[i].actual_access_rate;
-        predicted_avg += state->samples[i].predicted_weight;
-    }
-
-    if (state->sample_count > 0)
-    {
-        actual_avg /= (float) state->sample_count;
-        predicted_avg /= (float) state->sample_count;
-    }
-
-    /* 根据差异计算调整量 */
     float diff = actual_avg - predicted_avg;
-    adjustment = diff * state->learning_rate;
+    float adjustment = diff * state->learning_rate;
 
-    /* 应用调整 */
-    float new_lambda = engine->manager.lambda + adjustment;
+    float new_lambda = engine->manager.lambda - adjustment;
 
     /* 限制lambda范围 */
     if (new_lambda < MIN_LAMBDA)
@@ -295,18 +289,11 @@ static float adapt_lambda(agentos_forgetting_engine_t *engine)
     if (new_lambda > MAX_LAMBDA)
         new_lambda = MAX_LAMBDA;
 
-    /* 记录lambda变化历史 */
+    /* === O6: 环形缓冲区记录lambda历史，消除O(n)的memmove === */
+    state->lambda_history[state->history_index] = new_lambda;
+    state->history_index = (state->history_index + 1) % 100;
     if (state->history_count < 100)
-    {
-        state->lambda_history[state->history_count] = new_lambda;
         state->history_count++;
-    }
-    else
-    {
-        /* 移动历史记录 */
-        agentos_memmove_s(state->lambda_history, 100 * sizeof(float), state->lambda_history + 1, 99 * sizeof(float));
-        state->lambda_history[99] = new_lambda;
-    }
 
     state->total_adjustments++;
 
@@ -332,7 +319,12 @@ agentos_error_t agentos_forgetting_get_weight(agentos_forgetting_engine_t *engin
         agentos_error_t         err  = agentos_raw_metadata_db_query(engine->meta_db, record_id, &meta);
         if (err == AGENTOS_SUCCESS && meta)
         {
-            uint64_t last_access = meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns;
+            /* === S22 FIX: 使用 last_access 而非 modified_ns 作为最后访问时间 ===
+             * modified_ns 表示元数据最后修改时间，last_access 才是
+             * 记录最后被访问/检索的时间。遗忘权重应基于访问热度，
+             * 而非元数据修改频率。 */
+            uint64_t last_access = meta->last_access > 0 ? meta->last_access
+                                  : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
 
             switch (engine->manager.strategy)
             {

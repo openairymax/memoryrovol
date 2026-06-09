@@ -107,6 +107,12 @@ extern "C"
                                                   const char                *record_id,
                                                   agentos_raw_metadata_t   **out_meta);
 
+    agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db_handle,
+                                                       uint64_t                   start_time,
+                                                       uint64_t                   end_time,
+                                                       char                    ***out_record_ids,
+                                                       size_t                    *out_count);
+
     void agentos_raw_metadata_free(agentos_raw_metadata_t *meta);
 
     agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_metadata_db_t **out_db);

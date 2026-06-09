@@ -12,7 +12,9 @@
 #include "forgetting.h"
 #include "layer1_raw.h"
 #include "license.h"
+#include "retrieval.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -289,6 +291,36 @@ int test_fg_no_prune_high_threshold(void)
     return 0;
 }
 
+/**
+ * T8: O8 能量函数与遗忘权重关联验证
+ * 验证 Hopfield 能量函数与遗忘衰减的一致性
+ */
+int test_fg_energy_weight_consistency(void)
+{
+    /* 构造3个模式向量 */
+    float patterns[9] = {
+        1.0f, 0.0f, 0.0f,  /* 模式A: 机器学习 */
+        0.0f, 1.0f, 0.0f,  /* 模式B: NLP */
+        0.0f, 0.0f, 1.0f   /* 模式C: 视觉 */
+    };
+
+    /* 查询向量: 偏向机器学习 */
+    float query[3] = {0.9f, 0.3f, 0.1f};
+    float qn = sqrtf(query[0]*query[0] + query[1]*query[1] + query[2]*query[2]);
+    query[0] /= qn; query[1] /= qn; query[2] /= qn;
+
+    /* 能量越低，记忆越稳定（与遗忘权重相反） */
+    float energy = agentos_energy_hopfield(query, patterns, 3, 3, 1.0f);
+
+    /* 能量应为有限值 */
+    TEST_ASSERT(isfinite(energy), "Energy should be finite");
+    /* 记忆能量应低于某个阈值（表示记忆稳定） */
+    TEST_ASSERT(energy < 1.0f, "Energy of matching memory should be low");
+
+    TEST_PASS("fg_energy_weight_consistency");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -316,6 +348,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fg_strategies);
     RUN_TEST(test_fg_invalid_params);
     RUN_TEST(test_fg_no_prune_high_threshold);
+    RUN_TEST(test_fg_energy_weight_consistency);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);

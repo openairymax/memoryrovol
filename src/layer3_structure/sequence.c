@@ -36,16 +36,36 @@ static float *sinusoidal_position(size_t index, size_t dim)
     return vec;
 }
 
+/**
+ * @brief 线性位置编码（基于 Fourier 特征展开）
+ *
+ * 原公式 vec[i] = base + sin(theta*PI) + cos(theta*e*index)
+ * 混合了线性缩放、正弦和指数频率增长，缺乏数学依据。
+ *
+ * === S25 FIX: 替换为标准 Fourier 特征展开 ===
+ *
+ * 使用多频正弦编码，每个维度产生不同频率的信号:
+ *   vec[i] = sin(2 * PI * freq_i * index)
+ *
+ * 频率从低到高均匀分布: freq_i = (i + 1) / dim
+ * 这确保:
+ *   - 每个位置有唯一编码（多频混合）
+ *   - 相邻位置有相似编码（低频主导）
+ *   - 频率范围在 (1/dim, 1] 之间，提供多层次信息
+ */
 static float *linear_position(size_t index, size_t dim)
 {
     float *vec = (float *) agentos_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
-    float base = (float) index * 0.01f;
+
+    const double TWO_PI = 6.283185307179586;
     for (size_t i = 0; i < dim; i++)
     {
-        float theta = (float) (i + 1) / (float) dim;
-        vec[i]      = base + sinf(theta * 3.14159265358979f) + cosf(theta * 2.718281828f * (float) index);
+        /* 频率: 从 1/dim 线性增长到 1.0 */
+        double freq = (double)(i + 1) / (double)dim;
+        /* Fourier 特征: sin(2*PI * freq * index) */
+        vec[i] = (float)sin(TWO_PI * freq * (double)index);
     }
     return vec;
 }

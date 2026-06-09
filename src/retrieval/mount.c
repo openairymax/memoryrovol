@@ -54,6 +54,7 @@ typedef struct mount_entry
     size_t              token_count;
     uint64_t            last_access;
     struct mount_entry *next;
+    struct mount_entry *prev;  /**< O9: 双向链表前驱指针，支持 O(1) 尾部删除 */
 } mount_entry_t;
 
 struct agentos_mounter
@@ -61,7 +62,8 @@ struct agentos_mounter
     agentos_layer1_raw_t *layer1;        /**< 原始层，用于读取内容 */
     void                 *token_counter; /**< token 计数器（opaque handle）*/
     size_t                token_limit;   /**< 最大允许 token 数 */
-    mount_entry_t        *mounted;       /**< 已挂载的记忆链表 */
+    mount_entry_t        *mounted;       /**< 已挂载的记忆链表（头=最新） */
+    mount_entry_t        *tail;          /**< O9: 链表尾指针（最旧=LRU候选项） */
     agentos_mutex_t      *lock;
 };
 typedef struct agentos_mounter agentos_mounter_t;
@@ -180,15 +182,42 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
         e = e->next;
     }
 
+    /* === O9: LRU淘汰 —— O(1) 尾指针移除 ===
+     * 双向链表: head=最新插入, tail=最旧插入。
+     * 由于挂载操作不涉及访问重排序，tail 即为 LRU 条目。
+     * prev 指针使得尾部删除为 O(1)。 */
+    while (current_tokens + tokens > mounter->token_limit && mounter->mounted)
+    {
+        mount_entry_t *lru = mounter->tail;
+        if (!lru) break;
+        current_tokens -= lru->token_count;
+        /* O(1) 移除尾节点 */
+        if (lru->prev)
+        {
+            lru->prev->next  = NULL;
+            mounter->tail    = lru->prev;
+        }
+        else
+        {
+            /* 唯一节点 */
+            mounter->mounted = NULL;
+            mounter->tail    = NULL;
+        }
+        AGENTOS_FREE(lru->record_id);
+        AGENTOS_FREE(lru->content);
+        AGENTOS_FREE(lru);
+    }
+
     if (current_tokens + tokens > mounter->token_limit)
     {
+        /* 即使淘汰所有条目后仍超过限制（单个条目太大） */
         agentos_mutex_unlock(mounter->lock);
         AGENTOS_FREE(text);
-        AGENTOS_LOG_WARN("Mount would exceed token limit, need to unmount some memories");
+        AGENTOS_LOG_WARN("Mount entry too large (%zu tokens) for token limit (%zu)", tokens, mounter->token_limit);
         return AGENTOS_ERESOURCE;
     }
 
-    // 添加到挂载链�?
+    // 添加到挂载链?
     mount_entry_t *entry = (mount_entry_t *) AGENTOS_MALLOC(sizeof(mount_entry_t));
     if (!entry)
     {
@@ -200,8 +229,14 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
     entry->content     = text; // 转移所有权
     entry->token_count = tokens;
     entry->last_access = agentos_time_monotonic_ns();
+    /* O9: 双向链表，插入头部 */
     entry->next        = mounter->mounted;
+    entry->prev        = NULL;
+    if (mounter->mounted)
+        mounter->mounted->prev = entry;
     mounter->mounted   = entry;
+    if (!mounter->tail)
+        mounter->tail = entry; /* 第一个节点，同时是尾 */
     agentos_mutex_unlock(mounter->lock);
 
     *out_content = AGENTOS_STRDUP(entry->content);
@@ -217,20 +252,29 @@ agentos_error_t agentos_mounter_unmount(agentos_mounter_t *mounter, const char *
         return AGENTOS_ELICENSE;
 
     agentos_mutex_lock(mounter->lock);
-    mount_entry_t **p = &mounter->mounted;
-    while (*p)
+    /* O9: 双向链表 O(1) 移除 */
+    mount_entry_t *e = mounter->mounted;
+    while (e)
     {
-        if (strcmp((*p)->record_id, record_id) == 0)
+        if (strcmp(e->record_id, record_id) == 0)
         {
-            mount_entry_t *tmp = *p;
-            *p                 = tmp->next;
-            AGENTOS_FREE(tmp->record_id);
-            AGENTOS_FREE(tmp->content);
-            AGENTOS_FREE(tmp);
+            /* 更新前驱 */
+            if (e->prev)
+                e->prev->next = e->next;
+            else
+                mounter->mounted = e->next;
+            /* 更新后继 */
+            if (e->next)
+                e->next->prev = e->prev;
+            else
+                mounter->tail = e->prev;
+            AGENTOS_FREE(e->record_id);
+            AGENTOS_FREE(e->content);
+            AGENTOS_FREE(e);
             agentos_mutex_unlock(mounter->lock);
             return AGENTOS_SUCCESS;
         }
-        p = &(*p)->next;
+        e = e->next;
     }
     agentos_mutex_unlock(mounter->lock);
     return AGENTOS_ENOENT;
@@ -256,7 +300,7 @@ agentos_error_t agentos_mounter_list(agentos_mounter_t *mounter, char ***out_ids
     if (count > SIZE_MAX / sizeof(char *))
     {
         agentos_mutex_unlock(mounter->lock);
-        return AGENTOS_E_OVERFLOW;
+        return AGENTOS_EOVERFLOW;
     }
     char **ids = (char **) AGENTOS_MALLOC(count * sizeof(char *));
     if (!ids)

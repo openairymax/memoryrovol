@@ -96,6 +96,7 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
             AGENTOS_LOG_ERROR("Failed to create relations table: %s", errmsg);
             sqlite3_free(errmsg);
             sqlite3_close(enc->db);
+            AGENTOS_FREE(enc->db_path);
             AGENTOS_FREE(enc->role_subject);
             AGENTOS_FREE(enc->role_predicate);
             AGENTOS_FREE(enc->role_object);
@@ -168,9 +169,21 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
     float *result = NULL;
     SAFE_MALLOC_ARRAY(result, dim, sizeof(float));
 
+    /* === FIX S32: 合并角色向量和实体向量 ===
+     * binder_bind 绑定 (role, entity) 产生 2*dim 个元素:
+     *   前半 dim: Q·role 的角色编码
+     *   后半 dim: Q·entity 的实体编码
+     * 原代码仅使用前半 (角色编码)，丢弃了实体编码，
+     * 导致不同实体的相同关系产生相同编码。
+     *
+     * 修复: 将角色编码与实体编码按元素相加，
+     * 使关系编码包含实体信息，区分不同实体的相同关系。 */
     for (size_t i = 0; i < dim; i++)
     {
-        result[i] = bound_subj[i] + bound_pred[i] + bound_obj[i];
+        /* 角色编码 + 实体编码: 使关系编码双射于 (角色, 实体) 对 */
+        result[i] = (bound_subj[i] + bound_subj[i + dim]) +
+                    (bound_pred[i] + bound_pred[i + dim]) +
+                    (bound_obj[i]  + bound_obj[i + dim]);
     }
 
     AGENTOS_FREE(bound_subj);
@@ -198,53 +211,65 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
     if (!event_vec)
         return AGENTOS_ENOMEM;
 
+    /* === FIX S31: 动态分配而非固定栈数组 ===
+     * 原代码使用 from_vec_buf[768] / to_vec_buf[768] 固定栈数组，
+     * 当 binder->dimension > 768 时会读越界。
+     * 改为动态分配，与 binder 维度一致。
+     */
+    float *from_vec_buf = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    float *to_vec_buf   = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    if (!from_vec_buf || !to_vec_buf)
+    {
+        AGENTOS_FREE(from_vec_buf);
+        AGENTOS_FREE(to_vec_buf);
+        AGENTOS_FREE(event_vec);
+        return AGENTOS_ENOMEM;
+    }
+
     for (size_t i = 0; i < count; i++)
     {
         const agentos_relation_t *rel = relations[i];
         if (!rel)
             continue;
 
-        float  from_vec_buf[768];
-        float  to_vec_buf[768];
-        size_t vec_dim = dim > 768 ? 768 : dim;
-        AGENTOS_MEMSET(from_vec_buf, 0, sizeof(float) * vec_dim);
-        AGENTOS_MEMSET(to_vec_buf, 0, sizeof(float) * vec_dim);
-
-        if (rel->from_id)
+        /* === A11 FIX: 基于哈希的确定性向量嵌入 ===
+         * 使用 djb2 哈希将ID字符串映射为维度向量，然后归一化。
+         * 替代原先的字符码/255.0失真的非语义编码。
+         */
         {
-            const char *id_str = rel->from_id;
-            size_t      id_len = strlen(id_str);
-            for (size_t j = 0; j < vec_dim; j++)
+            /* 生成from_id的确定性向量 */
+            size_t id_hash = 5381;
+            if (rel->from_id)
             {
-                from_vec_buf[j] = (float) (id_str[j % id_len]) / 255.0f;
+                for (const char *p = rel->from_id; *p; p++)
+                    id_hash = ((id_hash << 5) + id_hash) + (unsigned char)*p;
+            }
+            /* 使用哈希值作为伪随机种子生成确定性向量 */
+            unsigned int seed = (unsigned int)(id_hash & 0xFFFFFFFFu);
+            for (size_t j = 0; j < dim; j++)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                from_vec_buf[j] = ((float)(seed & 0x7FFFFFFFu) / (float)0x80000000u) * 2.0f - 1.0f;
             }
         }
-        else
         {
-            for (size_t j = 0; j < vec_dim; j++)
+            /* 生成to_id的确定性向量 */
+            size_t id_hash = 5381;
+            if (rel->to_id)
             {
-                from_vec_buf[j] = (float) (j + 1) / (float) vec_dim * 0.1f;
+                for (const char *p = rel->to_id; *p; p++)
+                    id_hash = ((id_hash << 5) + id_hash) + (unsigned char)*p;
             }
-        }
-        if (rel->to_id)
-        {
-            const char *id_str = rel->to_id;
-            size_t      id_len = strlen(id_str);
-            for (size_t j = 0; j < vec_dim; j++)
+            unsigned int seed = (unsigned int)(id_hash & 0xFFFFFFFFu);
+            for (size_t j = 0; j < dim; j++)
             {
-                to_vec_buf[j] = (float) (id_str[j % id_len]) / 255.0f;
-            }
-        }
-        else
-        {
-            for (size_t j = 0; j < vec_dim; j++)
-            {
-                to_vec_buf[j] = (float) (j + 1) / (float) vec_dim * 0.1f;
+                seed = seed * 1664525u + 1013904223u;
+                to_vec_buf[j] = ((float)(seed & 0x7FFFFFFFu) / (float)0x80000000u) * 2.0f - 1.0f;
             }
         }
 
         float norm_from = 0, norm_to = 0;
-        for (size_t j = 0; j < vec_dim; j++)
+        for (size_t j = 0; j < dim; j++)
         {
             norm_from += from_vec_buf[j] * from_vec_buf[j];
             norm_to += to_vec_buf[j] * to_vec_buf[j];
@@ -252,13 +277,13 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
         if (norm_from > 0)
         {
             float inv = 1.0f / sqrtf(norm_from);
-            for (size_t j = 0; j < vec_dim; j++)
+            for (size_t j = 0; j < dim; j++)
                 from_vec_buf[j] *= inv;
         }
         if (norm_to > 0)
         {
             float inv = 1.0f / sqrtf(norm_to);
-            for (size_t j = 0; j < vec_dim; j++)
+            for (size_t j = 0; j < dim; j++)
                 to_vec_buf[j] *= inv;
         }
 
@@ -290,6 +315,10 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
         AGENTOS_FREE(bound_from);
         AGENTOS_FREE(bound_to);
     }
+
+    /* FIX S31: 释放动态分配的哈希向量缓冲区 */
+    AGENTOS_FREE(from_vec_buf);
+    AGENTOS_FREE(to_vec_buf);
 
     float norm = 0;
     for (size_t j = 0; j < dim; j++)

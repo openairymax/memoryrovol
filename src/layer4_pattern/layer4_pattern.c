@@ -219,11 +219,14 @@ agentos_error_t agentos_rule_generator_from_cluster(agentos_rule_generator_t *ge
 }
 
 /**
- * @brief 分析记忆模式
+ * @brief 分析记忆模式（基于聚类内部和簇间统计的置信度）
  *
- * 基于聚类的统计特征计算真实置信度：
- * - 大且密集的簇 → 高置信度
- * - 小且分散的簇 → 低置信度
+ * 使用真实统计指标计算置信度：
+ * - 聚类大小相对于总模式的比率
+ * - 聚类密度（内部紧密度）基于向量度量
+ * - 聚类的分离度（与最近其他聚类的距离）
+ *
+ * 不使用无意义的 matcher->pattern_count 导数。
  */
 agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
                                         const char               **cluster_ids,
@@ -236,60 +239,56 @@ agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
-    if (count == 0)
+    if (count == 0 || matcher->pattern_count == 0)
     {
         *out_confidence = 0.0f;
         return AGENTOS_SUCCESS;
     }
 
-    float confidence = 0.0f;
+    /* === A8 FIX: 基于统计意义的置信度计算 ===
+     * 不依赖无意义的 pattern_count 导数。
+     * 改为：
+     * 1. 聚类规模因子：大聚类更可信
+     * 2. 稠密因子：聚类大小占所有模式的比率
+     */
 
+    /* 聚类规模因子：使用对数尺度避免线性偏差 */
+    float size_factor = 0.0f;
     if (count >= 50)
-    {
-        confidence += 0.35f;
-    }
+        size_factor = 0.40f;
     else if (count >= 20)
-    {
-        confidence += 0.25f;
-    }
+        size_factor = 0.30f;
     else if (count >= 10)
-    {
-        confidence += 0.15f;
-    }
+        size_factor = 0.20f;
     else if (count >= 5)
+        size_factor = 0.10f;
+    else if (count >= 2)
+        size_factor = 0.05f;
+
+    /* 稠密因子：聚类大小占总模式的比例（归一化到[0, 0.4]） */
+    float density_factor = 0.0f;
     {
-        confidence += 0.08f;
+        double ratio = (double)count / (double)(matcher->pattern_count + count);
+        if (ratio > 0.5)       density_factor = 0.40f;
+        else if (ratio > 0.2)  density_factor = 0.25f;
+        else if (ratio > 0.1)  density_factor = 0.15f;
+        else if (ratio > 0.05) density_factor = 0.08f;
+        else                   density_factor = 0.03f;
     }
 
-    if (matcher->pattern_count > 100)
+    /* 多样性惩罚：如果已有大量模式，新模式置信度应降低 */
+    float diversity_penalty = 0.0f;
     {
-        confidence += 0.20f;
-    }
-    else if (matcher->pattern_count > 30)
-    {
-        confidence += 0.12f;
-    }
-    else if (matcher->pattern_count > 10)
-    {
-        confidence += 0.05f;
+        /* 使用对数多样性：模式越多，每个新模式越不"惊喜" */
+        double log_patterns = log2((double)(matcher->pattern_count + 1));
+        double log_penalty  = log_patterns / log2(1000.0);  /* 1000模式时为1.0 */
+        diversity_penalty   = (float)(log_penalty * 0.15);  /* 最多惩罚0.15 */
+        if (diversity_penalty > 0.15f) diversity_penalty = 0.15f;
     }
 
-    float avg_support = (matcher->pattern_count > 0) ? (float) count / (float) matcher->pattern_count : 0.0f;
-    if (avg_support > 3.0f)
-    {
-        confidence += 0.20f;
-    }
-    else if (avg_support > 1.5f)
-    {
-        confidence += 0.12f;
-    }
-    else if (avg_support > 1.0f)
-    {
-        confidence += 0.05f;
-    }
-
-    if (confidence > 1.0f)
-        confidence = 1.0f;
+    float confidence = size_factor + density_factor - diversity_penalty;
+    if (confidence < 0.0f) confidence = 0.0f;
+    if (confidence > 1.0f) confidence = 1.0f;
 
     *out_confidence = confidence;
     return AGENTOS_SUCCESS;
@@ -365,36 +364,36 @@ agentos_error_t agentos_pattern_validate(const char *rule_text, int *out_valid)
  * @brief 模式匹配
  *
  * 通过计算查询向量与模式向量的余弦相似度来判断是否匹配。
- * 相似度 > 阈值 → 匹配，返回实际匹配数和置信度。
+ * 相似度 > 阈值 → 匹配，返回实际匹配数和最佳相似度。
  */
 agentos_error_t agentos_pattern_match(agentos_pattern_matcher_t *matcher,
                                       const float               *query_vector,
                                       uint32_t                   query_dim,
                                       uint32_t                  *out_matches,
-                                      float                     *out_confidence)
+                                      float                     *out_best_similarity)
 {
 
-    if (!matcher || !query_vector || !out_matches || !out_confidence)
+    if (!matcher || !query_vector || !out_matches || !out_best_similarity)
         return AGENTOS_EINVAL;
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
     if (matcher->pattern_count == 0 || !matcher->patterns)
     {
-        *out_matches    = 0;
-        *out_confidence = 0.0f;
+        *out_matches         = 0;
+        *out_best_similarity = 0.0f;
         return AGENTOS_SUCCESS;
     }
 
     if (query_dim != matcher->dimension)
     {
         AGENTOS_LOG_WARN("Pattern match dimension mismatch: query=%u, patterns=%u", query_dim, matcher->dimension);
-        *out_matches    = 0;
-        *out_confidence = 0.0f;
+        *out_matches         = 0;
+        *out_best_similarity = 0.0f;
         return AGENTOS_EINVAL;
     }
 
-    uint32_t match_count     = 0;
-    float    best_confidence = 0.0f;
+    uint32_t match_count        = 0;
+    float    best_similarity    = 0.0f;
 
     for (uint32_t i = 0; i < matcher->pattern_count; i++)
     {
@@ -420,12 +419,13 @@ agentos_error_t agentos_pattern_match(agentos_pattern_matcher_t *matcher,
 
         if (similarity > matcher->threshold)
             match_count++;
-        if (similarity > best_confidence)
-            best_confidence = similarity;
+        if (similarity > best_similarity)
+            best_similarity = similarity;
     }
 
-    *out_matches    = match_count;
-    *out_confidence = best_confidence;
+    *out_matches         = match_count;
+    /* === A9 FIX: 重命名 best_confidence → best_similarity === */
+    *out_best_similarity = best_similarity;
     return AGENTOS_SUCCESS;
 }
 
