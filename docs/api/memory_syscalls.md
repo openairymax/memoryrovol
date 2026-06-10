@@ -3,11 +3,11 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 # AgentOS 记忆管理 API
 
-**版本**: Doc V2.0  
-**最后更新**: 2026-04-09  
+**最新**: 2026-04-09
 **状态**: 🟢 生产就绪
-
----
+**路径**: OpenAirymax/MemoryRovol/docs/api/memory_syscalls.md
+**作者**:
+    - Liren Wang
 
 ## 🎯 概述
 

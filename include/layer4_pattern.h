@@ -123,7 +123,7 @@ extern "C"
 
     void collector_add(feature_collector_t *col, int dim, double birth, double death);
 
-    /* ========== 模式发现 API (STUB-03) ========== */
+    /* ========== 模式发现 API ========== */
 
     typedef struct miner_pattern_info
     {
@@ -136,7 +136,7 @@ extern "C"
                                               miner_pattern_info_t **out_patterns,
                                               size_t *out_count);
 
-    /* ========== 文件持久化 API (STUB-04) ========== */
+    /* ========== 文件持久化 I/O API ========== */
 
     agentos_error_t agentos_persistence_save(const char *file,
                                              const void *data,

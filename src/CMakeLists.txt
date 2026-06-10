@@ -85,6 +85,7 @@ set(CORE_SOURCES
 
 # === 商业源文件（仅 PRO） ===
 set(PRO_SOURCES
+    memory_swap.c
 )
 
 # === 根据构建模式组合源文件 ===

@@ -1,19 +1,13 @@
 Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 "From data intelligence emerges."
 
-# MemoryRovol 分时推理框架设计
+# MemoryRovol TimeSliceInfer 框架设计
 
-**版本**: Doc V1.0
-**更新日期**: 2026-05-08
-**作者**: 
-  - Chen Zhang | SJTU CSC Lab. 
-  - Zhixian Zhou | SPHARX Ltd. 
-  - Liren Wang | SPHARX Ltd. 
+**最新**: 2026-05-08
 **状态**: 设计草案
-**依赖**: MemoryRovol v0.1.0 L1-L4基础架构
-**路径**: `MemoryRovol/docs/time_slicing_design.md`
-
----
+**路径**: OpenAirymax/MemoryRovol/docs/time_slicing_design.md
+**作者**: 
+    - Chen Zhang、Zhixian Zhou、Liren Wang
 
 ## 1. 问题陈述
 
@@ -26,9 +20,9 @@ MemoryRovol 的设计目标是实现"无限上下文"记忆系统，但实际运
 - 检索结果无法完整呈现
 - 长程依赖关系断裂
 
-### 1.2 分时推理的核心思想
+### 1.2 TimeSliceInfer 的核心思想
 
-分时推理框架将单次"全量加载→推理"的原子操作，分解为多个时间片上的**渐进式加载→增量推理→状态传递**的流水线。每一时间片处理一个记忆子集，时间片之间通过**推理状态向量**传递上下文连续性。
+TimeSliceInfer 框架将单次"全量加载→推理"的原子操作，分解为多个时间片上的**渐进式加载→增量推理→状态传递**的流水线。每一时间片处理一个记忆子集，时间片之间通过**推理状态向量**传递上下文连续性。
 
 ```
 传统推理：
@@ -36,14 +30,14 @@ MemoryRovol 的设计目标是实现"无限上下文"记忆系统，但实际运
   ↑________________________↑
         一次全量加载
 
-分时推理：
+TimeSliceInfer：
   [记忆集1] → LLM → 状态1 → [记忆集2] → LLM → 状态2 → ... → 最终结果
   时间片T1              时间片T2              时间片TN
 ```
 
 ### 1.3 设计范围
 
-本文档定义分时推理框架的：
+本文档定义 TimeSliceInfer 框架的：
 - 核心数据结构与状态机
 - 时间片调度算法
 - 记忆优先级排序策略
@@ -56,7 +50,7 @@ MemoryRovol 的设计目标是实现"无限上下文"记忆系统，但实际运
 
 ## 2. 系统架构
 
-### 2.1 分时推理在 MemoryRovol 中的位置
+### 2.1 TimeSliceInfer 在 MemoryRovol 中的位置
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -175,7 +169,7 @@ typedef struct agentos_memory_priority {
 } agentos_memory_priority_t;
 ```
 
-### 3.4 分时推理会话
+### 3.4 TimeSliceInfer 会话
 
 ```c
 typedef struct agentos_ts_inference_session {
@@ -381,7 +375,7 @@ if state_i.confidence < state_{i-1}.confidence - BACKTRACK_THRESHOLD:
 
 ```c
 /**
- * @brief 创建分时推理会话
+ * @brief 创建 TimeSliceInfer 会话
  * @param query 查询文本
  * @param max_slices 最大时间片数
  * @param total_token_budget 总token预算
@@ -401,7 +395,7 @@ agentos_error_t agentos_ts_inference_create(
     agentos_ts_inference_session_t** out_session);
 
 /**
- * @brief 销毁分时推理会话
+ * @brief 销毁 TimeSliceInfer 会话
  */
 void agentos_ts_inference_destroy(
     agentos_ts_inference_session_t* session);
@@ -500,7 +494,7 @@ CoreLoopThree Phase 2 (认知层):
 
 ### 8.2 与记忆进化委员会的关系
 
-记忆进化委员会（CoreLoopThree Phase 3）可以利用分时推理框架对大规模记忆集合进行分批模式挖掘：
+记忆进化委员会（CoreLoopThree Phase 3）可以利用 TimeSliceInfer 框架对大规模记忆集合进行分批模式挖掘：
 
 ```
 memory_evolution_committee:

@@ -378,3 +378,189 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
     free_tokens(query_tokens2, query_tok_cnt2);  /* FIX S8 */
     return AGENTOS_SUCCESS;
 }
+
+/* === O15: 自适应混合检索（归一化 + 动态权重 + RRF） ===
+ *
+ * 相比 agentos_hybrid_search_weighted 和 _rrf 的改进:
+ * 1. 分数归一化: 向量和BM25分数先归一化到 [0,1]，消除量纲差异
+ * 2. 自适应权重: 基于变异系数 (CV) 动态调整向量/文本权重
+ * 3. 双路融合: 同时计算加权融合和RRF融合，取加权组合
+ *
+ * 数学模型:
+ *   S_final = α · S_normalized_weighted + (1-α) · S_rrf
+ *   其中 α = 0.6（加权融合略优，因包含原始分数信息）
+ *
+ * 参考论文:
+ * - "Reciprocal Rank Fusion vs. Score Normalization for Metasearch"
+ *   (Lipani et al., SIGIR 2020)
+ * - "Adaptive Fusion for Multi-Stage Retrieval"
+ *   (Nogueira et al., TREC 2019) */
+agentos_error_t agentos_hybrid_search_adaptive(agentos_layer2_feature_t *layer,
+                                               agentos_bm25_index_t     *bm25_idx,
+                                               const char               *query,
+                                               uint32_t                  top_k,
+                                               float                     base_vector_weight,
+                                               char                   ***out_record_ids,
+                                               float                   **out_scores,
+                                               size_t                   *out_count)
+{
+    CHECK_NULL(layer);
+    CHECK_NULL(bm25_idx);
+    CHECK_NULL(query);
+    CHECK_NULL(out_record_ids);
+    CHECK_NULL(out_scores);
+    CHECK_NULL(out_count);
+
+    const float alpha = 0.6f; /* 加权融合 vs RRF 的混合系数 */
+
+    /* Step 1: 获取双路检索结果 */
+    char          **vec_ids    = NULL;
+    float          *vec_scores = NULL;
+    size_t          vec_count  = 0;
+    agentos_error_t err = agentos_layer2_feature_search(layer, query, top_k * 3, &vec_ids, &vec_scores, &vec_count);
+    if (err != AGENTOS_SUCCESS)
+        return err;
+
+    char      **query_tokens  = NULL;
+    size_t      query_tok_cnt = tokenize_query(query, &query_tokens);
+    char      **bm25_ids      = NULL;
+    double     *bm25_dscores  = NULL;
+    size_t      bm25_count    = 0;
+    err = agentos_bm25_index_search(bm25_idx,
+                                     (const char **) query_tokens, query_tok_cnt,
+                                     top_k * 3, &bm25_ids, &bm25_dscores, &bm25_count);
+    if (err != AGENTOS_SUCCESS)
+    {
+        free_tokens(query_tokens, query_tok_cnt);
+        for (size_t i = 0; i < vec_count; i++) AGENTOS_FREE(vec_ids[i]);
+        AGENTOS_FREE(vec_ids);
+        AGENTOS_FREE(vec_scores);
+        return err;
+    }
+
+    /* Step 2: 计算自适应权重 */
+    float adaptive_vec_w, adaptive_bm25_w;
+    compute_adaptive_weights(vec_scores, bm25_dscores, vec_count, bm25_count,
+                             base_vector_weight, &adaptive_vec_w, &adaptive_bm25_w);
+
+    /* Step 3: 归一化两路分数 */
+    float *norm_vec_scores = NULL;
+    float *norm_bm25_scores = NULL;
+
+    if (vec_count > 0)
+    {
+        norm_vec_scores = (float *) AGENTOS_MALLOC(vec_count * sizeof(float));
+        if (norm_vec_scores)
+        {
+            AGENTOS_MEMCPY_SAFE(norm_vec_scores, vec_scores, vec_count * sizeof(float), vec_count * sizeof(float));
+            normalize_scores(norm_vec_scores, vec_count);
+        }
+    }
+
+    if (bm25_count > 0)
+    {
+        norm_bm25_scores = (float *) AGENTOS_MALLOC(bm25_count * sizeof(float));
+        if (norm_bm25_scores)
+        {
+            for (size_t i = 0; i < bm25_count; i++)
+                norm_bm25_scores[i] = (float) bm25_dscores[i];
+            normalize_scores(norm_bm25_scores, bm25_count);
+        }
+    }
+
+    /* Step 4: 构建候选集，计算双路分数 */
+    size_t         cap   = vec_count + bm25_count;
+    hybrid_item_t *items = AGENTOS_CALLOC(cap, sizeof(hybrid_item_t));
+    if (!items)
+    {
+        AGENTOS_FREE(norm_vec_scores);
+        AGENTOS_FREE(norm_bm25_scores);
+        for (size_t i = 0; i < vec_count; i++) AGENTOS_FREE(vec_ids[i]);
+        AGENTOS_FREE(vec_ids); AGENTOS_FREE(vec_scores);
+        for (size_t i = 0; i < bm25_count; i++) AGENTOS_FREE(bm25_ids[i]);
+        AGENTOS_FREE(bm25_ids); AGENTOS_FREE(bm25_dscores);
+        free_tokens(query_tokens, query_tok_cnt);
+        return AGENTOS_ENOMEM;
+    }
+
+    size_t item_count = 0;
+
+    /* 加入向量结果 */
+    for (size_t i = 0; i < vec_count; i++)
+    {
+        items[item_count].id       = AGENTOS_STRDUP(vec_ids[i]);
+        /* 加权融合分数（使用归一化后分数） */
+        float ns = norm_vec_scores ? norm_vec_scores[i] : vec_scores[i];
+        items[item_count].score    = ns * adaptive_vec_w;
+        items[item_count].vec_rank = i + 1;
+        item_count++;
+    }
+    /* 加入 BM25 结果，累加归一化加权分数和 RRF 分数 */
+    for (size_t i = 0; i < bm25_count; i++)
+    {
+        int found = -1;
+        for (size_t j = 0; j < item_count; j++)
+        {
+            if (strcmp(items[j].id, bm25_ids[i]) == 0)
+            {
+                found = (int)j;
+                break;
+            }
+        }
+        float nbs = norm_bm25_scores ? norm_bm25_scores[i] : (float)bm25_dscores[i];
+        float rrf_score = 1.0f / (float)(RRF_K + i + 1);
+
+        if (found >= 0)
+        {
+            /* 双路融合: 加权(α) + RRF(1-α) */
+            items[found].score += alpha * (nbs * adaptive_bm25_w) +
+                                  (1.0f - alpha) * rrf_score;
+            items[found].bm25_rank = i + 1;
+            AGENTOS_FREE(bm25_ids[i]);
+        }
+        else
+        {
+            if (item_count >= cap)
+            {
+                cap *= 2;
+                hybrid_item_t *new_items = AGENTOS_REALLOC(items, cap * sizeof(hybrid_item_t));
+                if (!new_items) { AGENTOS_FREE(bm25_ids[i]); continue; }
+                items = new_items;
+            }
+            items[item_count].id        = AGENTOS_STRDUP(bm25_ids[i]);
+            items[item_count].score     = alpha * (nbs * adaptive_bm25_w) + (1.0f - alpha) * rrf_score;
+            items[item_count].bm25_rank = i + 1;
+            item_count++;
+            AGENTOS_FREE(bm25_ids[i]);
+        }
+    }
+    AGENTOS_FREE(bm25_ids);
+    AGENTOS_FREE(bm25_dscores);
+    AGENTOS_FREE(norm_vec_scores);
+    AGENTOS_FREE(norm_bm25_scores);
+    for (size_t i = 0; i < vec_count; i++) AGENTOS_FREE(vec_ids[i]);
+    AGENTOS_FREE(vec_ids);
+    AGENTOS_FREE(vec_scores);
+
+    qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
+
+    size_t result_count  = (item_count < top_k) ? item_count : top_k;
+    char **result_ids    = NULL;
+    float *result_scores = NULL;
+    SAFE_MALLOC_ARRAY(result_ids, result_count, sizeof(char *));
+    SAFE_MALLOC_ARRAY(result_scores, result_count, sizeof(float));
+    for (size_t i = 0; i < result_count; i++)
+    {
+        result_ids[i]    = AGENTOS_STRDUP(items[i].id);
+        result_scores[i] = items[i].score;
+    }
+
+    for (size_t i = 0; i < item_count; i++) AGENTOS_FREE(items[i].id);
+    AGENTOS_FREE(items);
+
+    *out_record_ids = result_ids;
+    *out_scores     = result_scores;
+    *out_count      = result_count;
+    free_tokens(query_tokens, query_tok_cnt);
+    return AGENTOS_SUCCESS;
+}

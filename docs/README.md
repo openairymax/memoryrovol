@@ -1,5 +1,10 @@
 # MemoryRovol 文档中心
 
+**最新**: 2026-06-09
+**状态**: 索引页
+**路径**: OpenAirymax/MemoryRovol/docs/README.md
+**作者**: 
+
 本文档中心包含 MemoryRovol 记忆系统的核心技术文档，涵盖架构设计、API 接口和理论基础。
 
 ---

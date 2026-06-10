@@ -1,20 +1,13 @@
 Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 "From data intelligence emerges."
 
-# MemoryRovol 记忆交换算法设计
+# MemoryRovol MemorySwap 算法设计   
 
-**版本**: Doc V1.0
 **最新**: 2026-05-08
-**作者**: 
-    - Chen Zhang | SJTU CSC Lab. 
-    - Zhixian Zhou | SPHARX Ltd. 
-    - Liren Wang | SPHARX Ltd.  
-
 **状态**: 设计草案
-**依赖**: MemoryRovol v0.1.0 L1-L4基础架构、分时推理框架
-**路径**: `MemoryRovol/docs/memory_swap_design.md`
-
----
+**路径**: OpenAirymax/MemoryRovol/docs/memory_swap_design.md
+**作者**: 
+    - Chen Zhang、Zhixian Zhou、Liren Wang
 
 ## 1. 问题陈述
 
@@ -26,12 +19,12 @@ MemoryRovol 的 L1 原始卷以文件系统为存储介质，理论上可容纳�
 2. **缓存污染**: LRU 缓存被低频访问记忆占据，命中率下降
 3. **元数据臃肿**: SQLite 元数据数据库行数线性增长，查询变慢
 
-### 1.2 记忆交换的核心思想
+### 1.2 MemorySwap 的核心思想
 
 借鉴操作系统虚拟内存的分页交换机制，将记忆按访问热度划分为三个存储层级（热/温/冷），在不同层级之间自动迁移记忆数据。热记忆保持全状态驻留，冷记忆仅保留最小索引信息，需要时通过交换（swap-in）恢复到热层。
 
 ```
-操作系统虚拟内存                MemoryRovol 记忆交换
+操作系统虚拟内存                MemoryRovol MemorySwap
 ┌──────────────┐              ┌──────────────────────┐
 │ 物理内存(RAM) │  ←→  热层    │ 全状态驻留            │
 │              │              │ (FAISS + 缓存 + 元数据) │
@@ -46,7 +39,7 @@ MemoryRovol 的 L1 原始卷以文件系统为存储介质，理论上可容纳�
 
 ### 1.3 与遗忘机制的区别
 
-| 维度 | 遗忘机制 (Forgetting) | 记忆交换 (Swapping) |
+| 维度 | 遗忘机制 (Forgetting) | MemorySwap (Swapping) |
 |------|----------------------|---------------------|
 | 目的 | 永久删除低价值记忆 | 暂时降级不活跃记忆 |
 | 可逆性 | 不可逆（永久删除） | 可逆（swap-in恢复） |
@@ -386,7 +379,7 @@ if disk_usage > DISK_USAGE_THRESHOLD:  // 默认 80%
 
 ```c
 /**
- * @brief 创建记忆交换管理器
+ * @brief 创建 MemorySwap 管理器
  * @param handle MemoryRovol 句柄
  * @param config 层级配置（NULL则使用默认值）
  * @param out_manager 输出管理器句柄
@@ -398,7 +391,7 @@ agentos_error_t agentos_memory_swap_init(
     agentos_memory_swap_manager_t** out_manager);
 
 /**
- * @brief 销毁记忆交换管理器
+ * @brief 销毁 MemorySwap 管理器
  * @param manager 管理器句柄
  */
 void agentos_memory_swap_destroy(
@@ -490,7 +483,7 @@ struct agentos_memoryrov_handle {
     agentos_rule_generator_t* l4_pattern;
     agentos_forgetting_engine_t* forgetting;
     agentos_memory_swap_manager_t* swap_manager;   /* ← 新增 */
-    agentos_ts_inference_session_t* ts_session;    /* ← 分时推理 */
+    agentos_ts_inference_session_t* ts_session;    /* ← TimeSliceInfer */
 #else
     void* l3_struct;
     void* l4_pattern;
@@ -629,4 +622,4 @@ agentos_error_t agentos_memoryrov_evolve(handle, force) {
 3. O'Neil, E. J., O'Neil, P. E., & Weikum, G. (1993). The LRU-K page replacement algorithm. *SIGMOD 1993*.
 4. Ebbinghaus, H. (1885). *Memory: A Contribution to Experimental Psychology*.
 5. 记忆卷载系统架构详解. MemoryRovol Docs V2.0, 2026-04-27.
-6. MemoryRovol 分时推理框架设计. MemoryRovol Docs V1.0, 2026-05-08.
+6. MemoryRovol TimeSliceInfer 框架设计. MemoryRovol Docs V1.0, 2026-05-08.
