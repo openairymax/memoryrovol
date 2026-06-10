@@ -3,6 +3,7 @@
 #include "memoryrovol.h"
 #include "platform.h"
 
+#include <stddef.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -32,4 +33,19 @@ uint64_t agentos_time_monotonic_ns(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t) ts.tv_sec * 1000000000ULL + (uint64_t) ts.tv_nsec;
+}
+
+/* Memory stats stubs for standalone test builds */
+void agentos_mem_stats_record_alloc(size_t bytes)
+{
+    (void) bytes;
+}
+
+void agentos_mem_stats_record_dealloc(size_t bytes)
+{
+    (void) bytes;
+}
+
+void agentos_mem_stats_record_oom(void)
+{
 }

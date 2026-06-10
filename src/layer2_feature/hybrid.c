@@ -6,6 +6,7 @@
 
 #include "check.h"
 #include "layer2_feature.h"
+#include "logger.h"
 
 #include <stdlib.h>
 
@@ -150,6 +151,7 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
     hybrid_item_t *items = AGENTOS_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
+        LOG_ERROR("agentos_hybrid_search_weighted: failed to allocate items (cap=%zu)", cap);
         for (size_t i = 0; i < vec_count; i++)
             AGENTOS_FREE(vec_ids[i]);
         AGENTOS_FREE(vec_ids);
@@ -210,11 +212,15 @@ agentos_error_t agentos_hybrid_search_weighted(agentos_layer2_feature_t *layer,
         }
     }
     AGENTOS_FREE(bm25_ids);
+    bm25_ids = NULL;
     AGENTOS_FREE(bm25_dscores);
+    bm25_dscores = NULL;
     for (size_t i = 0; i < vec_count; i++)
         AGENTOS_FREE(vec_ids[i]);
     AGENTOS_FREE(vec_ids);
+    vec_ids = NULL;
     AGENTOS_FREE(vec_scores);
+    vec_scores = NULL;
 
     // 按分数排�?
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
@@ -285,11 +291,12 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
         return err;
     }
 
-    // 构建候选集�?
+    // 构建候选集
     size_t         cap   = vec_count + bm25_count;
     hybrid_item_t *items = AGENTOS_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
+        LOG_ERROR("agentos_hybrid_search_rrf: failed to allocate items (cap=%zu)", cap);
         for (size_t i = 0; i < vec_count; i++)
             AGENTOS_FREE(vec_ids[i]);
         AGENTOS_FREE(vec_ids);
@@ -347,11 +354,15 @@ agentos_error_t agentos_hybrid_search_rrf(agentos_layer2_feature_t *layer,
         }
     }
     AGENTOS_FREE(bm25_ids);
+    bm25_ids = NULL;
     AGENTOS_FREE(bm25_dscores);
+    bm25_dscores = NULL;
     for (size_t i = 0; i < vec_count; i++)
         AGENTOS_FREE(vec_ids[i]);
     AGENTOS_FREE(vec_ids);
+    vec_ids = NULL;
     AGENTOS_FREE(vec_scores);
+    vec_scores = NULL;
 
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
 
@@ -473,6 +484,7 @@ agentos_error_t agentos_hybrid_search_adaptive(agentos_layer2_feature_t *layer,
     hybrid_item_t *items = AGENTOS_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
+        LOG_ERROR("agentos_hybrid_search_adaptive: failed to allocate items (cap=%zu)", cap);
         AGENTOS_FREE(norm_vec_scores);
         AGENTOS_FREE(norm_bm25_scores);
         for (size_t i = 0; i < vec_count; i++) AGENTOS_FREE(vec_ids[i]);
@@ -535,12 +547,18 @@ agentos_error_t agentos_hybrid_search_adaptive(agentos_layer2_feature_t *layer,
         }
     }
     AGENTOS_FREE(bm25_ids);
+    bm25_ids = NULL;
     AGENTOS_FREE(bm25_dscores);
+    bm25_dscores = NULL;
     AGENTOS_FREE(norm_vec_scores);
+    norm_vec_scores = NULL;
     AGENTOS_FREE(norm_bm25_scores);
+    norm_bm25_scores = NULL;
     for (size_t i = 0; i < vec_count; i++) AGENTOS_FREE(vec_ids[i]);
     AGENTOS_FREE(vec_ids);
+    vec_ids = NULL;
     AGENTOS_FREE(vec_scores);
+    vec_scores = NULL;
 
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
 

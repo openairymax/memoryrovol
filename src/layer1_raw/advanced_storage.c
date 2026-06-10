@@ -80,7 +80,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     shard_manager_t *shard = (shard_manager_t *) AGENTOS_CALLOC(1, sizeof(shard_manager_t));
     if (!shard)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate shard manager");
+        AGENTOS_LOG_ERROR("create_shard: failed to allocate shard manager (shard_id=%d)", shard_id);
         return NULL;
     }
 
@@ -89,6 +89,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     shard->stats_lock = agentos_mutex_create();
     if (!shard->stats_lock)
     {
+        AGENTOS_LOG_ERROR("create_shard: failed to create mutex (shard_id=%d)", shard_id);
         AGENTOS_FREE(shard->base_path);
         AGENTOS_FREE(shard);
         return NULL;
@@ -101,7 +102,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     shard->cache = advanced_cache_manager_create(DEFAULT_MAX_CACHE_MEMORY);
     if (!shard->cache)
     {
-        AGENTOS_LOG_ERROR("Failed to create cache for shard %d", shard_id);
+        AGENTOS_LOG_ERROR("create_shard: failed to create cache for shard %d", shard_id);
         agentos_mutex_destroy(shard->stats_lock);
         AGENTOS_FREE(shard->base_path);
         AGENTOS_FREE(shard);
@@ -112,7 +113,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     shard->async_queue = advanced_async_queue_create(1024);
     if (!shard->async_queue)
     {
-        AGENTOS_LOG_ERROR("Failed to create async queue for shard %d", shard_id);
+        AGENTOS_LOG_ERROR("create_shard: failed to create async queue for shard %d", shard_id);
         advanced_cache_manager_destroy(shard->cache);
         agentos_mutex_destroy(shard->stats_lock);
         AGENTOS_FREE(shard->base_path);
@@ -124,7 +125,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     agentos_error_t err = agentos_layer1_raw_create_async(base_path, 1024, 4, &shard->storage);
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to create L1 raw storage for shard %d", shard_id);
+        AGENTOS_LOG_ERROR("create_shard: failed to create L1 raw storage for shard %d (error=%d)", shard_id, err);
         advanced_async_queue_destroy(shard->async_queue);
         advanced_cache_manager_destroy(shard->cache);
         agentos_mutex_destroy(shard->stats_lock);
@@ -172,6 +173,8 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
 {
     if (!storage_id || !base_path || !out_storage)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_create: NULL parameter (storage_id=%p, base_path=%p, out_storage=%p)",
+                          (const void*)storage_id, (const void*)base_path, (void*)out_storage);
         return AGENTOS_EINVAL;
     }
 
@@ -179,7 +182,7 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
         (agentos_advanced_storage_t *) AGENTOS_CALLOC(1, sizeof(agentos_advanced_storage_t));
     if (!storage)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate advanced storage manager");
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_create: failed to allocate storage manager (storage_id=%s)", storage_id);
         return AGENTOS_ENOMEM;
     }
 
@@ -202,7 +205,7 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
 
     if (!storage->storage_id || !storage->global_lock)
     {
-        AGENTOS_LOG_ERROR("Failed to initialize storage resources");
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_create: failed to initialize storage resources (storage_id=%s)", storage_id);
         if (storage->storage_id)
             AGENTOS_FREE(storage->storage_id);
         if (storage->global_lock)
@@ -215,7 +218,7 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
     storage->shards[0] = create_shard(0, base_path);
     if (!storage->shards[0])
     {
-        AGENTOS_LOG_ERROR("Failed to create default shard");
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_create: failed to create default shard (storage_id=%s)", storage_id);
         AGENTOS_FREE(storage->storage_id);
         agentos_mutex_destroy(storage->global_lock);
         AGENTOS_FREE(storage);
@@ -267,6 +270,8 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
 {
     if (!storage || !id || !data || data_len == 0)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_write: NULL parameter (storage=%p, id=%p, data=%p, data_len=%zu)",
+                          (void*)storage, (void*)id, (void*)data, data_len);
         return AGENTOS_EINVAL;
     }
 
@@ -275,7 +280,10 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
     agentos_mutex_unlock(storage->global_lock);
 
     if (!shard)
+    {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_write: no shard available (id=%s)", id);
         return AGENTOS_EINVAL;
+    }
 
     /* 压缩数据 */
     void           *compressed_data = NULL;
@@ -284,7 +292,8 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
         data, data_len, storage->default_comp_algo, DEFAULT_COMPRESSION_LEVEL, &compressed_data, &compressed_len);
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to compress data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_write: compression failed (id=%s, algo=%d, data_len=%zu, error=%d)",
+                          id, (int)storage->default_comp_algo, data_len, err);
         return err;
     }
 
@@ -308,7 +317,8 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
 
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to encrypt data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_write: encryption failed (id=%s, algo=%d, compressed_len=%zu, error=%d)",
+                          id, (int)storage->default_enc_algo, compressed_len, err);
         return err;
     }
 
@@ -317,6 +327,8 @@ agentos_error_t agentos_advanced_storage_write(agentos_advanced_storage_t *stora
     void  *stored_data = AGENTOS_MALLOC(total_len);
     if (!stored_data)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_write: failed to allocate stored data buffer (id=%s, total_len=%zu)",
+                          id, total_len);
         AGENTOS_FREE(encrypted_data);
         if (tag)
             AGENTOS_FREE(tag);
@@ -357,6 +369,8 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
 {
     if (!storage || !id || !out_data || !out_len)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: NULL parameter (storage=%p, id=%p, out_data=%p, out_len=%p)",
+                          (void*)storage, (void*)id, (void*)out_data, (void*)out_len);
         return AGENTOS_EINVAL;
     }
 
@@ -365,7 +379,10 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
     agentos_mutex_unlock(storage->global_lock);
 
     if (!shard)
+    {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: no shard available (id=%s)", id);
         return AGENTOS_EINVAL;
+    }
 
     /* 从底层存储读取 */
     void           *encrypted_data = NULL;
@@ -373,13 +390,14 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
     agentos_error_t err            = agentos_layer1_raw_read(shard->storage, id, &encrypted_data, &encrypted_len);
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to read encrypted data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: failed to read from L1 storage (id=%s, error=%d)", id, err);
         return err;
     }
 
     /* 从存储数据中分离 tag: [encrypted_data | tag_len(4 bytes) | tag] */
     if (encrypted_len < 4)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: encrypted data too short (id=%s, encrypted_len=%zu)", id, encrypted_len);
         AGENTOS_FREE(encrypted_data);
         return AGENTOS_EINVAL;
     }
@@ -387,7 +405,8 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
     AGENTOS_MEMCPY_SAFE(&stored_tag_len, (uint8_t *) encrypted_data + encrypted_len - 4, 4, sizeof(uint32_t));
     if (stored_tag_len > encrypted_len - 4)
     {
-        AGENTOS_LOG_ERROR("Invalid tag length %u exceeds data size %zu", stored_tag_len, encrypted_len);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: invalid tag length exceeds data size (id=%s, tag_len=%u, encrypted_len=%zu)",
+                          id, stored_tag_len, encrypted_len);
         AGENTOS_FREE(encrypted_data);
         return AGENTOS_EINVAL;
     }
@@ -416,7 +435,8 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
 
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to decrypt data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: decryption failed (id=%s, algo=%d, actual_encrypted_len=%zu, error=%d)",
+                          id, (int)storage->default_enc_algo, actual_encrypted_len, err);
         return err;
     }
 
@@ -427,7 +447,8 @@ agentos_error_t agentos_advanced_storage_read(agentos_advanced_storage_t *storag
 
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to decompress data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_read: decompression failed (id=%s, algo=%d, compressed_len=%zu, error=%d)",
+                          id, (int)storage->default_comp_algo, compressed_len, err);
         return err;
     }
 
@@ -445,6 +466,8 @@ agentos_error_t agentos_advanced_storage_delete(agentos_advanced_storage_t *stor
 {
     if (!storage || !id)
     {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_delete: NULL parameter (storage=%p, id=%p)",
+                          (void*)storage, (void*)id);
         return AGENTOS_EINVAL;
     }
 
@@ -453,12 +476,15 @@ agentos_error_t agentos_advanced_storage_delete(agentos_advanced_storage_t *stor
     agentos_mutex_unlock(storage->global_lock);
 
     if (!shard)
+    {
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_delete: no shard available (id=%s)", id);
         return AGENTOS_EINVAL;
+    }
 
     agentos_error_t err = agentos_layer1_raw_delete(shard->storage, id);
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to delete data for %s", id);
+        AGENTOS_LOG_ERROR("agentos_advanced_storage_delete: failed to delete from L1 storage (id=%s, error=%d)", id, err);
     }
     return err;
 }

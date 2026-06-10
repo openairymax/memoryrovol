@@ -133,7 +133,11 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
 {
 
     if (!enc || !subject || !predicate || !object || !out_relation)
+    {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: NULL parameter (enc=%p, subject=%p, predicate=%p, object=%p, out_relation=%p)",
+                          (void*)enc, (void*)subject, (void*)predicate, (void*)object, (void*)out_relation);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -146,12 +150,16 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
     const float *subj_pair[2] = {enc->role_subject, subject};
     err                       = agentos_binder_bind(enc->binder, subj_pair, 2, &bound_subj);
     if (err != AGENTOS_SUCCESS)
+    {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind subject (error=%d)", err);
         return err;
+    }
 
     const float *pred_pair[2] = {enc->role_predicate, predicate};
     err                       = agentos_binder_bind(enc->binder, pred_pair, 2, &bound_pred);
     if (err != AGENTOS_SUCCESS)
     {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind predicate (error=%d)", err);
         AGENTOS_FREE(bound_subj);
         return err;
     }
@@ -160,6 +168,7 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
     err                      = agentos_binder_bind(enc->binder, obj_pair, 2, &bound_obj);
     if (err != AGENTOS_SUCCESS)
     {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind object (error=%d)", err);
         AGENTOS_FREE(bound_subj);
         AGENTOS_FREE(bound_pred);
         return err;
@@ -200,16 +209,26 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
                                               float                     **out_event)
 {
     if (!enc || !relations || count == 0 || !out_event)
+    {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_event: NULL/empty parameter (enc=%p, relations=%p, count=%zu, out_event=%p)",
+                          (void*)enc, (void*)relations, count, (void*)out_event);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
     if (!enc->binder || enc->binder->dimension == 0)
+    {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_event: binder not initialized or dimension is 0");
         return AGENTOS_EINVAL;
+    }
 
     size_t dim       = enc->binder->dimension;
     float *event_vec = (float *) AGENTOS_CALLOC(dim, sizeof(float));
     if (!event_vec)
+    {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_event: failed to allocate event vector (dim=%zu)", dim);
         return AGENTOS_ENOMEM;
+    }
 
     /* === FIX S31: 动态分配而非固定栈数组 ===
      * 原代码使用 from_vec_buf[768] / to_vec_buf[768] 固定栈数组，
@@ -220,6 +239,7 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
     float *to_vec_buf   = (float *) AGENTOS_CALLOC(dim, sizeof(float));
     if (!from_vec_buf || !to_vec_buf)
     {
+        AGENTOS_LOG_ERROR("agentos_relation_encode_event: failed to allocate hash vector buffers (dim=%zu)", dim);
         AGENTOS_FREE(from_vec_buf);
         AGENTOS_FREE(to_vec_buf);
         AGENTOS_FREE(event_vec);
@@ -318,7 +338,9 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
 
     /* FIX S31: 释放动态分配的哈希向量缓冲区 */
     AGENTOS_FREE(from_vec_buf);
+    from_vec_buf = NULL;
     AGENTOS_FREE(to_vec_buf);
+    to_vec_buf = NULL;
 
     float norm = 0;
     for (size_t j = 0; j < dim; j++)

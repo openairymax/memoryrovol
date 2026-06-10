@@ -6,6 +6,7 @@
 
 #include "layer3_internal.h"
 #include "license.h"
+#include "logger.h"
 
 #include <stdlib.h>
 
@@ -19,16 +20,23 @@
 agentos_unbinder_t *agentos_unbinder_create(agentos_binder_t *binder)
 {
     if (!binder)
+    {
+        AGENTOS_LOG_ERROR("agentos_unbinder_create: NULL binder parameter");
         return NULL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return NULL;
     agentos_unbinder_t *unb = (agentos_unbinder_t *) AGENTOS_CALLOC(1, sizeof(agentos_unbinder_t));
     if (!unb)
+    {
+        AGENTOS_LOG_ERROR("agentos_unbinder_create: failed to allocate unbinder");
         return NULL;
+    }
     unb->binder = binder;
     unb->lock   = agentos_mutex_create();
     if (!unb->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_unbinder_create: failed to create mutex");
         AGENTOS_FREE(unb);
         return NULL;
     }
@@ -141,7 +149,11 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
 {
 
     if (!unbinder || !bound_vector || !known_vectors || known_count == 0 || !out_vectors || !out_count)
+    {
+        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: NULL/empty parameter (unbinder=%p, bound_vector=%p, known_vectors=%p, known_count=%zu, out_vectors=%p, out_count=%p)",
+                          (void*)unbinder, (void*)bound_vector, (void*)known_vectors, known_count, (void*)out_vectors, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     agentos_binder_t *binder      = unbinder->binder;
     size_t            dim         = binder->dimension;
@@ -155,11 +167,15 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
     float **results = NULL;
     SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
     if (!results)
+    {
+        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: failed to allocate results array");
         return AGENTOS_ENOMEM;
+    }
 
     float *unknown = NULL;
     SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
     if (!unknown) {
+        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
         AGENTOS_FREE(results);
         return AGENTOS_ENOMEM;
     }

@@ -75,7 +75,10 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
 {
 
     if (!out_cache)
+    {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: invalid parameters, out_cache=%p", (void *)out_cache);
         return AGENTOS_EINVAL;
+    }
 
     agentos_retrieval_cache_t *cache =
         (agentos_retrieval_cache_t *) AGENTOS_CALLOC(1, sizeof(agentos_retrieval_cache_t));
@@ -96,6 +99,7 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
     cache->ht_nodes = (cache_node_t **) AGENTOS_CALLOC(cache->ht_size, sizeof(cache_node_t *));
     if (!cache->ht_nodes)
     {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: failed to allocate hash table, ht_size=%zu", cache->ht_size);
         AGENTOS_FREE(cache);
         return AGENTOS_ENOMEM;
     }
@@ -107,6 +111,7 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
     cache->lock = agentos_mutex_create();
     if (!cache->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: failed to create mutex");
         AGENTOS_FREE(cache);
         return AGENTOS_ENOMEM;
     }
@@ -225,7 +230,12 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
 {
 
     if (!cache || !query || !out_result_ids || !out_count)
+    {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_get: invalid parameters, cache=%p query=%p out_result_ids=%p out_count=%p",
+                          (const void *)cache, (const void *)query,
+                          (void *)out_result_ids, (void *)out_count);
         return AGENTOS_EINVAL;
+    }
 
     char key_buf[32];
     snprintf(key_buf, sizeof(key_buf), "%lx", hash_key(query));
@@ -290,6 +300,8 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
         char **ids = NULL;
         SAFE_MALLOC_ARRAY(ids, node->result_count, sizeof(char *));
         if (!ids) {
+            AGENTOS_LOG_ERROR("agentos_retrieval_cache_get: failed to allocate ids, result_count=%zu",
+                              node->result_count);
             agentos_mutex_unlock(cache->lock);
             return AGENTOS_ENOMEM;
         }
@@ -332,7 +344,12 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
 {
 
     if (!cache || !query || !result_ids || result_count == 0)
+    {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: invalid parameters, cache=%p query=%p result_ids=%p result_count=%zu",
+                          (const void *)cache, (const void *)query,
+                          (const void *)result_ids, result_count);
         return AGENTOS_EINVAL;
+    }
 
     char key_buf[32];
     snprintf(key_buf, sizeof(key_buf), "%lx", hash_key(query));
@@ -353,6 +370,8 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
         node->result_ids = NULL;
         SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
         if (!node->result_ids) {
+            AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate result_ids for existing node, result_count=%zu",
+                              result_count);
             agentos_mutex_unlock(cache->lock);
             return AGENTOS_ENOMEM;
         }
@@ -381,12 +400,14 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
     node = (cache_node_t *) AGENTOS_CALLOC(1, sizeof(cache_node_t));
     if (!node)
     {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate cache node");
         agentos_mutex_unlock(cache->lock);
         return AGENTOS_ENOMEM;
     }
     node->key = AGENTOS_STRDUP(key_buf);
     if (!node->key)
     {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to duplicate key");
         AGENTOS_FREE(node);
         agentos_mutex_unlock(cache->lock);
         return AGENTOS_ENOMEM;
@@ -394,6 +415,8 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
     node->result_ids = NULL;
     SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
     if (!node->result_ids) {
+        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate result_ids for new node, result_count=%zu",
+                          result_count);
         AGENTOS_FREE(node->key);
         AGENTOS_FREE(node);
         agentos_mutex_unlock(cache->lock);

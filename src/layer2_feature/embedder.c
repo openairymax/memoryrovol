@@ -296,6 +296,8 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
 
     if (res != CURLE_OK)
     {
+        AGENTOS_LOG_ERROR("generate_openai_embedding: CURL request failed (curl_code=%d, url=%s)",
+                          res, g_embedder->base_url ? g_embedder->base_url : "https://api.openai.com/v1");
         AGENTOS_FREE(chunk.data);
         return 0;
     }
@@ -304,6 +306,7 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
     cJSON *root = cJSON_Parse(chunk.data);
     if (!root)
     {
+        AGENTOS_LOG_ERROR("generate_openai_embedding: JSON parse failed (response_len=%zu)", chunk.size);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
@@ -311,6 +314,7 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
     cJSON *data = cJSON_GetObjectItem(root, "data");
     if (!data || !cJSON_IsArray(data))
     {
+        AGENTOS_LOG_ERROR("generate_openai_embedding: missing or invalid 'data' array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -319,6 +323,7 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
     cJSON *embedding_obj = cJSON_GetArrayItem(data, 0);
     if (!embedding_obj)
     {
+        AGENTOS_LOG_ERROR("generate_openai_embedding: empty data array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -326,6 +331,7 @@ static size_t generate_openai_embedding(const char *text, float **out_embedding)
     cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
     if (!embedding_arr || !cJSON_IsArray(embedding_arr))
     {
+        AGENTOS_LOG_ERROR("generate_openai_embedding: missing or invalid 'embedding' array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -361,11 +367,18 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     ensure_initialized();
 
     if (!g_embedder || !text)
+    {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: NULL parameter (g_embedder=%p, text=%p)",
+                          (void*)g_embedder, (void*)text);
         return 0;
+    }
 
     CURL *curl = curl_easy_init();
     if (!curl)
+    {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: curl_easy_init failed");
         return 0;
+    }
 
     memory_buffer_t chunk = {0};
     chunk.data            = (char *) AGENTOS_MALLOC(1);
@@ -426,6 +439,8 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
 
     if (res != CURLE_OK)
     {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: CURL request failed (curl_code=%d, url=%s)",
+                          res, g_embedder->base_url ? g_embedder->base_url : "https://api.deepseek.com/v1");
         if (chunk.data)
             AGENTOS_FREE(chunk.data);
         return 0;
@@ -434,6 +449,7 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     cJSON *root = cJSON_Parse(chunk.data);
     if (!root)
     {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: JSON parse failed (response_len=%zu)", chunk.size);
         AGENTOS_FREE(chunk.data);
         return 0;
     }
@@ -441,6 +457,7 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     cJSON *data = cJSON_GetObjectItem(root, "data");
     if (!data || !cJSON_IsArray(data))
     {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: missing or invalid 'data' array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -449,6 +466,7 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     cJSON *embedding_obj = cJSON_GetArrayItem(data, 0);
     if (!embedding_obj)
     {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: empty data array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -456,6 +474,7 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     cJSON *embedding_arr = cJSON_GetObjectItem(embedding_obj, "embedding");
     if (!embedding_arr || !cJSON_IsArray(embedding_arr))
     {
+        AGENTOS_LOG_ERROR("generate_deepseek_embedding: missing or invalid 'embedding' array in response");
         cJSON_Delete(root);
         AGENTOS_FREE(chunk.data);
         return 0;
@@ -765,7 +784,10 @@ agentos_error_t agentos_embedder_init(const char *api_key, const char *base_url,
     ensure_initialized();
 
     if (!g_embedder)
+    {
+        AGENTOS_LOG_ERROR("agentos_embedder_init: global embedder not initialized");
         return AGENTOS_ENOMEM;
+    }
 
     if (api_key)
     {
@@ -792,12 +814,19 @@ agentos_error_t agentos_embedder_init(const char *api_key, const char *base_url,
 agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, size_t *out_dim)
 {
     if (!text || !out_embedding || !out_dim)
+    {
+        AGENTOS_LOG_ERROR("agentos_embedder_embed: NULL parameter (text=%p, out_embedding=%p, out_dim=%p)",
+                          (void*)text, (void*)out_embedding, (void*)out_dim);
         return AGENTOS_EINVAL;
+    }
 
     ensure_initialized();
 
     if (!g_embedder)
+    {
+        AGENTOS_LOG_ERROR("agentos_embedder_embed: global embedder not initialized");
         return AGENTOS_ENOMEM;
+    }
 
     size_t dim = 0;
     float *emb = NULL;
@@ -830,6 +859,8 @@ agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, 
 
     if (dim == 0 || !emb)
     {
+        AGENTOS_LOG_ERROR("agentos_embedder_embed: embedding generation failed (type=%d, dim=%zu, emb=%p)",
+                          g_embedder ? g_embedder->type : -1, dim, (void*)emb);
         return AGENTOS_EINVAL;
     }
 
@@ -879,11 +910,17 @@ void agentos_embedder_cleanup(void)
 agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t *config)
 {
     if (!config)
+    {
+        AGENTOS_LOG_ERROR("agentos_embedder_init_ex: NULL config parameter");
         return AGENTOS_EINVAL;
+    }
 
     ensure_initialized();
     if (!g_embedder)
+    {
+        AGENTOS_LOG_ERROR("agentos_embedder_init_ex: global embedder not initialized");
         return AGENTOS_ENOMEM;
+    }
 
     agentos_mutex_lock(g_embedder->lock);
 

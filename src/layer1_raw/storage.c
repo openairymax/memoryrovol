@@ -5,6 +5,7 @@
  */
 
 #include "../include/layer1_raw.h"
+#include "logger.h"
 #include "memory_compat.h"
 #include "platform.h"
 #include "string_compat.h"
@@ -92,15 +93,22 @@ agentos_error_t agentos_layer1_raw_create_async(const char            *path,
                                                 agentos_layer1_raw_t **out)
 {
     if (!out)
+    {
+        LOG_ERROR("agentos_layer1_raw_create_async: out is NULL");
         return AGENTOS_EINVAL;
+    }
 
     agentos_layer1_raw_t *l1 = (agentos_layer1_raw_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer1_raw_t));
     if (!l1)
+    {
+        LOG_ERROR("agentos_layer1_raw_create_async: failed to allocate l1 (path=%s)", path ? path : "(null)");
         return AGENTOS_ENOMEM;
+    }
 
     l1->inner = (agentos_layer1_raw_inner_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer1_raw_inner_t));
     if (!l1->inner)
     {
+        LOG_ERROR("agentos_layer1_raw_create_async: failed to allocate inner (path=%s)", path ? path : "(null)");
         AGENTOS_FREE(l1);
         return AGENTOS_ENOMEM;
     }
@@ -193,36 +201,60 @@ void agentos_layer1_raw_destroy(agentos_layer1_raw_t *l1)
 agentos_error_t agentos_layer1_raw_write(agentos_layer1_raw_t *l1, const char *id, const void *data, size_t len)
 {
     if (!l1 || !id || !data)
+    {
+        LOG_ERROR("agentos_layer1_raw_write: NULL parameter (l1=%p, id=%p, data=%p)", (void*)l1, (void*)id, (void*)data);
         return AGENTOS_EINVAL;
+    }
     if (!is_path_component_safe(id))
+    {
+        LOG_WARN("agentos_layer1_raw_write: unsafe path component id=%s", id);
         return AGENTOS_EINVAL;
+    }
 
     char filepath[512];
     snprintf(filepath, sizeof(filepath), "%s/%s.dat", l1->inner->storage_path, id);
 
     FILE *fp = fopen(filepath, "wb");
     if (!fp)
+    {
+        LOG_ERROR("agentos_layer1_raw_write: failed to open file for writing (path=%s, id=%s)", filepath, id);
         return AGENTOS_EIO;
+    }
 
     size_t written = fwrite(data, 1, len, fp);
     fclose(fp);
 
-    return (written == len) ? AGENTOS_SUCCESS : AGENTOS_EIO;
+    if (written != len)
+    {
+        LOG_ERROR("agentos_layer1_raw_write: incomplete write (id=%s, expected=%zu, written=%zu)", id, len, written);
+        return AGENTOS_EIO;
+    }
+
+    return AGENTOS_SUCCESS;
 }
 
 agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len)
 {
     if (!l1 || !id || !out_data)
+    {
+        LOG_ERROR("agentos_layer1_raw_read: NULL parameter (l1=%p, id=%p, out_data=%p)", (void*)l1, (void*)id, (void*)out_data);
         return AGENTOS_EINVAL;
+    }
     if (!is_path_component_safe(id))
+    {
+        LOG_WARN("agentos_layer1_raw_read: unsafe path component id=%s", id);
         return AGENTOS_EINVAL;
+    }
 
     char filepath[512];
     snprintf(filepath, sizeof(filepath), "%s/%s.dat", l1->inner->storage_path, id);
 
     FILE *fp = fopen(filepath, "rb");
     if (!fp)
+    {
+        LOG_ERROR("agentos_layer1_raw_read: failed to open file for reading (path=%s, id=%s)", filepath, id);
         return AGENTOS_ENOENT;
+    }
 
     fseek(fp, 0, SEEK_END);
     long len = ftell(fp);
@@ -231,12 +263,17 @@ agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id
     if (len <= 0)
     {
         fclose(fp);
+        if (len < 0)
+            LOG_ERROR("agentos_layer1_raw_read: ftell failed (id=%s, path=%s)", id, filepath);
+        else
+            LOG_WARN("agentos_layer1_raw_read: empty file (id=%s, path=%s)", id, filepath);
         return len < 0 ? AGENTOS_EIO : AGENTOS_ENOENT;
     }
 
     void *data = AGENTOS_MALLOC((size_t) len);
     if (!data)
     {
+        LOG_ERROR("agentos_layer1_raw_read: allocation failed (id=%s, size=%ld)", id, len);
         fclose(fp);
         return AGENTOS_ENOMEM;
     }
@@ -246,6 +283,7 @@ agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id
 
     if (read_len != (size_t) len)
     {
+        LOG_ERROR("agentos_layer1_raw_read: incomplete read (id=%s, expected=%ld, actual=%zu)", id, len, read_len);
         AGENTOS_FREE(data);
         return AGENTOS_EIO;
     }
@@ -260,15 +298,22 @@ agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id
 agentos_error_t agentos_layer1_raw_delete(agentos_layer1_raw_t *l1, const char *id)
 {
     if (!l1 || !id)
+    {
+        LOG_ERROR("agentos_layer1_raw_delete: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
         return AGENTOS_EINVAL;
+    }
     if (!is_path_component_safe(id))
+    {
+        LOG_WARN("agentos_layer1_raw_delete: unsafe path component id=%s", id);
         return AGENTOS_EINVAL;
+    }
 
     char filepath[512];
     snprintf(filepath, sizeof(filepath), "%s/%s.dat", l1->inner->storage_path, id);
 
     if (remove(filepath) != 0)
     {
+        LOG_ERROR("agentos_layer1_raw_delete: failed to remove file (id=%s, path=%s)", id, filepath);
         return AGENTOS_ENOENT;
     }
 
@@ -278,7 +323,10 @@ agentos_error_t agentos_layer1_raw_delete(agentos_layer1_raw_t *l1, const char *
 agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***out_ids, size_t *out_count)
 {
     if (!l1 || !out_ids || !out_count)
+    {
+        LOG_ERROR("agentos_layer1_raw_list_ids: NULL parameter (l1=%p, out_ids=%p, out_count=%p)", (void*)l1, (void*)out_ids, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     *out_ids   = NULL;
     *out_count = 0;
@@ -290,17 +338,22 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 #ifndef _WIN32
     DIR *dir = opendir(path);
     if (!dir)
+    {
+        LOG_WARN("agentos_layer1_raw_list_ids: failed to open directory (path=%s)", path);
         return AGENTOS_SUCCESS;
+    }
 
     size_t capacity = 32;
     size_t count    = 0;
     if (capacity > SIZE_MAX / sizeof(char *)) {
+        LOG_ERROR("agentos_layer1_raw_list_ids: capacity overflow (capacity=%zu)", capacity);
         closedir(dir);
         return AGENTOS_EOVERFLOW;
     }
     char **ids      = (char **) AGENTOS_MALLOC(capacity * sizeof(char *));
     if (!ids)
     {
+        LOG_ERROR("agentos_layer1_raw_list_ids: failed to allocate id array (capacity=%zu)", capacity);
         closedir(dir);
         return AGENTOS_ENOMEM;
     }
@@ -317,7 +370,10 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 
         char *id = (char *) AGENTOS_MALLOC(name_len - 3);
         if (!id)
+        {
+            LOG_WARN("agentos_layer1_raw_list_ids: failed to allocate id string (name=%s)", name);
             continue;
+        }
         AGENTOS_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
@@ -333,6 +389,7 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
             char **new_ids = (char **) AGENTOS_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
+                LOG_WARN("agentos_layer1_raw_list_ids: realloc failed (capacity=%zu)", capacity);
                 AGENTOS_FREE(id);
                 break;
             }
@@ -366,7 +423,10 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 
         char *id = (char *) AGENTOS_MALLOC(name_len - 3);
         if (!id)
+        {
+            LOG_WARN("agentos_layer1_raw_list_ids: failed to allocate id string (name=%s)", name);
             continue;
+        }
         AGENTOS_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
@@ -382,6 +442,7 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
             char **new_ids = (char **) AGENTOS_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
+                LOG_WARN("agentos_layer1_raw_list_ids: realloc failed (capacity=%zu)", capacity);
                 AGENTOS_FREE(id);
                 break;
             }
@@ -401,7 +462,10 @@ agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***ou
 agentos_error_t agentos_layer1_raw_flush(agentos_layer1_raw_t *l1, uint32_t timeout_ms)
 {
     if (!l1)
+    {
+        LOG_ERROR("agentos_layer1_raw_flush: l1 is NULL");
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(&l1->inner->mutex);
 
@@ -421,6 +485,7 @@ agentos_error_t agentos_layer1_raw_flush(agentos_layer1_raw_t *l1, uint32_t time
                 uint64_t now = agentos_time_ms();
                 if (now >= deadline)
                 {
+                    LOG_WARN("agentos_layer1_raw_flush: timed out (timeout_ms=%u, remaining=%zu)", timeout_ms, q->count);
                     agentos_mutex_unlock(&l1->inner->mutex);
                     return AGENTOS_ETIMEDOUT;
                 }

@@ -33,7 +33,11 @@ agentos_error_t agentos_attractor_network_create(agentos_layer2_feature_t       
                                                  agentos_attractor_network_t     **out_net)
 {
     if (!layer2 || !out_net)
+    {
+        AGENTOS_LOG_ERROR("agentos_attractor_network_create: invalid parameters, layer2=%p out_net=%p",
+                          (const void *)layer2, (const void *)out_net);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR))
         return AGENTOS_ELICENSE;
 
@@ -59,6 +63,7 @@ agentos_error_t agentos_attractor_network_create(agentos_layer2_feature_t       
     net->lock = agentos_mutex_create();
     if (!net->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_attractor_network_create: failed to create mutex");
         AGENTOS_FREE(net);
         return AGENTOS_ENOMEM;
     }
@@ -129,6 +134,8 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     SAFE_MALLOC_ARRAY(patterns, candidate_count, dim * sizeof(float));
     if (!patterns)
     {
+        AGENTOS_LOG_ERROR("attractor_iterate: failed to allocate patterns, candidate_count=%zu dim=%zu",
+                          candidate_count, dim);
         err = AGENTOS_ENOMEM;
         goto cleanup;
     }
@@ -166,6 +173,7 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     SAFE_MALLOC_ARRAY(state, dim, sizeof(float));
     if (!state)
     {
+        AGENTOS_LOG_ERROR("attractor_iterate: failed to allocate state, dim=%zu", dim);
         err = AGENTOS_ENOMEM;
         goto cleanup;
     }
@@ -192,6 +200,8 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     SAFE_MALLOC_ARRAY(attn_wts, candidate_count, sizeof(float));
     if (!new_state || !dot_prods || !attn_wts)
     {
+        AGENTOS_LOG_ERROR("attractor_iterate: failed to allocate temp arrays, dim=%zu candidate_count=%zu",
+                          dim, candidate_count);
         err = AGENTOS_ENOMEM;
         goto cleanup;
     }
@@ -328,6 +338,7 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
             break;
     }
     AGENTOS_FREE(prev_attn);
+    prev_attn = NULL;
 
     /* 找到与最终状态最接近的候选模式，并计算归一化置信度 */
     float best_sim = -1.0f;
@@ -383,7 +394,12 @@ agentos_error_t agentos_attractor_network_retrieve(agentos_attractor_network_t *
                                                    float                       *out_confidence)
 {
     if (!net || !query_vector || !out_best_id || !out_confidence)
+    {
+        AGENTOS_LOG_ERROR("agentos_attractor_network_retrieve: invalid parameters, net=%p query_vector=%p out_best_id=%p out_confidence=%p",
+                          (const void *)net, (const void *)query_vector,
+                          (void *)out_best_id, (void *)out_confidence);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_ATTRACTOR))
         return AGENTOS_ELICENSE;
 

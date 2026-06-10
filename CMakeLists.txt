@@ -221,6 +221,10 @@ if(NOT MEMORYROVOL_OSS AND NOT MEMORYROVOL_PRO_MODE AND EXISTS "${CMAKE_CURRENT_
 endif()
 
 # 安全编译选项（基于AgentOS C编码风格指南附录A）
+if(BUILD_TESTS AND TARGET agentos_memoryrovol)
+    target_compile_definitions(agentos_memoryrovol PRIVATE MEMORYROVOL_TESTING)
+endif()
+
 if(TARGET agentos_memoryrovol)
     if(MSVC)
         target_compile_options(agentos_memoryrovol PRIVATE /W4 /WX)

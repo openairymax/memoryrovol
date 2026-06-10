@@ -243,19 +243,22 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
 
     if (!config || !out_engine || !config->storage_path)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: invalid parameters (config=%p, out_engine=%p, storage_path=%p)",
+                          (const void*)config, (void*)out_engine, config ? (const void*)config->storage_path : NULL);
         return AGENTOS_EINVAL;
     }
 
     agentos_layer1_raw_t *engine = (agentos_layer1_raw_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer1_raw_t));
     if (!engine)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate storage engine");
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to allocate engine (path=%s)", config->storage_path);
         return AGENTOS_ENOMEM;
     }
 
     engine->inner = (storage_engine_inner_t *) AGENTOS_CALLOC(1, sizeof(storage_engine_inner_t));
     if (!engine->inner)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to allocate inner (path=%s)", config->storage_path);
         AGENTOS_FREE(engine);
         return AGENTOS_ENOMEM;
     }
@@ -266,7 +269,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
     agentos_error_t dir_result = layer1_raw_ensure_directory_exists(config->storage_path);
     if (dir_result != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to create storage directory: %s", config->storage_path);
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to create storage directory (path=%s, error=%d)", config->storage_path, dir_result);
         AGENTOS_FREE(engine->inner);
         AGENTOS_FREE(engine);
         return dir_result;
@@ -276,6 +279,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
     engine->inner->queue  = async_queue_create(queue_capacity);
     if (!engine->inner->queue)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to create async queue (capacity=%zu, path=%s)", queue_capacity, config->storage_path);
         AGENTOS_FREE(engine->inner);
         AGENTOS_FREE(engine);
         return AGENTOS_ENOMEM;
@@ -287,6 +291,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
     engine->inner->workers = (worker_context_t **) AGENTOS_CALLOC(worker_count, sizeof(worker_context_t *));
     if (!engine->inner->workers)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to allocate workers array (count=%zu, path=%s)", worker_count, config->storage_path);
         async_queue_destroy(engine->inner->queue);
         AGENTOS_FREE(engine->inner);
         AGENTOS_FREE(engine);
@@ -301,6 +306,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
 
     if (!engine->inner->worker_threads)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to allocate worker_threads array (count=%zu, path=%s)", worker_count, config->storage_path);
         AGENTOS_FREE(engine->inner->workers);
         async_queue_destroy(engine->inner->queue);
         AGENTOS_FREE(engine->inner);
@@ -338,6 +344,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
         worker_context_t *worker = (worker_context_t *) AGENTOS_CALLOC(1, sizeof(worker_context_t));
         if (!worker)
         {
+            AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to allocate worker %zu (path=%s)", i, config->storage_path);
             rollback_workers(engine->inner, created_count);
             cleanup_engine_resources(engine);
             return AGENTOS_ENOMEM;
@@ -359,6 +366,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
         engine->inner->worker_threads[i] = CreateThread(NULL, 0, worker_thread_func, worker, 0, NULL);
         if (!engine->inner->worker_threads[i])
         {
+            AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
             AGENTOS_FREE(worker->storage_path);
             AGENTOS_FREE(worker);
             rollback_workers(engine->inner, created_count);
@@ -368,6 +376,7 @@ agentos_error_t agentos_layer1_raw_create_production(const agentos_layer1_raw_co
 #else
         if (agentos_thread_create(&engine->inner->worker_threads[i], worker_thread_func, worker) != 0)
         {
+            AGENTOS_LOG_ERROR("agentos_layer1_raw_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
             AGENTOS_FREE(worker->storage_path);
             AGENTOS_FREE(worker);
             rollback_workers(engine->inner, created_count);
@@ -484,11 +493,14 @@ agentos_error_t agentos_layer1_raw_write_async_production(
 
     if (!engine || !engine->inner || !id || !data || len == 0)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: invalid parameters (engine=%p, id=%p, data=%p, len=%zu)",
+                          (void*)engine, (void*)id, (void*)data, len);
         return AGENTOS_EINVAL;
     }
 
     if (!engine->inner->healthy)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: engine unhealthy (id=%s)", id);
         return AGENTOS_EIO;
     }
 
@@ -509,12 +521,14 @@ agentos_error_t agentos_layer1_raw_write_async_production(
     write_request_t *request = (write_request_t *) AGENTOS_CALLOC(1, sizeof(write_request_t));
     if (!request)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: failed to allocate request (id=%s, len=%zu)", id, len);
         return AGENTOS_ENOMEM;
     }
 
     request->id = AGENTOS_STRDUP(id);
     if (!request->id)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: failed to duplicate id (id=%s)", id);
         AGENTOS_FREE(request);
         return AGENTOS_ENOMEM;
     }
@@ -522,6 +536,7 @@ agentos_error_t agentos_layer1_raw_write_async_production(
     request->data = AGENTOS_MALLOC(len);
     if (!request->data)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: failed to allocate data buffer (id=%s, len=%zu)", id, len);
         AGENTOS_FREE(request->id);
         AGENTOS_FREE(request);
         return AGENTOS_ENOMEM;
@@ -538,6 +553,7 @@ agentos_error_t agentos_layer1_raw_write_async_production(
     agentos_error_t result = async_queue_enqueue(engine->inner->queue, request, timeout_ms);
     if (result != AGENTOS_SUCCESS)
     {
+        AGENTOS_LOG_ERROR("agentos_layer1_raw_write_async_production: failed to enqueue request (id=%s, error=%d, timeout_ms=%u)", id, result, timeout_ms);
         AGENTOS_FREE(request->data);
         AGENTOS_FREE(request->id);
         AGENTOS_FREE(request);

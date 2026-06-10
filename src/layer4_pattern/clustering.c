@@ -46,17 +46,25 @@ agentos_error_t agentos_clustering_engine_create(const char                   *m
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
     if (!method || !out_engine)
+    {
+        AGENTOS_LOG_ERROR("agentos_clustering_engine_create: NULL parameter (method=%p, out_engine=%p)",
+                          (void*)method, (void*)out_engine);
         return AGENTOS_EINVAL;
+    }
 
     agentos_clustering_engine_t *eng =
         (agentos_clustering_engine_t *) AGENTOS_CALLOC(1, sizeof(agentos_clustering_engine_t));
     if (!eng)
+    {
+        AGENTOS_LOG_ERROR("agentos_clustering_engine_create: failed to allocate engine");
         return AGENTOS_ENOMEM;
+    }
 
     AGENTOS_STRNCPY_TERM(eng->method, method, sizeof(eng->method));
     eng->lock = agentos_mutex_create();
     if (!eng->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_clustering_engine_create: failed to create mutex");
         AGENTOS_FREE(eng);
         return AGENTOS_ENOMEM;
     }
@@ -64,6 +72,7 @@ agentos_error_t agentos_clustering_engine_create(const char                   *m
     eng->params = (clustering_params_t *) AGENTOS_CALLOC(1, sizeof(clustering_params_t));
     if (!eng->params)
     {
+        AGENTOS_LOG_ERROR("agentos_clustering_engine_create: failed to allocate params");
         agentos_mutex_destroy(eng->lock);
         AGENTOS_FREE(eng);
         return AGENTOS_ENOMEM;
@@ -98,7 +107,11 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
 {
 
     if (!engine || !vectors || count == 0 || !out_labels || !out_num_clusters)
+    {
+        AGENTOS_LOG_ERROR("agentos_clustering_engine_cluster: NULL/empty parameter (engine=%p, vectors=%p, count=%zu, out_labels=%p, out_num_clusters=%p)",
+                          (void*)engine, (void*)vectors, count, (void*)out_labels, (void*)out_num_clusters);
         return AGENTOS_EINVAL;
+    }
 
 #ifdef HAVE_HDBSCAN
     // Use HDBSCAN for clustering - convert float vectors to double for HDBSCAN
@@ -425,7 +438,9 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
     for (size_t k = 0; k < count; k++)
         AGENTOS_FREE(neighbor_lists[k]);
     AGENTOS_FREE(neighbor_lists);
+    neighbor_lists = NULL;
     AGENTOS_FREE(neighbor_cnts);
+    neighbor_cnts = NULL;
 
     float *centroids = NULL;
     if (num_clusters > 0 && out_centroids)
@@ -467,6 +482,7 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
             }
         }
         AGENTOS_FREE(cluster_counts);
+        cluster_counts = NULL;
     }
 
     /* === 编码契约: 聚类质量门禁 === */

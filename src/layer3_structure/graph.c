@@ -145,17 +145,24 @@ struct agentos_knowledge_graph
 agentos_error_t agentos_knowledge_graph_create(agentos_knowledge_graph_t **out)
 {
     if (!out)
+    {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_create: NULL output parameter");
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
     agentos_knowledge_graph_t *kg = (agentos_knowledge_graph_t *) AGENTOS_CALLOC(1, sizeof(agentos_knowledge_graph_t));
     if (!kg)
+    {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_create: failed to allocate knowledge graph");
         return AGENTOS_ENOMEM;
+    }
 
     kg->entities = (entity_node_t **) AGENTOS_CALLOC(INITIAL_CAPACITY, sizeof(entity_node_t *));
     if (!kg->entities)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_create: failed to allocate entities array");
         AGENTOS_FREE(kg);
         return AGENTOS_ENOMEM;
     }
@@ -165,6 +172,7 @@ agentos_error_t agentos_knowledge_graph_create(agentos_knowledge_graph_t **out)
     kg->hash_table      = (hash_entry_t *) AGENTOS_CALLOC(kg->hash_table_size, sizeof(hash_entry_t));
     if (!kg->hash_table)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_create: failed to allocate hash table (size=%zu)", kg->hash_table_size);
         AGENTOS_FREE(kg->entities);
         AGENTOS_FREE(kg);
         return AGENTOS_ENOMEM;
@@ -176,6 +184,7 @@ agentos_error_t agentos_knowledge_graph_create(agentos_knowledge_graph_t **out)
     kg->mutex        = agentos_mutex_create();
     if (!kg->mutex)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_create: failed to create mutex");
         AGENTOS_FREE(kg->hash_table);
         AGENTOS_FREE(kg->entities);
         AGENTOS_FREE(kg);
@@ -302,7 +311,11 @@ static char **reconstruct_path_from_bfs(
 agentos_error_t agentos_knowledge_graph_add_entity(agentos_knowledge_graph_t *kg, const char *entity_id)
 {
     if (!kg || !entity_id)
+    {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_entity: NULL parameter (kg=%p, entity_id=%p)",
+                          (void*)kg, (void*)entity_id);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -321,6 +334,8 @@ agentos_error_t agentos_knowledge_graph_add_entity(agentos_knowledge_graph_t *kg
             (entity_node_t **) AGENTOS_REALLOC(kg->entities, new_cap * sizeof(entity_node_t *));
         if (!new_entities)
         {
+            AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_entity: failed to expand entities array (entity_id=%s, new_cap=%zu)",
+                              entity_id, new_cap);
             agentos_mutex_unlock(kg->mutex);
             return AGENTOS_ENOMEM;
         }
@@ -331,6 +346,7 @@ agentos_error_t agentos_knowledge_graph_add_entity(agentos_knowledge_graph_t *kg
     entity_node_t *node = (entity_node_t *) AGENTOS_CALLOC(1, sizeof(entity_node_t));
     if (!node)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_entity: failed to allocate entity node (entity_id=%s)", entity_id);
         agentos_mutex_unlock(kg->mutex);
         return AGENTOS_ENOMEM;
     }
@@ -381,7 +397,11 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     agentos_knowledge_graph_t *kg, const char *from_id, const char *to_id, agentos_relation_type_t type, float weight)
 {
     if (!kg || !from_id || !to_id)
+    {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_relation: NULL parameter (kg=%p, from_id=%p, to_id=%p)",
+                          (void*)kg, (void*)from_id, (void*)to_id);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -446,6 +466,8 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     agentos_relation_t *rel = (agentos_relation_t *) AGENTOS_CALLOC(1, sizeof(agentos_relation_t));
     if (!rel)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_relation: failed to allocate relation (from=%s, to=%s)",
+                          from_id, to_id);
         agentos_mutex_unlock(kg->mutex);
         return AGENTOS_ENOMEM;
     }
@@ -454,6 +476,8 @@ agentos_error_t agentos_knowledge_graph_add_relation(
     rel->to_id   = AGENTOS_STRDUP(to_id);
     if (!rel->from_id || !rel->to_id)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_add_relation: failed to duplicate relation IDs (from=%s, to=%s)",
+                          from_id, to_id);
         if (rel->from_id)
             AGENTOS_FREE(rel->from_id);
         if (rel->to_id)
@@ -723,7 +747,11 @@ agentos_error_t agentos_knowledge_graph_find_path(
     agentos_knowledge_graph_t *kg, const char *from_id, const char *to_id, char ***out_path, size_t *out_path_length)
 {
     if (!kg || !from_id || !to_id || !out_path || !out_path_length)
+    {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_find_path: NULL parameter (kg=%p, from_id=%p, to_id=%p, out_path=%p, out_path_length=%p)",
+                          (void*)kg, (void*)from_id, (void*)to_id, (void*)out_path, (void*)out_path_length);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -760,6 +788,7 @@ agentos_error_t agentos_knowledge_graph_find_path(
 
     if (!visited || !in_queue || !queue)
     {
+        AGENTOS_LOG_ERROR("agentos_knowledge_graph_find_path: failed to allocate BFS arrays (entity_count=%zu)", kg->entity_count);
         agentos_mutex_unlock(kg->mutex);
         AGENTOS_FREE(visited);
         AGENTOS_FREE(in_queue);
@@ -1238,7 +1267,9 @@ agentos_error_t agentos_knowledge_graph_neighborhood(
     }
 
     AGENTOS_FREE(queue);
+    queue = NULL;
     AGENTOS_FREE(visited);
+    visited = NULL;
     agentos_mutex_unlock(kg->mutex);
 
     /* 构建输出数组 */

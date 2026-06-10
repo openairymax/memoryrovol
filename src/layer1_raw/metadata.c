@@ -5,6 +5,7 @@
  */
 
 #include "layer1_raw.h"
+#include "logger.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,17 +36,24 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
 {
 
     if (!db_path || !out_db)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_create: NULL parameter (db_path=%p, out_db=%p)", (const void*)db_path, (void*)out_db);
         return AGENTOS_EINVAL;
+    }
 
     agentos_raw_metadata_db_t *db_handle =
         (agentos_raw_metadata_db_t *) AGENTOS_MALLOC(sizeof(agentos_raw_metadata_db_t));
     if (!db_handle)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_create: allocation failed (db_path=%s)", db_path ? db_path : "(null)");
         return AGENTOS_ENOMEM;
+    }
     AGENTOS_MEMSET(db_handle, 0, sizeof(agentos_raw_metadata_db_t));
 
     int rc = sqlite3_open(db_path, &db_handle->db);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_create: sqlite3_open failed (db_path=%s, rc=%d, err=%s)", db_path, rc, sqlite3_errmsg(db_handle->db));
         AGENTOS_FREE(db_handle);
         return AGENTOS_EIO;
     }
@@ -75,6 +83,7 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
     rc           = sqlite3_exec(db_handle->db, create_sql, NULL, NULL, &errmsg);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_create: sqlite3_exec failed (db_path=%s, rc=%d, err=%s)", db_path, rc, errmsg ? errmsg : "(null)");
         sqlite3_close(db_handle->db);
         AGENTOS_FREE(db_handle);
         if (errmsg)
@@ -85,6 +94,7 @@ agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_
     db_handle->lock = agentos_mutex_create();
     if (!db_handle->lock)
     {
+        LOG_ERROR("agentos_raw_metadata_db_create: mutex creation failed (db_path=%s)", db_path);
         sqlite3_close(db_handle->db);
         AGENTOS_FREE(db_handle);
         return AGENTOS_ENOMEM;
@@ -122,7 +132,11 @@ agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t *db_han
 {
 
     if (!db_handle || !meta || !meta->record_id)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_upsert: NULL parameter (db_handle=%p, meta=%p, record_id=%p)",
+                  (void*)db_handle, (const void*)meta, meta ? (const void*)meta->record_id : NULL);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(db_handle->lock);
 
@@ -134,6 +148,8 @@ agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t *db_han
     int           rc   = sqlite3_prepare_v2(db_handle->db, upsert_sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_upsert: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
+                  meta->record_id, rc, sqlite3_errmsg(db_handle->db));
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_EIO;
     }
@@ -151,7 +167,12 @@ agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t *db_han
     sqlite3_finalize(stmt);
     agentos_mutex_unlock(db_handle->lock);
 
-    return (rc == SQLITE_DONE) ? AGENTOS_SUCCESS : AGENTOS_EIO;
+    if (rc != SQLITE_DONE)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_upsert: sqlite3_step failed (record_id=%s, rc=%d)", meta->record_id, rc);
+        return AGENTOS_EIO;
+    }
+    return AGENTOS_SUCCESS;
 }
 
 /**
@@ -163,7 +184,11 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
 {
 
     if (!db_handle || !record_id || !out_meta)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_get: NULL parameter (db_handle=%p, record_id=%p, out_meta=%p)",
+                  (void*)db_handle, (const void*)record_id, (void*)out_meta);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(db_handle->lock);
 
@@ -174,6 +199,8 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
     int           rc   = sqlite3_prepare_v2(db_handle->db, select_sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_get: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
+                  record_id, rc, sqlite3_errmsg(db_handle->db));
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_EIO;
     }
@@ -183,6 +210,7 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_ROW)
     {
+        LOG_WARN("agentos_raw_metadata_db_get: record not found (record_id=%s, rc=%d)", record_id, rc);
         sqlite3_finalize(stmt);
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_ENOENT;
@@ -191,6 +219,7 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
     agentos_raw_metadata_t *meta = (agentos_raw_metadata_t *) AGENTOS_MALLOC(sizeof(agentos_raw_metadata_t));
     if (!meta)
     {
+        LOG_ERROR("agentos_raw_metadata_db_get: allocation failed for meta (record_id=%s)", record_id);
         sqlite3_finalize(stmt);
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_ENOMEM;
@@ -276,7 +305,11 @@ agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db
 {
 
     if (!db_handle || !out_record_ids || !out_count)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_query_time: NULL parameter (db_handle=%p, out_record_ids=%p, out_count=%p)",
+                  (void*)db_handle, (void*)out_record_ids, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(db_handle->lock);
 
@@ -285,6 +318,8 @@ agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db
     int           rc   = sqlite3_prepare_v2(db_handle->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_query_time: sqlite3_prepare_v2 failed (rc=%d, err=%s)",
+                  rc, sqlite3_errmsg(db_handle->db));
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_EIO;
     }
@@ -306,6 +341,7 @@ agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db
             char **new_ids = (char **) AGENTOS_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
+                LOG_ERROR("agentos_raw_metadata_db_query_time: realloc failed (capacity=%zu)", capacity);
                 for (size_t i = 0; i < count; i++)
                     AGENTOS_FREE(ids[i]);
                 AGENTOS_FREE(ids);
@@ -319,6 +355,7 @@ agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db
         char                *copied = AGENTOS_STRDUP((const char *) text);
         if (!copied)
         {
+            LOG_ERROR("agentos_raw_metadata_db_query_time: STRDUP failed for record id");
             for (size_t j = 0; j < count; j++)
                 AGENTOS_FREE(ids[j]);
             AGENTOS_FREE(ids);
@@ -343,7 +380,11 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
 {
 
     if (!db_handle || !record_id || !out_meta)
+    {
+        LOG_ERROR("agentos_raw_metadata_db_query: NULL parameter (db_handle=%p, record_id=%p, out_meta=%p)",
+                  (void*)db_handle, (const void*)record_id, (void*)out_meta);
         return AGENTOS_EINVAL;
+    }
 
     *out_meta = NULL;
 
@@ -358,6 +399,8 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
     int           rc   = sqlite3_prepare_v2(db_handle->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
+        LOG_ERROR("agentos_raw_metadata_db_query: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
+                  record_id, rc, sqlite3_errmsg(db_handle->db));
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_EIO;
     }
@@ -366,6 +409,7 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
 
     if (sqlite3_step(stmt) != SQLITE_ROW)
     {
+        LOG_WARN("agentos_raw_metadata_db_query: record not found (record_id=%s)", record_id);
         sqlite3_finalize(stmt);
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_ENOENT;
@@ -374,6 +418,7 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
     agentos_raw_metadata_t *meta = (agentos_raw_metadata_t *) AGENTOS_CALLOC(1, sizeof(agentos_raw_metadata_t));
     if (!meta)
     {
+        LOG_ERROR("agentos_raw_metadata_db_query: allocation failed for meta (record_id=%s)", record_id);
         sqlite3_finalize(stmt);
         agentos_mutex_unlock(db_handle->lock);
         return AGENTOS_ENOMEM;
@@ -399,6 +444,7 @@ agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_hand
 
     if (!meta->record_id || !meta->source || !meta->content_type || !meta->trace_id || !meta->tags_json)
     {
+        LOG_ERROR("agentos_raw_metadata_db_query: STRDUP failed for meta fields (record_id=%s)", record_id);
         agentos_raw_metadata_free(meta);
         sqlite3_finalize(stmt);
         agentos_mutex_unlock(db_handle->lock);

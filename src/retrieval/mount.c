@@ -85,7 +85,7 @@ agentos_error_t agentos_mounter_create(agentos_layer1_raw_t *layer1,
     agentos_mounter_t *m = (agentos_mounter_t *) AGENTOS_CALLOC(1, sizeof(agentos_mounter_t));
     if (!m)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate mounter");
+        AGENTOS_LOG_ERROR("agentos_mounter_create: failed to allocate mounter");
         return AGENTOS_ENOMEM;
     }
 
@@ -95,6 +95,7 @@ agentos_error_t agentos_mounter_create(agentos_layer1_raw_t *layer1,
     m->lock          = agentos_mutex_create();
     if (!m->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_mounter_create: failed to create mutex");
         AGENTOS_FREE(m);
         return AGENTOS_ENOMEM;
     }
@@ -131,7 +132,8 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
     (void)context;
     if (!mounter || !record_id || !out_content)
     {
-        AGENTOS_LOG_ERROR("Invalid parameters to mount");
+        AGENTOS_LOG_ERROR("agentos_mounter_mount: invalid parameters, mounter=%p record_id=%p out_content=%p",
+                          (const void *)mounter, (const void *)record_id, (void *)out_content);
         return AGENTOS_EINVAL;
     }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
@@ -143,7 +145,7 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
     agentos_error_t err  = agentos_layer1_raw_read(mounter->layer1, record_id, &data, &len);
     if (err != AGENTOS_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("Failed to read raw data for %s", record_id);
+        AGENTOS_LOG_ERROR("agentos_mounter_mount: failed to read raw data for %s, err=%d", record_id, err);
         return err;
     }
 
@@ -160,12 +162,14 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
         char *new_text = (char *) AGENTOS_MALLOC(len + 1);
         if (!new_text)
         {
+            AGENTOS_LOG_ERROR("agentos_mounter_mount: failed to allocate new_text, len=%zu", len);
             AGENTOS_FREE(data);
             return AGENTOS_ENOMEM;
         }
         AGENTOS_MEMCPY_SAFE(new_text, data, len, len + 1);
         new_text[len] = '\0';
         AGENTOS_FREE(data);
+        data = NULL;
         text = new_text;
     }
 
@@ -213,7 +217,7 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
         /* 即使淘汰所有条目后仍超过限制（单个条目太大） */
         agentos_mutex_unlock(mounter->lock);
         AGENTOS_FREE(text);
-        AGENTOS_LOG_WARN("Mount entry too large (%zu tokens) for token limit (%zu)", tokens, mounter->token_limit);
+        AGENTOS_LOG_WARN("agentos_mounter_mount: entry too large (%zu tokens) for token limit (%zu)", tokens, mounter->token_limit);
         return AGENTOS_ERESOURCE;
     }
 
@@ -221,6 +225,7 @@ agentos_error_t agentos_mounter_mount(agentos_mounter_t *mounter,
     mount_entry_t *entry = (mount_entry_t *) AGENTOS_MALLOC(sizeof(mount_entry_t));
     if (!entry)
     {
+        AGENTOS_LOG_ERROR("agentos_mounter_mount: failed to allocate mount entry");
         agentos_mutex_unlock(mounter->lock);
         AGENTOS_FREE(text);
         return AGENTOS_ENOMEM;
@@ -247,7 +252,11 @@ agentos_error_t agentos_mounter_unmount(agentos_mounter_t *mounter, const char *
 {
 
     if (!mounter || !record_id)
+    {
+        AGENTOS_LOG_ERROR("agentos_mounter_unmount: invalid parameters, mounter=%p record_id=%p",
+                          (const void *)mounter, (const void *)record_id);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -284,7 +293,11 @@ agentos_error_t agentos_mounter_list(agentos_mounter_t *mounter, char ***out_ids
 {
 
     if (!mounter || !out_ids || !out_count)
+    {
+        AGENTOS_LOG_ERROR("agentos_mounter_list: invalid parameters, mounter=%p out_ids=%p out_count=%p",
+                          (const void *)mounter, (void *)out_ids, (void *)out_count);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
 
@@ -305,6 +318,7 @@ agentos_error_t agentos_mounter_list(agentos_mounter_t *mounter, char ***out_ids
     char **ids = (char **) AGENTOS_MALLOC(count * sizeof(char *));
     if (!ids)
     {
+        AGENTOS_LOG_ERROR("agentos_mounter_list: failed to allocate ids, count=%zu", count);
         agentos_mutex_unlock(mounter->lock);
         return AGENTOS_ENOMEM;
     }

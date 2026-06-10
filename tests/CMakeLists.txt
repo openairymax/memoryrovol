@@ -20,6 +20,7 @@ set(MEMORYROVOL_TEST_TARGETS
     test_l3_graph_perf
     test_l4_clustering_quality
     test_encoding_contracts
+    test_memory_swap
 )
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)

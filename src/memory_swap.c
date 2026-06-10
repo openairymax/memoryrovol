@@ -261,7 +261,8 @@ static agentos_memory_tier_t determine_target_tier(double                    sco
  */
 static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
                                          agentos_memory_tier_state_t   *state,
-                                         agentos_memory_tier_t          target_tier)
+                                         agentos_memory_tier_t          target_tier,
+                                         const char                    *trigger_reason)
 {
     agentos_memory_tier_t old_tier = state->current_tier;
 
@@ -271,17 +272,35 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
     const char *direction = (target_tier < old_tier) ? "PROMOTE" :
                             (target_tier > old_tier) ? "DEMOTE"  : "NOOP";
 
-    AGENTOS_LOG_INFO("MemorySwap: %s %s [%s → %s] "
-                     "score=%.4f (α·F=%.4f + β·R=%.4f + γ·I=%.4f - δ·P=%.4f) "
-                     "access_window=%u swap_history=%u",
+    double weighted_freq    = manager->config.alpha * state->score_freq;
+    double weighted_recency = manager->config.beta  * state->score_recency;
+    double weighted_imp     = manager->config.gamma * state->score_importance;
+    double weighted_penalty = manager->config.delta * state->score_penalty;
+
+    AGENTOS_LOG_INFO("MemorySwap: %s %s [%s → %s] trigger=%s "
+                     "S=%.4f (α·F=%.4f(%+.4f) β·R=%.4f(%+.4f) γ·I=%.4f(%+.4f) δ·P=%.4f(-%.4f)) "
+                     "access_win=%u swap_hist=%u",
                      direction,
                      state->memory_id ? state->memory_id : "?",
                      tier_str(old_tier), tier_str(target_tier),
+                     trigger_reason ? trigger_reason : "score",
                      state->swap_score,
-                     state->score_freq, state->score_recency,
-                     state->score_importance, state->score_penalty,
+                     weighted_freq, state->score_freq,
+                     weighted_recency, state->score_recency,
+                     weighted_imp, state->score_importance,
+                     weighted_penalty, state->score_penalty,
                      (unsigned int)state->access_count_window,
                      (unsigned int)state->swap_count);
+
+    AGENTOS_LOG_DEBUG("MigrationDetail[%s]: old=%s new=%s score=%.6f thresholds=[hot=%.2f warm=%.2f] "
+                      "tier_counts=[h=%u w=%u c=%u] total_swaps=[in=%lu out=%lu]",
+                      state->memory_id ? state->memory_id : "?",
+                      tier_str(old_tier), tier_str(target_tier),
+                      state->swap_score,
+                      manager->config.hot_threshold, manager->config.warm_threshold,
+                      manager->hot_count, manager->warm_count, manager->cold_count,
+                      (unsigned long)manager->total_swap_in_count,
+                      (unsigned long)manager->total_swap_out_count);
 
     /* 执行迁移 */
     switch (old_tier)
@@ -541,6 +560,8 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
     agentos_memory_tier_state_t *state = &manager->tier_states[idx];
     uint64_t                     now_ns = agentos_time_monotonic_ns();
 
+    uint64_t prev_last_access = state->last_access_ns;
+
     state->access_count_total++;
     state->access_count_window++;
     state->last_access_ns = now_ns;
@@ -559,12 +580,30 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
     if (window_dur_ns > window_cfg_ns)
     {
         /* 滑动窗口：保留最近一半的计数 */
+        uint32_t old_win_count = state->access_count_window;
         state->access_count_window /= 2;
         state->window_start_ns = now_ns - (window_cfg_ns / 2);
+
+        AGENTOS_LOG_DEBUG("RecordAccess[%s]: window_slide tier=%s window_dur=%.1fh > cfg=%.1fh "
+                          "access_count %u → %u",
+                          memory_id, tier_str(state->current_tier),
+                          (double)window_dur_ns / 3600e9,
+                          (double)window_cfg_ns / 3600e9,
+                          (unsigned int)old_win_count,
+                          (unsigned int)state->access_count_window);
     }
 
     /* 更新评分 */
+    double prev_score = state->swap_score;
     state->swap_score = compute_swap_score(state, &manager->config, now_ns);
+
+    AGENTOS_LOG_DEBUG("RecordAccess[%s]: tier=%s access#=%u win=%u "
+                      "delta_t=%.1fs score %.4f→%.4f",
+                      memory_id, tier_str(state->current_tier),
+                      (unsigned int)state->access_count_total,
+                      (unsigned int)state->access_count_window,
+                      prev_last_access > 0 ? (double)(now_ns - prev_last_access) / 1e9 : 0.0,
+                      prev_score, state->swap_score);
 
     /* 判断是否需要即时晋升 */
     if (state->current_tier == AGENTOS_TIER_COLD &&
@@ -574,7 +613,7 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
         AGENTOS_LOG_INFO("MemorySwap: INSTANT_PROMOTE cold→warm triggered by access "
                          "score=%.4f threshold=%.2f",
                          state->swap_score, manager->config.warm_threshold);
-        execute_migration(manager, state, AGENTOS_TIER_WARM);
+        execute_migration(manager, state, AGENTOS_TIER_WARM, "instant_access_cold");
     }
     else if (state->current_tier == AGENTOS_TIER_WARM &&
              state->swap_score >= manager->config.hot_threshold)
@@ -583,7 +622,7 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
         AGENTOS_LOG_INFO("MemorySwap: INSTANT_PROMOTE warm→hot triggered by access "
                          "score=%.4f threshold=%.2f",
                          state->swap_score, manager->config.hot_threshold);
-        execute_migration(manager, state, AGENTOS_TIER_HOT);
+        execute_migration(manager, state, AGENTOS_TIER_HOT, "instant_access_warm");
     }
 
     agentos_mutex_unlock(manager->lock);
@@ -616,7 +655,7 @@ agentos_error_t agentos_memory_swap_migrate(agentos_memory_swap_manager_t *manag
         return AGENTOS_EBUSY; /* 被防抖动拦截 */
     }
 
-    agentos_error_t err = execute_migration(manager, state, target_tier);
+    agentos_error_t err = execute_migration(manager, state, target_tier, "manual_migrate");
 
     agentos_mutex_unlock(manager->lock);
     return err;
@@ -695,7 +734,7 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
                          manager->tier_states[victim_idx].swap_score);
 
         execute_migration(manager, &manager->tier_states[victim_idx],
-                          AGENTOS_TIER_WARM);
+                          AGENTOS_TIER_WARM, "capacity_hot_full");
         demotions++;
     }
 
@@ -725,7 +764,7 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
                          manager->tier_states[victim_idx].swap_score);
 
         execute_migration(manager, &manager->tier_states[victim_idx],
-                          AGENTOS_TIER_COLD);
+                          AGENTOS_TIER_COLD, "capacity_warm_full");
         demotions++;
     }
 
@@ -756,7 +795,7 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
             else
                 demotions++;
 
-            execute_migration(manager, state, target);
+            execute_migration(manager, state, target, "score_based");
         }
         else
         {
@@ -907,3 +946,33 @@ agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *ma
     agentos_mutex_unlock(manager->lock);
     return AGENTOS_SUCCESS;
 }
+
+/* ==================================================================
+ * 测试钩子（仅在 MEMORYROVOL_TESTING 宏定义时暴露内部函数）
+ * ================================================================== */
+#ifdef MEMORYROVOL_TESTING
+
+double test_compute_swap_score(agentos_memory_tier_state_t *state,
+                               const agentos_tier_config_t *config,
+                               uint64_t                     now_ns)
+{
+    return compute_swap_score(state, config, now_ns);
+}
+
+agentos_memory_tier_t test_determine_target_tier(double                    score,
+                                                  const agentos_tier_config_t *config)
+{
+    return determine_target_tier(score, config);
+}
+
+void test_config_set_defaults(agentos_tier_config_t *config)
+{
+    config_set_defaults(config);
+}
+
+agentos_memory_swap_manager_t *test_get_manager_ptr(agentos_memory_swap_manager_t *mgr)
+{
+    return mgr;
+}
+
+#endif /* MEMORYROVOL_TESTING */

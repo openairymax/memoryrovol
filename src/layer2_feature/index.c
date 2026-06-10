@@ -505,7 +505,11 @@ static void hnsw_destroy(hnsw_index_t *index)
 static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float *vector)
 {
     if (!index || !id || !vector)
+    {
+        LOG_ERROR("hnsw_add: NULL parameter (index=%p, id=%p, vector=%p)",
+                  (void*)index, (void*)id, (void*)vector);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(&index->mutex);
 
@@ -515,6 +519,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
         hnsw_node_t **new_nodes = (hnsw_node_t **) AGENTOS_REALLOC(index->nodes, new_cap * sizeof(hnsw_node_t *));
         if (!new_nodes)
         {
+            LOG_ERROR("hnsw_add: failed to expand node array (id=%s, new_cap=%zu)", id, new_cap);
             agentos_mutex_unlock(&index->mutex);
             return AGENTOS_ENOMEM;
         }
@@ -525,6 +530,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     hnsw_node_t *node = (hnsw_node_t *) AGENTOS_CALLOC(1, sizeof(hnsw_node_t));
     if (!node)
     {
+        LOG_ERROR("hnsw_add: failed to allocate node (id=%s)", id);
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
     }
@@ -532,6 +538,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     node->id = AGENTOS_STRDUP(id);
     if (!node->id)
     {
+        LOG_ERROR("hnsw_add: failed to duplicate id string (id=%s)", id);
         AGENTOS_FREE(node);
         agentos_mutex_unlock(&index->mutex);
         return AGENTOS_ENOMEM;
@@ -540,6 +547,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
     if (!node->vector)
     {
+        LOG_ERROR("hnsw_add: failed to allocate vector (id=%s, dimension=%u)", id, index->dimension);
         AGENTOS_FREE(node->id);
         AGENTOS_FREE(node);
         agentos_mutex_unlock(&index->mutex);
@@ -560,6 +568,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     node->neighbors = (hnsw_node_t ***) AGENTOS_CALLOC(new_level + 1, sizeof(hnsw_node_t **));
     if (!node->neighbors)
     {
+        LOG_ERROR("hnsw_add: failed to allocate neighbors array (id=%s, level=%u)", id, new_level);
         AGENTOS_FREE(node->vector);
         AGENTOS_FREE(node->id);
         AGENTOS_FREE(node);
@@ -569,6 +578,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     node->neighbor_counts = (size_t *) AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_counts)
     {
+        LOG_ERROR("hnsw_add: failed to allocate neighbor_counts (id=%s, level=%u)", id, new_level);
         AGENTOS_FREE(node->neighbors);
         AGENTOS_FREE(node->vector);
         AGENTOS_FREE(node->id);
@@ -579,6 +589,7 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     node->neighbor_capacities = (size_t *) AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_capacities)
     {
+        LOG_ERROR("hnsw_add: failed to allocate neighbor_capacities (id=%s, level=%u)", id, new_level);
         AGENTOS_FREE(node->neighbor_counts);
         AGENTOS_FREE(node->neighbors);
         AGENTOS_FREE(node->vector);
@@ -701,7 +712,11 @@ static agentos_error_t hnsw_search(
     hnsw_index_t *index, const float *query, uint32_t k, char ***out_ids, float **out_scores, size_t *out_count)
 {
     if (!index || !query || !out_ids || !out_scores || !out_count)
+    {
+        LOG_ERROR("hnsw_search: NULL parameter (index=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
+                  (void*)index, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(&index->mutex);
 
@@ -768,6 +783,7 @@ static agentos_error_t hnsw_search(
 
     if (!ids || !scores)
     {
+        LOG_ERROR("hnsw_search: failed to allocate result arrays (result_count=%zu)", result_count);
         if (ids)
             AGENTOS_FREE(ids);
         if (scores)
@@ -808,11 +824,17 @@ agentos_error_t agentos_layer2_feature_create(const agentos_layer2_feature_confi
                                               agentos_layer2_feature_t             **out)
 {
     if (!out)
+    {
+        LOG_ERROR("agentos_layer2_feature_create: NULL output parameter");
         return AGENTOS_EINVAL;
+    }
 
     agentos_layer2_feature_t *l2 = (agentos_layer2_feature_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer2_feature_t));
     if (!l2)
+    {
+        LOG_ERROR("agentos_layer2_feature_create: failed to allocate layer2 feature structure");
         return AGENTOS_ENOMEM;
+    }
 
     l2->index_type = manager && manager->index_type ? manager->index_type : AGENTOS_INDEX_HNSW;
     l2->dimension  = manager && manager->dimension ? manager->dimension : 128;
@@ -830,6 +852,7 @@ agentos_error_t agentos_layer2_feature_create(const agentos_layer2_feature_confi
     l2->hnsw = hnsw_create(l2->dimension, l2->m);
     if (!l2->hnsw)
     {
+        LOG_ERROR("agentos_layer2_feature_create: failed to create HNSW index (dimension=%u, m=%u)", l2->dimension, l2->m);
         AGENTOS_FREE(l2);
         return AGENTOS_ENOMEM;
     }
@@ -852,11 +875,18 @@ void agentos_layer2_feature_destroy(agentos_layer2_feature_t *l2)
 agentos_error_t agentos_layer2_feature_add(agentos_layer2_feature_t *l2, const char *id, const char *text)
 {
     if (!l2 || !id || !text)
+    {
+        LOG_ERROR("agentos_layer2_feature_add: NULL parameter (l2=%p, id=%p, text=%p)",
+                  (void*)l2, (void*)id, (void*)text);
         return AGENTOS_EINVAL;
+    }
 
     float *vector = generate_text_embedding(text, l2->dimension);
     if (!vector)
+    {
+        LOG_ERROR("agentos_layer2_feature_add: failed to generate embedding (id=%s, dimension=%u)", id, l2->dimension);
         return AGENTOS_ENOMEM;
+    }
 
     agentos_error_t err = hnsw_add(l2->hnsw, id, vector);
     AGENTOS_FREE(vector);
@@ -893,11 +923,18 @@ agentos_error_t agentos_layer2_feature_search(
     agentos_layer2_feature_t *l2, const char *query, uint32_t k, char ***out_ids, float **out_scores, size_t *out_count)
 {
     if (!l2 || !query || !out_ids || !out_scores || !out_count)
+    {
+        LOG_ERROR("agentos_layer2_feature_search: NULL parameter (l2=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
+                  (void*)l2, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     float *vector = generate_text_embedding(query, l2->dimension);
     if (!vector)
+    {
+        LOG_ERROR("agentos_layer2_feature_search: failed to generate query embedding (dimension=%u)", l2->dimension);
         return AGENTOS_ENOMEM;
+    }
 
     agentos_error_t err = hnsw_search(l2->hnsw, vector, k, out_ids, out_scores, out_count);
     AGENTOS_FREE(vector);

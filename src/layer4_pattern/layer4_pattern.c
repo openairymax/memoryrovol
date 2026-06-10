@@ -46,18 +46,25 @@ struct agentos_pattern_local
 agentos_error_t agentos_rule_generator_create(void *llm_service, agentos_rule_generator_t **out_gen)
 {
     if (!out_gen)
+    {
+        AGENTOS_LOG_ERROR("agentos_rule_generator_create: NULL output parameter");
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
     agentos_rule_generator_t *gen = (agentos_rule_generator_t *) AGENTOS_CALLOC(1, sizeof(agentos_rule_generator_t));
     if (!gen)
+    {
+        AGENTOS_LOG_ERROR("agentos_rule_generator_create: failed to allocate rule generator");
         return AGENTOS_ENOMEM;
+    }
 
     gen->llm  = (agentos_llm_service_t *) llm_service;
     gen->lock = agentos_mutex_create();
     if (!gen->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_rule_generator_create: failed to create mutex");
         if (gen->system_prompt)
             AGENTOS_FREE(gen->system_prompt);
         AGENTOS_FREE(gen);
@@ -112,7 +119,11 @@ agentos_error_t agentos_rule_generator_from_cluster(agentos_rule_generator_t *ge
                                                     char                    **out_rule)
 {
     if (!gen || !cluster_ids || count == 0 || !out_rule)
+    {
+        AGENTOS_LOG_ERROR("agentos_rule_generator_from_cluster: NULL/empty parameter (gen=%p, cluster_ids=%p, count=%zu, out_rule=%p)",
+                          (void*)gen, (void*)cluster_ids, count, (void*)out_rule);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
@@ -235,7 +246,11 @@ agentos_error_t agentos_pattern_analyze(agentos_pattern_matcher_t *matcher,
 {
 
     if (!matcher || !cluster_ids || !out_confidence)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_analyze: NULL parameter (matcher=%p, cluster_ids=%p, out_confidence=%p)",
+                          (void*)matcher, (void*)cluster_ids, (void*)out_confidence);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
@@ -374,7 +389,11 @@ agentos_error_t agentos_pattern_match(agentos_pattern_matcher_t *matcher,
 {
 
     if (!matcher || !query_vector || !out_matches || !out_best_similarity)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_match: NULL parameter (matcher=%p, query_vector=%p, out_matches=%p, out_best_similarity=%p)",
+                          (void*)matcher, (void*)query_vector, (void*)out_matches, (void*)out_best_similarity);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
     if (matcher->pattern_count == 0 || !matcher->patterns)
@@ -442,13 +461,19 @@ agentos_error_t agentos_pattern_matcher_create(uint32_t                    dimen
                                                agentos_pattern_matcher_t **out_matcher)
 {
     if (!out_matcher)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_matcher_create: NULL output parameter");
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
     agentos_pattern_matcher_t *matcher = AGENTOS_CALLOC(1, sizeof(agentos_pattern_matcher_t));
     if (!matcher)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_matcher_create: failed to allocate matcher");
         return AGENTOS_ENOMEM;
+    }
 
     matcher->dimension = dimension;
     matcher->threshold = threshold;
@@ -456,6 +481,7 @@ agentos_error_t agentos_pattern_matcher_create(uint32_t                    dimen
     matcher->patterns  = AGENTOS_CALLOC(matcher->capacity, sizeof(struct agentos_pattern_local));
     if (!matcher->patterns)
     {
+        AGENTOS_LOG_ERROR("agentos_pattern_matcher_create: failed to allocate patterns array (capacity=%u)", matcher->capacity);
         AGENTOS_FREE(matcher);
         return AGENTOS_ENOMEM;
     }

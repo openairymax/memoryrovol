@@ -321,7 +321,10 @@ agentos_error_t agentos_pattern_miner_create(const agentos_layer4_pattern_config
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
     if (!out_miner)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_miner_create: NULL output parameter");
         return AGENTOS_EINVAL;
+    }
 
     agentos_layer4_pattern_t *miner = (agentos_layer4_pattern_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer4_pattern_t));
     if (!miner)
@@ -443,7 +446,11 @@ agentos_error_t agentos_pattern_miner_mine(agentos_layer4_pattern_t *miner,
 {
 
     if (!miner || !vectors || !vector_ids || count == 0 || !out_patterns || !out_count)
+    {
+        AGENTOS_LOG_ERROR("agentos_pattern_miner_mine: NULL/empty parameter (miner=%p, vectors=%p, vector_ids=%p, count=%zu, out_patterns=%p, out_count=%p)",
+                          (void*)miner, (void*)vectors, (void*)vector_ids, count, (void*)out_patterns, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     agentos_mutex_lock(miner->lock);
 
@@ -455,6 +462,7 @@ agentos_error_t agentos_pattern_miner_mine(agentos_layer4_pattern_t *miner,
     float *distance_matrix = compute_distance_matrix(vectors, count, dim);
     if (!distance_matrix)
     {
+        AGENTOS_LOG_ERROR("agentos_pattern_miner_mine: failed to compute distance matrix (count=%zu, dim=%zu)", count, dim);
         agentos_mutex_unlock(miner->lock);
         return AGENTOS_ENOMEM;
     }
@@ -582,8 +590,10 @@ agentos_error_t agentos_pattern_miner_mine(agentos_layer4_pattern_t *miner,
                                           count * (count - 1) / 2, sample_count);
 
                         AGENTOS_FREE(pref);
+                        pref = NULL;
                     }
                     AGENTOS_FREE(sorted);
+                    sorted = NULL;
                 }
             }
             /* 归一化稳定性分数到 [0,1] */
@@ -629,6 +639,7 @@ agentos_error_t agentos_pattern_miner_mine(agentos_layer4_pattern_t *miner,
     agentos_error_t err          = perform_clustering(miner, vectors, count, &labels, &centroids, &num_clusters);
     if (err != AGENTOS_SUCCESS)
     {
+        AGENTOS_LOG_ERROR("agentos_pattern_miner_mine: clustering failed (error=%d, count=%zu)", err, count);
         if (point_stability) AGENTOS_FREE(point_stability);
         /* FIX S30: 恢复原始 min_cluster_size */
         miner->manager.min_cluster_size = saved_min_cluster_size;
@@ -656,8 +667,10 @@ agentos_error_t agentos_pattern_miner_mine(agentos_layer4_pattern_t *miner,
         generate_rules_for_clusters(miner, vectors, vector_ids, count, labels, num_clusters, &patterns, &pattern_count);
 
     AGENTOS_FREE(labels);
+    labels = NULL;
     if (centroids)
         AGENTOS_FREE(centroids);
+    centroids = NULL;
 
     /* FIX S30: 恢复原始 min_cluster_size */
     miner->manager.min_cluster_size = saved_min_cluster_size;

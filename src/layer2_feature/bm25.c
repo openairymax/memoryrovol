@@ -5,6 +5,7 @@
  */
 
 #include "layer2_feature.h"
+#include "logger.h"
 #include "memory_compat.h"
 #include "string_compat.h"
 
@@ -137,16 +138,27 @@ static void bm25_update_df(agentos_bm25_index_t *idx, const char *term)
 int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, const char **terms, size_t term_count)
 {
     if (!idx)
+    {
+        LOG_ERROR("agentos_bm25_index_add_doc: NULL index parameter");
         return AGENTOS_EINVAL;
+    }
     if (!doc_id || !terms || term_count == 0)
+    {
+        LOG_ERROR("agentos_bm25_index_add_doc: NULL/empty parameter (doc_id=%p, terms=%p, term_count=%zu)",
+                  (void*)doc_id, (void*)terms, term_count);
         return AGENTOS_EINVAL;
+    }
 
     if (idx->doc_count >= idx->doc_cap)
     {
         idx->doc_cap         = idx->doc_cap > 0 ? idx->doc_cap * 2 : 16;
         bm25_doc_t *new_docs = AGENTOS_REALLOC(idx->docs, idx->doc_cap * sizeof(bm25_doc_t));
         if (!new_docs)
+        {
+            LOG_ERROR("agentos_bm25_index_add_doc: failed to expand docs array (doc_id=%s, new_cap=%zu)",
+                      doc_id, idx->doc_cap);
             return AGENTOS_EINVAL;
+        }
         idx->docs = new_docs;
     }
 
@@ -154,12 +166,17 @@ int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, co
     AGENTOS_MEMSET(doc, 0, sizeof(bm25_doc_t));
     doc->doc_id = AGENTOS_STRDUP(doc_id);
     if (!doc->doc_id)
+    {
+        LOG_ERROR("agentos_bm25_index_add_doc: failed to duplicate doc_id (doc_id=%s)", doc_id);
         return AGENTOS_EINVAL;
+    }
 
     doc->term_cap = term_count > 0 ? term_count : 4;
     doc->terms    = AGENTOS_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
     if (!doc->terms)
     {
+        LOG_ERROR("agentos_bm25_index_add_doc: failed to allocate terms array (doc_id=%s, term_cap=%zu)",
+                  doc_id, doc->term_cap);
         AGENTOS_FREE(doc->doc_id);
         return AGENTOS_EINVAL;
     }
@@ -259,7 +276,11 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
                               size_t                     *out_count)
 {
     if (!idx || !query_terms || !out_doc_ids || !out_scores || !out_count)
+    {
+        LOG_ERROR("agentos_bm25_index_search: NULL parameter (idx=%p, query_terms=%p, out_doc_ids=%p, out_scores=%p, out_count=%p)",
+                  (void*)idx, (void*)query_terms, (void*)out_doc_ids, (void*)out_scores, (void*)out_count);
         return AGENTOS_EINVAL;
+    }
 
     size_t n = idx->doc_count;
     if (n == 0 || max_results == 0 || query_count == 0)
@@ -272,7 +293,10 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
 
     double *scores = AGENTOS_CALLOC(n, sizeof(double));
     if (!scores)
+    {
+        LOG_ERROR("agentos_bm25_index_search: failed to allocate scores array (n=%zu)", n);
         return AGENTOS_EINVAL;
+    }
 
     for (size_t i = 0; i < n; i++)
     {
@@ -290,6 +314,7 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     size_t *ranked = AGENTOS_MALLOC(n * sizeof(size_t));
     if (!ranked)
     {
+        LOG_ERROR("agentos_bm25_index_search: failed to allocate ranked array (n=%zu)", n);
         AGENTOS_FREE(scores);
         return AGENTOS_EINVAL;
     }
@@ -344,6 +369,7 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     double *out_s = AGENTOS_CALLOC(real > 0 ? real : 1, sizeof(double));
     if (!ids || !out_s)
     {
+        LOG_ERROR("agentos_bm25_index_search: failed to allocate result arrays (real=%zu)", real);
         AGENTOS_FREE(ids);
         AGENTOS_FREE(out_s);
         AGENTOS_FREE(scores);

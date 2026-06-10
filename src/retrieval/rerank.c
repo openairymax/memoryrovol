@@ -107,6 +107,8 @@ agentos_error_t agentos_reranker_create(agentos_llm_service_t *llm,
 {
     if (!llm || !layer1 || !out_reranker)
     {
+        AGENTOS_LOG_ERROR("agentos_reranker_create: invalid parameters, llm=%p layer1=%p out_reranker=%p",
+                          (const void *)llm, (const void *)layer1, (const void *)out_reranker);
         return AGENTOS_EINVAL;
     }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
@@ -124,6 +126,7 @@ agentos_error_t agentos_reranker_create(agentos_llm_service_t *llm,
     r->lock   = agentos_mutex_create();
     if (!r->lock)
     {
+        AGENTOS_LOG_ERROR("agentos_reranker_create: failed to create mutex");
         AGENTOS_FREE(r);
         return AGENTOS_ENOMEM;
     }
@@ -174,6 +177,8 @@ agentos_error_t agentos_reranker_rerank(agentos_reranker_t         *reranker,
 {
     if (!reranker || !results || count == 0 || !query)
     {
+        AGENTOS_LOG_ERROR("agentos_reranker_rerank: invalid parameters, reranker=%p results=%p count=%zu query=%p",
+                          (const void *)reranker, (const void *)results, count, (const void *)query);
         return AGENTOS_EINVAL;
     }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
@@ -232,7 +237,12 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
 
     (void)reranker;
     if (!result_lists || !list_counts || num_lists == 0 || !out_fused || !out_fused_count)
+    {
+        AGENTOS_LOG_ERROR("agentos_reranker_rrf: invalid parameters, result_lists=%p list_counts=%p num_lists=%zu out_fused=%p out_fused_count=%p",
+                          (const void *)result_lists, (const void *)list_counts,
+                          num_lists, (void *)out_fused, (void *)out_fused_count);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
         return AGENTOS_ELICENSE;
 
@@ -247,13 +257,17 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
     /* 分配条目数组和哈希表 */
     rrf_entry_t *entries = (rrf_entry_t *) AGENTOS_CALLOC(total_entries, sizeof(rrf_entry_t));
     if (!entries)
+    {
+        AGENTOS_LOG_ERROR("agentos_reranker_rrf: failed to allocate entries, total_entries=%zu", total_entries);
         return AGENTOS_ENOMEM;
+    }
 
     /* 哈希表: ht_size 为 2 的幂 >= total_entries * 2 (负载因子 0.5) */
     size_t  ht_size    = rrf_next_pow2(total_entries * 2);
     size_t *ht_indices = (size_t *) AGENTOS_MALLOC(ht_size * sizeof(size_t));
     if (!ht_indices)
     {
+        AGENTOS_LOG_ERROR("agentos_reranker_rrf: failed to allocate ht_indices, ht_size=%zu", ht_size);
         AGENTOS_FREE(entries);
         return AGENTOS_ENOMEM;
     }
@@ -312,6 +326,7 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
     }
 
     AGENTOS_FREE(ht_indices);
+    ht_indices = NULL;
 
     /* === S19 FIX: 使用 qsort 替代 O(n²) 冒泡排序 === */
     qsort(entries, unique_count, sizeof(rrf_entry_t), cmp_rrf_score_desc);
@@ -320,6 +335,7 @@ agentos_error_t agentos_reranker_rrf(agentos_reranker_t          *reranker,
         (agentos_retrieval_result_t *) AGENTOS_CALLOC(unique_count, sizeof(agentos_retrieval_result_t));
     if (!fused)
     {
+        AGENTOS_LOG_ERROR("agentos_reranker_rrf: failed to allocate fused results, unique_count=%zu", unique_count);
         for (size_t e = 0; e < unique_count; e++)
             AGENTOS_FREE(entries[e].id);
         AGENTOS_FREE(entries);

@@ -47,7 +47,11 @@ static float binder_rand_normal(void)
 agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
 {
     if (!binder || binder->dimension == 0)
+    {
+        AGENTOS_LOG_ERROR("agentos_binder_init_random_Q: invalid parameter (binder=%p, dimension=%u)",
+                          (void*)binder, binder ? binder->dimension : 0);
         return AGENTOS_EINVAL;
+    }
 
     uint32_t dim = binder->dimension;
     size_t   sz  = (size_t) dim * dim;
@@ -66,7 +70,10 @@ agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
      * 参考: Giraud et al., Numer. Math. 2005; Björck, SIAM 1994 */
     float *Q = (float *) AGENTOS_MALLOC(sz * sizeof(float));
     if (!Q)
+    {
+        AGENTOS_LOG_ERROR("agentos_binder_init_random_Q: failed to allocate Q matrix (dim=%u, size=%zu)", dim, sz);
         return AGENTOS_ENOMEM;
+    }
 
     binder_rand_state = (uint32_t)(time(NULL) ^ (uintptr_t)binder);
     for (size_t i = 0; i < sz; i++)
@@ -227,11 +234,18 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
 {
 
     if (!binder || !vectors || count == 0 || !out_result)
+    {
+        AGENTOS_LOG_ERROR("agentos_binder_bind: NULL/empty parameter (binder=%p, vectors=%p, count=%zu, out_result=%p)",
+                          (void*)binder, (void*)vectors, count, (void*)out_result);
         return AGENTOS_EINVAL;
+    }
     if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
         return AGENTOS_ELICENSE;
     if (binder->dimension == 0)
+    {
+        AGENTOS_LOG_ERROR("agentos_binder_bind: binder dimension is 0");
         return AGENTOS_EINVAL;
+    }
 
     uint32_t dim         = binder->dimension;
     size_t   result_size = (size_t) count * dim;
@@ -239,7 +253,10 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
     *out_result = NULL;
     SAFE_MALLOC_ARRAY(*out_result, result_size, sizeof(float));
     if (!*out_result)
+    {
+        AGENTOS_LOG_ERROR("agentos_binder_bind: failed to allocate result (result_size=%zu)", result_size);
         return AGENTOS_ENOMEM;
+    }
 
     /* === A5 FIX: 延迟初始化Q矩阵 ===
      * 如果bind_matrices已设置但Q为NULL，自动初始化随机正交Q矩阵 */
