@@ -1,7 +1,7 @@
 /**
  * @file layer2_feature.h
  * @brief L2 特征层接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_LAYER2_FEATURE_H

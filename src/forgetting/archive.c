@@ -1,7 +1,7 @@
 /**
  * @file archive.c
  * @brief 记忆归档（将低权重记忆移至冷存储，联�?L2 删除�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/layer1_raw.h"

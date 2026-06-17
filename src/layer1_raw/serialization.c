@@ -1,7 +1,7 @@
 /**
  * @file serialization.c
  * @brief L1 记忆记录序列化与反序列化（JSON/二进制）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer1_raw.h"

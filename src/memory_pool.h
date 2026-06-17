@@ -1,7 +1,7 @@
 /**
  * @file memory_pool.h
  * @brief 内存池管理接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef MEMORY_POOL_H
@@ -76,6 +76,10 @@ extern "C"
     uint64_t memory_pool_get_alloc_count(memory_pool_t *pool);
     uint64_t memory_pool_get_free_count(memory_pool_t *pool);
     double   memory_pool_get_utilization(memory_pool_t *pool);
+
+    /* === O15: 碎片整理与最佳匹配 === */
+    int      memory_pool_defragment(memory_pool_t *pool);
+    uint64_t memory_pool_get_free_block_count(memory_pool_t *pool);
 
 #ifdef __cplusplus
 }

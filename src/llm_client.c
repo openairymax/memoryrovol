@@ -1,7 +1,7 @@
 /**
  * @file llm_client.c
  * @brief LLM 客户端实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 实现与大语言模型的交互，支持：
@@ -31,7 +31,7 @@
 #include <cjson/cJSON.h>
 
 /* 双思考系统模块 (DS-004集成)
- * 注意：这些头文件来自 AgentOS coreloopthree 模块。
+ * 注意：这些头文件来自 AgentRT coreloopthree 模块。
  * CMake 构建时应通过 target_include_directories 设置正确的包含路径。
  */
 #if defined(AGENTOS_HAS_THINKING_CHAIN)

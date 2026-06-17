@@ -1,7 +1,7 @@
 /**
  * @file forgetting.h
  * @brief 遗忘机制接口（公共 API — 不透明指针模式）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_FORGETTING_H

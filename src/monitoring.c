@@ -1,7 +1,7 @@
 /**
  * @file monitoring.c
  * @brief MemoryRovol 监控与可观测性子系统 - 精简版
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 监控子系统提供四层记忆架构的全面可观测性，支持生产级 99.999% 可靠性标准。

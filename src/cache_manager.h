@@ -1,7 +1,7 @@
 /**
  * @file cache_manager.h
  * @brief LRU缓存管理接口（托管模式，带 agentos_error_t 返回值）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 本模块提供与 lru_cache.h 不同的托管式缓存接口：
  * - 函数返回 agentos_error_t 错误码

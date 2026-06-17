@@ -1,7 +1,7 @@
 /**
  * @file memoryrovol.h
  * @brief MemoryRovol 系统主接口头文件
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_MEMORYROV_H

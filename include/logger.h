@@ -1,10 +1,13 @@
 /**
  * @file logger.h
- * @brief 日志系统接口定义（用于memoryrovol模块）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * @brief 日志系统接口定义（用于 MemoryRovol 模块）
+ * @copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 提供统一的日志记录接口，支持不同日志级别和输出目标。
- * 此模块使用corekern模块的错误处理基础设施。
+ * 日志级别值与 AgentRT 标准对齐（TERMINOLOGY.md v4.0 / logging_system.md）：
+ *   ERROR=1（最高优先级）→ WARN=2 → INFO=3 → DEBUG=4（最低优先级）
+ *
+ * 此模块使用 corekern 模块的错误处理基础设施。
  */
 
 #ifndef AGENTOS_LOGGER_H
@@ -20,16 +23,16 @@ extern "C"
 /* ==================== 日志级别定义 ==================== */
 
 /**
- * @brief 日志级别枚举
+ * @brief 日志级别枚举 — 与 AgentRT 标准对齐（syslog 风格，数值越小越重要）
  */
 #ifndef AGENTOS_LOG_LEVEL_T_DEFINED
     #define AGENTOS_LOG_LEVEL_T_DEFINED
     typedef enum agentos_log_level_e
     {
-        AGENTOS_LOG_DEBUG = 0, /**< 调试信息，仅开发阶段使用 */
-        AGENTOS_LOG_INFO  = 1, /**< 一般信息，正常运行状态 */
+        AGENTOS_LOG_ERROR = 1, /**< 错误信息，需要立即处理（最高优先级） */
         AGENTOS_LOG_WARN  = 2, /**< 警告信息，可能需要关注 */
-        AGENTOS_LOG_ERROR = 3  /**< 错误信息，需要立即处理 */
+        AGENTOS_LOG_INFO  = 3, /**< 一般信息，正常运行状态 */
+        AGENTOS_LOG_DEBUG = 4  /**< 调试信息，仅开发阶段使用（最低优先级） */
     } agentos_log_level_t;
 #endif
 

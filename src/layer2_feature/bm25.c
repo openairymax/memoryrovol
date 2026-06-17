@@ -1,7 +1,7 @@
 /**
  * @file bm25.c
  * @brief BM25 内存索引实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer2_feature.h"

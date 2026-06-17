@@ -1,7 +1,7 @@
 /**
  * @file optimizer_utils.h
  * @brief 内存优化器内部工具函数接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef OPTIMIZER_UTILS_H

@@ -1,7 +1,7 @@
 /**
  * @file miner.c
  * @brief 模式挖掘器（基于持久同调和聚类）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos.h"

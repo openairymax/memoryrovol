@@ -6,7 +6,7 @@
  *   - 多模型嵌入召回率 Recall@10 > 0.85
  *   - BM25 文本检索精度验证
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "memoryrovol.h"

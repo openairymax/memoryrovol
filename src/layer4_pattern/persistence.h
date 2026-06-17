@@ -1,7 +1,7 @@
 /**
  * @file persistence.h
  * @brief L4 模式层持久性计算器内部实现头文件
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_PERSISTENCE_IMPL_H

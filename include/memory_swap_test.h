@@ -5,7 +5,7 @@
  * 仅在 MEMORYROVOL_TESTING 宏定义时可用。暴露内部函数供单元测试调用。
  * 外部代码不应包含此头文件。
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_MEMORY_SWAP_TEST_H

@@ -1,7 +1,7 @@
 /**
  * @file cache.c
  * @brief 检索缓存（增强型LRU实现，支持TTL和统计）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/retrieval.h"

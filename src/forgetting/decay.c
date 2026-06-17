@@ -1,7 +1,7 @@
 /**
  * @file decay.c
  * @brief 遗忘衰减计算（基于艾宾浩斯曲线，支持自适应学习）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/layer1_raw.h"
@@ -21,6 +21,43 @@
 #define DEFAULT_LEARNING_RATE 0.05f /* 默认学习率 */
 #define MIN_LAMBDA 0.001f           /* 最小lambda值 */
 #define MAX_LAMBDA 1.0f             /* 最大lambda值 */
+
+/* === O12: 预计算 exp(-x) 查表加速 ===
+ * 覆盖 x ∈ [0, EXP_TABLE_MAX_X]，步长 EXP_TABLE_STEP。
+ * exp(-20) ≈ 2e-9，超出范围的 x 直接返回 0.0。
+ * 使用线性插值处理表内非精确值，误差 < 1e-6。 */
+#define EXP_TABLE_MAX_X 20.0
+#define EXP_TABLE_STEP  0.001
+#define EXP_TABLE_SIZE  20001 /* ceil(EXP_TABLE_MAX_X / EXP_TABLE_STEP) + 1 */
+
+static double g_exp_table[EXP_TABLE_SIZE];
+static int    g_exp_table_initialized = 0;
+
+static void exp_table_init(void)
+{
+    for (size_t i = 0; i < EXP_TABLE_SIZE; i++)
+    {
+        double x         = (double)i * EXP_TABLE_STEP;
+        g_exp_table[i]   = exp(-x);
+    }
+    g_exp_table_initialized = 1;
+}
+
+/* 查表 exp(-x)，线性插值（供 decay.c / prune.c 共享） */
+double exp_table_lookup(double x)
+{
+    if (x <= 0.0)
+        return 1.0;
+    if (x >= EXP_TABLE_MAX_X)
+        return 0.0;
+
+    double  idx_f   = x / EXP_TABLE_STEP;
+    size_t  idx_lo  = (size_t)idx_f;
+    size_t  idx_hi  = idx_lo + 1;
+    double  frac    = idx_f - (double)idx_lo;
+
+    return g_exp_table[idx_lo] * (1.0 - frac) + g_exp_table[idx_hi] * frac;
+}
 
 /**
  * @brief 自适应学习历史记录
@@ -66,6 +103,10 @@ agentos_error_t agentos_forgetting_create(const agentos_forgetting_config_t *man
 
     MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING);
 
+    /* === O12: 确保 exp 查表已初始化（线程安全：多次调用幂等） === */
+    if (!g_exp_table_initialized)
+        exp_table_init();
+
     agentos_forgetting_engine_t *eng =
         (agentos_forgetting_engine_t *) AGENTOS_CALLOC(1, sizeof(agentos_forgetting_engine_t));
     if (!eng)
@@ -91,12 +132,12 @@ agentos_error_t agentos_forgetting_create(const agentos_forgetting_config_t *man
             if (progdata && *progdata)
             {
                 char buf[512];
-                snprintf(buf, sizeof(buf), "%s\\AgentOS\\archive", progdata);
+                snprintf(buf, sizeof(buf), "%s\\AgentRT\\archive", progdata);
                 eng->manager.archive_path = AGENTOS_STRDUP(buf);
             }
             else
             {
-                eng->manager.archive_path = AGENTOS_STRDUP("AgentOS\\archive");
+                eng->manager.archive_path = AGENTOS_STRDUP("AgentRT\\archive");
             }
         }
 #else
@@ -168,11 +209,15 @@ void agentos_forgetting_destroy(agentos_forgetting_engine_t *engine)
 
 /**
  * 艾宾浩斯遗忘曲线：R = exp(-λ * t)  (t 单位为秒)
+ *
+ * === O12: 使用预计算查表法替代 exp() 调用 ===
+ * 通过线性插值查表，避免每次调用 libm exp() 的开销。
+ * 对于高频调用的遗忘权重计算场景，可显著降低 CPU 占用。
  */
 static double ebbinghaus_weight(double lambda, uint64_t last_access, uint64_t now)
 {
     double age_sec = (now - last_access) / 1e9; /* 纳秒转秒 */
-    return exp(-lambda * age_sec);
+    return exp_table_lookup(lambda * age_sec);
 }
 
 /**

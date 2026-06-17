@@ -1,7 +1,7 @@
 /**
  * @file relation.c
  * @brief L3 结构层关系编码器（支持持久化）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/license.h"

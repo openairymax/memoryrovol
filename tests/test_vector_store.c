@@ -5,7 +5,7 @@
  * 覆盖: vector_store_create/destroy, put/get/delete/list_ids,
  *       边界条件(NULL参数), 向量读写一致性, 删除验证, 空存储操作
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "vector_store.h"

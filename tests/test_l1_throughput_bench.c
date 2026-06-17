@@ -6,7 +6,7 @@
  *   - 批量写入吞吐 >10,000 records/s
  *   - zstd 压缩比验证 >=3:1
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "memoryrovol.h"

@@ -5,7 +5,7 @@
  * 轻量级独立函数，不依赖完整的 L4 挖掘管线。
  * 输入聚类标签数组，按聚类大小降序排列，输出 top-k 作为"模式"。
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos.h"

@@ -1,7 +1,7 @@
 /**
  * @file persistence.c
  * @brief L4 模式层持久性计算器（基于Ripser�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "persistence.h"

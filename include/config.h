@@ -1,7 +1,7 @@
 /**
  * @file config.h
  * @brief MemoryRovol 全局配置结构
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_MEMORYROV_CONFIG_H

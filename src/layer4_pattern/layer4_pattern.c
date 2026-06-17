@@ -1,7 +1,7 @@
 /**
  * @file layer4_pattern.c
  * @brief L4 模式层实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/license.h"
@@ -71,7 +71,7 @@ agentos_error_t agentos_rule_generator_create(void *llm_service, agentos_rule_ge
         return AGENTOS_ENOMEM;
     }
     gen->system_prompt =
-        AGENTOS_STRDUP("You are a memory pattern analyzer for the AgentOS MemoryRovol system. "
+        AGENTOS_STRDUP("You are a memory pattern analyzer for the AgentRT MemoryRovol system. "
                        "Your task is to analyze clusters of memory records and extract meaningful patterns.\n\n"
                        "Given a set of memory IDs that belong to the same semantic cluster, generate a JSON rule "
                        "that captures the common characteristics of this cluster.\n\n"

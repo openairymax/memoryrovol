@@ -1,7 +1,7 @@
 /**
  * @file layer3_internal.h
  * @brief L3 结构层内部类型定义（不对外暴露）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_LAYER3_INTERNAL_H

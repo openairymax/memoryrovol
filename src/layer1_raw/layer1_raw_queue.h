@@ -1,7 +1,7 @@
 /**
  * @file layer1_raw_queue.h
  * @brief L1 原始卷异步队列管理接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 提供线程安全的异步写入请求队列，支持：

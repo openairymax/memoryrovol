@@ -1,7 +1,7 @@
 /**
  * @file advanced_storage_utils.h
  * @brief L1 增强存储工具函数 - 压缩、加密、完整性校验
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_ADVANCED_STORAGE_UTILS_H

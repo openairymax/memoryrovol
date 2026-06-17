@@ -1,7 +1,7 @@
 /**
  * @file advanced_storage_utils.c
  * @brief L1 增强存储工具函数实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "advanced_storage_utils.h"

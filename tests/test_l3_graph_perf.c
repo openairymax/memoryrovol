@@ -6,7 +6,7 @@
  *   - 图谱查询性能 <50ms (P99)
  *   - Louvain 社区检测算法准确性验证
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer3_structure.h"

@@ -1,7 +1,7 @@
 /**
  * @file energy.c
  * @brief 能量函数计算（用于吸引子网络和遗忘）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/forgetting.h"

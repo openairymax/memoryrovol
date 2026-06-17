@@ -1,7 +1,7 @@
 /**
  * @file sequence.c
  * @brief L3 结构层时序编码器
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer3_internal.h"

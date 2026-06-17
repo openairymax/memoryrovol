@@ -1,7 +1,7 @@
 /**
  * @file license.c
  * @brief MemoryRovol License 离线验证实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 实现基于 RSA-4096 公钥的许可证离线验证系统。
  * 支持 4 级分层授权（Trial/Pro/Enterprise/Enterprise+）。

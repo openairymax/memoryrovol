@@ -1,7 +1,7 @@
 /**
  * @file layer1_raw_internal.h
  * @brief L1 原始卷内部共享定义（不对外暴露）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 本头文件包含 layer1_raw 模块内部 .c 文件之间共享的结构体完整定义。

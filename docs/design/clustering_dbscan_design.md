@@ -3,9 +3,9 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 # MemoryRovol DBSCAN 聚类算法设计
 
-**版本**: v1.0.0
-**日期**: 2026-06-10
-**状态**: 设计定稿（与 src/layer4_pattern/clustering.c 实现一致）
+**版本**: v1.1.0
+**日期**: 2026-06-15
+**状态**: 设计定稿（含 qsort 排序优化 + 能量保护归一化）
 **路径**: OpenAirymax/MemoryRovol/docs/clustering_dbscan_design.md
 
 ## 1. 问题陈述
@@ -358,7 +358,13 @@ L4 模式层演化周期
 
 ## 6. 性能分析
 
-### 6.1 算法复杂度
+### 6.1 v1.1.0 强化：k-distance 排序优化
+
+**问题**：k-distance 图的降序排列使用冒泡排序（O(n²)），对于 n=5000 需要约 12.5M 次比较交换。
+
+**强化方案**：替换为标准库 `qsort`（O(n log n)），n=5000 时仅约 61K 次比较，加速约 200 倍。
+
+### 6.2 算法复杂度
 
 | 操作 | 时间复杂度 | 空间复杂度 | 说明 |
 |------|-----------|-----------|------|

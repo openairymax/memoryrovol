@@ -1,7 +1,7 @@
 /**
  * @file embedder.h
  * @brief L2 特征层嵌入器接口（多后端：OpenAI/DeepSeek/ONNX/Local）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_EMBEDDER_H

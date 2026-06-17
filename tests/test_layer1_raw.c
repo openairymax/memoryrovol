@@ -5,7 +5,7 @@
  * 覆盖: create/destroy, write/read/delete/list_ids,
  *       flush, 元数据操作, 边界条件
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer1_raw.h"

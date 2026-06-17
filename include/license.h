@@ -1,7 +1,7 @@
 /**
  * @file license.h
  * @brief MemoryRovol License 离线验证接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 提供 RSA-4096 签名验证、4级分层授权、离线许可证管理。
  * 预编译闭源库内部使用，通过 __attribute__((constructor)) 自动初始化。

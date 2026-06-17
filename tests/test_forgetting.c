@@ -5,7 +5,7 @@
  * 覆盖: create/destroy, prune, get_weight, 策略配置,
  *       自动遗忘启动/停止, 边界条件
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos_memory.h"

@@ -1,7 +1,7 @@
 /**
  * @file clustering.h
  * @brief L4 聚类引擎接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_CLUSTERING_H

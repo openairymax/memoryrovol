@@ -1,7 +1,7 @@
 /**
  * @file vector_store.h
  * @brief 向量持久化存储接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_VECTOR_STORE_H

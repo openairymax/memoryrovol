@@ -13,7 +13,7 @@
  *   - 通过 test_compute_swap_score 测试钩子直接验证评分公式
  *   - 通过公共 API 验证集成行为
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "memory_swap.h"

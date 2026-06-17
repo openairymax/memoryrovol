@@ -1,7 +1,7 @@
 /**
  * @file async_storage_utils.c
  * @brief L1 原始卷异步存储工具函数实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "async_storage_utils.h"

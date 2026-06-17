@@ -1,7 +1,7 @@
 /**
  * @file license_sign.c
  * @brief MemoryRovol 许可证签发工具
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 使用方法:
  *   ./license_sign --key <private.pem> --level <trial|pro|enterprise|enterprise_plus> \

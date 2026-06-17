@@ -1,7 +1,7 @@
 /**
  * @file retrieval.c
  * @brief 检索系统实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 通过 L2 特征层执行向量检索，返回排序后的检索结果。
  * 支持可选的吸引子网络精排和缓存。

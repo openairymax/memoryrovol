@@ -1,7 +1,7 @@
 /**
  * @file binder.c
  * @brief L3 绑定器实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/license.h"

@@ -7,7 +7,7 @@
  *       Trial模式验证, 功能标志位检查, Trial限制,
  *       CRC32校验, 边界条件
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "license.h"

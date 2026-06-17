@@ -1,7 +1,7 @@
 /**
  * @file frag_monitor.c
  * @brief MemoryRovol 碎片率监控实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * OSS模式内存池碎片率周期性监控与告警系统。
  * - 每隔 N 秒采集碎片率并记录到环形历史缓冲区

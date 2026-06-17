@@ -5,7 +5,7 @@
  * 覆盖: 创建/销毁, put/get/remove/clear, LRU淘汰策略,
  *       TTL过期, 命中率统计, 边界条件
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "lru_cache.h"

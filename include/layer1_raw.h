@@ -1,7 +1,7 @@
 /**
  * @file layer1_raw.h
  * @brief L1 原始卷接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_LAYER1_RAW_H

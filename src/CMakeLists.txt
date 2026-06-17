@@ -80,7 +80,6 @@ set(CORE_SOURCES
     monitoring.c
     monitoring_metrics.c
     frag_monitor.c
-    ${AGENTOS_INCLUDE_DIR}/daemon/common/src/platform_compat.c
 )
 
 # === 商业源文件（仅 PRO） ===
@@ -118,28 +117,28 @@ endif()
 
 add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
 
-# 独立构建模式：编译 AgentOS 平台工具源文件
+# 独立构建模式：编译 AgentRT 平台工具源文件
 if(NOT TARGET agentos_atoms)
     get_filename_component(AGENTOS_PARENT_DIR "${AGENTOS_INCLUDE_DIR}/../.." ABSOLUTE)
     set(AGENTOS_PLATFORM_SOURCES
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/platform/platform.c
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/platform/platform.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
         logging_stub.c
     )
     target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
     if(AGENTOS_COMPLIANCE_STRICT)
         set_source_files_properties(
-            ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
-            ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
+            ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
+            ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AGENTOS_COMPLIANCE_IMPL"
         )
     endif()
-    # 对AgentOS源文件放宽编译警告（第三方代码）
+    # 对AgentRT-stubs源文件放宽编译警告（第三方代码）
     set_source_files_properties(
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/memory/src/memory.c
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/utils/compat/src/compat.c
-        ${AGENTOS_PARENT_DIR}/AgentOS/agentos/commons/platform/platform.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
+        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/platform/platform.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
     )
 endif()

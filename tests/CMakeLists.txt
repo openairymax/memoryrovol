@@ -37,20 +37,20 @@ endif()
 # 确定头文件搜索路径
 set(TEST_EXTRA_INCLUDE_DIRS "")
 if(TARGET agentos_common)
-    # AgentOS 树内构建：目标已存在
+    # AgentRT 树内构建：目标已存在
     set(TEST_LINK_LIBS agentos_memoryrovol agentos_common agentos_coreloopthree)
 else()
     # 独立构建：使用手动路径
-    if(AGENTOS_ROOT AND EXISTS "${AGENTOS_ROOT}/AgentOS/agentos")
+    if(AGENTOS_ROOT AND EXISTS "${AGENTOS_ROOT}/AgentRT-stubs/agentos")
         set(TEST_EXTRA_INCLUDE_DIRS
-            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/memory/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/string/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/commons/platform/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/error/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/commons/utils/compat/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/corekern/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/coreloopthree/include
-            ${AGENTOS_ROOT}/AgentOS/agentos/atoms/coreloopthree/src/cognition
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/commons/utils/memory/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/commons/utils/string/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/commons/platform/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/commons/utils/error/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/commons/utils/compat/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/atoms/corekern/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/atoms/coreloopthree/include
+            ${AGENTOS_ROOT}/AgentRT-stubs/agentos/atoms/coreloopthree/src/cognition
         )
     endif()
     set(TEST_LINK_LIBS agentos_memoryrovol)

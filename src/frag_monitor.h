@@ -1,7 +1,7 @@
 /**
  * @file frag_monitor.h
  * @brief MemoryRovol 碎片率监控接口 (OSS Mode Fragmentation Monitoring)
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * OSS模式下跟踪内存池碎片率并在超过阈值时发出告警。
  * 支持周期性检查、历史统计和趋势分析。

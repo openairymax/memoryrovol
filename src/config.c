@@ -1,7 +1,7 @@
 /**
  * @file config.c
  * @brief MemoryRovol 配置管理实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 提供 JSON 配置加载、默认配置生成和配置资源释放功能。
  * 支持 HNSW 索引（768维默认）和艾宾浩斯遗忘策略。

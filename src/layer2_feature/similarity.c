@@ -1,7 +1,7 @@
 /**
  * @file similarity.c
  * @brief 相似度计算函�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer2_feature.h"
@@ -10,16 +10,17 @@
 
 float agentos_similarity_cosine(const float *a, const float *b, size_t dim)
 {
-    float dot = 0.0f, na = 0.0f, nb = 0.0f;
+    /* 使用 double 累加器避免 384 维 float 累加的精度损失 */
+    double dot = 0.0, na = 0.0, nb = 0.0;
     for (size_t i = 0; i < dim; i++)
     {
-        dot += a[i] * b[i];
-        na += a[i] * a[i];
-        nb += b[i] * b[i];
+        dot += (double)a[i] * (double)b[i];
+        na  += (double)a[i] * (double)a[i];
+        nb  += (double)b[i] * (double)b[i];
     }
-    if (na == 0.0f || nb == 0.0f)
+    if (na == 0.0 || nb == 0.0)
         return 0.0f;
-    return dot / (sqrtf(na) * sqrtf(nb));
+    return (float)(dot / (sqrt(na) * sqrt(nb)));
 }
 
 float agentos_similarity_l2_squared(const float *a, const float *b, size_t dim)
@@ -52,17 +53,18 @@ float agentos_distance_to_score(float distance, const char *metric)
 
 void agentos_similarity_normalize(float *vec, size_t dim)
 {
-    float norm = 0.0f;
+    /* 使用 double 累加器避免大量浮点累加的精度损失 */
+    double norm = 0.0;
     for (size_t i = 0; i < dim; i++)
     {
-        norm += vec[i] * vec[i];
+        norm += (double)vec[i] * (double)vec[i];
     }
-    if (norm > 0.0f)
+    if (norm > 0.0)
     {
-        float inv = 1.0f / sqrtf(norm);
+        double inv = 1.0 / sqrt(norm);
         for (size_t i = 0; i < dim; i++)
         {
-            vec[i] *= inv;
+            vec[i] = (float)((double)vec[i] * inv);
         }
     }
 }

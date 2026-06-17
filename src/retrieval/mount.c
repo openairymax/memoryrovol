@@ -1,7 +1,7 @@
 /**
  * @file mount.c
  * @brief 挂载算子：将记忆按上下文窗口限制加载到工作记忆
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/layer1_raw.h"

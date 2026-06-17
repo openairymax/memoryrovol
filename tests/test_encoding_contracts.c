@@ -11,7 +11,7 @@
  *   - L3 图谱边约束
  *   - L4 聚类质量门
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "memoryrovol.h"

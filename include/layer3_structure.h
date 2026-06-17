@@ -1,7 +1,7 @@
 /**
  * @file layer3_structure.h
  * @brief L3 结构层接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_LAYER3_STRUCTURE_H

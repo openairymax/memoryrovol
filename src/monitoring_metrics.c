@@ -1,7 +1,7 @@
 /**
  * @file monitoring_metrics.c
  * @brief 监控指标管理实现 - 指标收集、更新、查询
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "monitoring_metrics.h"

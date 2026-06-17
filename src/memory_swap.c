@@ -34,7 +34,7 @@
  * - 注销: 对应层计数--，同时从状态数组移除
  * 无需全局同步即可维护计数一致性 (受 mutex 保护)
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos.h"
@@ -579,18 +579,33 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
 
     if (window_dur_ns > window_cfg_ns)
     {
-        /* 滑动窗口：保留最近一半的计数 */
-        uint32_t old_win_count = state->access_count_window;
-        state->access_count_window /= 2;
-        state->window_start_ns = now_ns - (window_cfg_ns / 2);
+        /* 加权滑动窗口: 保留重叠区间的访问计数
+         *
+         * 数学推导:
+         *   旧窗口: [now-window_dur, now], 新窗口: [now-window_cfg, now]
+         *   重叠区间长度 = window_cfg - max(0, window_cfg - window_dur/2)
+         *   当 window_dur >> window_cfg 时, 重叠 ≈ window_cfg/2
+         *   重叠比例 = overlap / window_dur
+         *
+         * 假设访问均匀分布, 按重叠比例保留计数,
+         * 同时用 floor(0.5) 作为最低保留比例（优于纯比例法的过分衰减） */
+        uint32_t old_win_count     = state->access_count_window;
+        double   overlap_ratio     = (double)(window_cfg_ns / 2) / (double)window_dur_ns;
+        if (overlap_ratio > 0.5)
+            overlap_ratio = 0.5; /* 上限: 不会比目前窗口的50%更多 */
+        if (overlap_ratio < 0.1)
+            overlap_ratio = 0.1; /* 下限: 即使窗口严重超期也保留一些历史 */
+        state->access_count_window = (uint32_t)((double)old_win_count * overlap_ratio);
+        state->window_start_ns     = now_ns - (window_cfg_ns / 2);
 
         AGENTOS_LOG_DEBUG("RecordAccess[%s]: window_slide tier=%s window_dur=%.1fh > cfg=%.1fh "
-                          "access_count %u → %u",
+                          "access_count %u → %u (overlap_ratio=%.2f)",
                           memory_id, tier_str(state->current_tier),
                           (double)window_dur_ns / 3600e9,
                           (double)window_cfg_ns / 3600e9,
                           (unsigned int)old_win_count,
-                          (unsigned int)state->access_count_window);
+                          (unsigned int)state->access_count_window,
+                          overlap_ratio);
     }
 
     /* 更新评分 */

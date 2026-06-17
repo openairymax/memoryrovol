@@ -1,7 +1,7 @@
 /**
  * @file rules.h
  * @brief L4 规则生成器接口类型定义（内部头文件）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * FIX F5: rules.c 已从构建中移除。此头文件仅保留 validator.h 需要的类型定义。
  * 规则生成器的实际实现在 layer4_pattern.c 中。

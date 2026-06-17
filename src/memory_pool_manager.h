@@ -1,7 +1,7 @@
 /**
  * @file memory_pool_manager.h
  * @brief 内存池管理接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef MEMORY_POOL_MANAGER_H

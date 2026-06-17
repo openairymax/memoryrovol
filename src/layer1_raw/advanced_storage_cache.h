@@ -1,7 +1,7 @@
 /**
  * @file advanced_storage_cache.h
  * @brief L1 增强存储缓存管理 - LRU 缓存、脏数据写回
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_ADVANCED_STORAGE_CACHE_H

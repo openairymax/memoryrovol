@@ -1,7 +1,7 @@
 /**
  * @file async_storage_engine.c
  * @brief L1 原始卷异步存储引擎（生产级）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 生产级异步存储引擎，支持99.999%可靠性标准。
@@ -11,7 +11,7 @@
  * 1. 批量异步写入：支持高吞吐量批量操作
  * 2. 错误恢复机制：写入失败自动重试
  * 3. 监控指标收集：实时性能指标
- * 4. 可观测性集成：与AgentOS可观测性子系统集成
+ * 4. 可观测性集成：与AgentRT可观测性子系统集成
  *
  * 架构：
  * - layer1_raw_io.c/h: 文件 I/O 操作

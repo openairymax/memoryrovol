@@ -1,7 +1,7 @@
 /**
  * @file layer1_raw_io.h
  * @brief L1 原始卷文件 I/O 操作接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 提供文件系统相关的底层 I/O 操作，包括：

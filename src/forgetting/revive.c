@@ -1,7 +1,7 @@
 /**
  * @file revive.c
  * @brief 记忆复活（从归档恢复�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "../include/layer1_raw.h"

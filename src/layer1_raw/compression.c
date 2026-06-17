@@ -1,7 +1,7 @@
 /**
  * @file compression.c
  * @brief 数据压缩模块
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer1_raw.h"

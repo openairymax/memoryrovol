@@ -232,7 +232,7 @@ Files:
   include/memoryrovol/*.h         — Public API headers
 
 Integration:
-  AgentOS:   cmake -DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.${LIB_EXT}
+  AgentRT:   cmake -DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.${LIB_EXT}
   Standalone: gcc your_app.c -Iinclude -L. -lmemoryrovol_pro
 
 License:

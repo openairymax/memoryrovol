@@ -6,7 +6,7 @@
  * 验证异步触发机制: L1→L2 事件队列正确传递
  * 验证错误处理路径
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "memoryrovol.h"

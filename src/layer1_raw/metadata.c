@@ -1,7 +1,7 @@
 /**
  * @file metadata.c
  * @brief L1 元数据索引（SQLite 实现�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer1_raw.h"

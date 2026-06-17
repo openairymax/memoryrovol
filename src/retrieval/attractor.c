@@ -1,7 +1,7 @@
 /**
  * @file attractor.c
  * @brief 吸引子网络检索实现（现代 Hopfield 网络）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * FIX A1: 从经典 Hopfield (tanh) 升级为现代 Hopfield (softmax)
  * 参考: Ramsauer et al., ICLR 2021; Hu et al., ICML 2025
@@ -288,8 +288,16 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
 
         if (ns_norm > 1e-8f)
         {
-            /* 当 ||x_raw|| 接近 1 时，归一化安全 */
-            if (fabsf(ns_norm - 1.0f) < 0.1f)
+            /* 收紧归一化容差: 从 0.1 降至 0.02
+             *
+             * 原容差 0.1 过大: ||x||=0.9 时 1/||x||≈1.111, 各维度放大11%,
+             * 实际改变了注意力分布。新容差 0.02 保证放大不超过~2%,
+             * 能量违反 ≤ 0.5*(1-0.98²) ≈ 0.02, 在可接受范围。
+             *
+             * 当 ||x|| 偏离 1.0 超出容差时进行能量保护检查:
+             *   E(x_norm) ≈ E(x_raw) + 0.5·(1 - ||x_raw||²)
+             *   若 ||x_raw|| < 1.0 (能量上升), 施加 mixin 防止过度偏离 */
+            if (fabsf(ns_norm - 1.0f) < 0.02f)
             {
                 float inv_ns = 1.0f / ns_norm;
                 for (size_t j = 0; j < dim; j++)
@@ -297,19 +305,22 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
             }
             else
             {
-                /* ||x_raw|| 偏离 1 较大: 计算能量变化决定是否归一化
-                 * 简化能量比较: E_norm - E_raw ≈ 0.5*(1 - ||x_raw||^2)
-                 * （LSE 项变化在归一化下为二阶小量）
-                 * 当 ||x_raw|| > 1 时，归一化降低能量（有利）
-                 * 当 ||x_raw|| < 1 时，归一化升高能量（不利），但仍归一化
-                 *   因为检索场景需要单位向量，且能量升高量有界:
-                 *   delta_E ≤ 0.5*(1 - ||x_raw||^2) ≤ 0.5 */
+                /* 偏离较大时的能量保护归一化:
+                 * 混合原始状态 (mixin_ratio) 防止归一化引入的失真过大 */
                 float inv_ns = 1.0f / ns_norm;
+                float mixin_ratio = (ns_norm < 1.0f) ? 0.3f : 1.0f;
+                /* ns_norm < 1: 归一化会放大向量, 仅 30% 归一化 + 70% 保留缩放
+                 * ns_norm > 1: 归一化会缩小向量 (降低能量, 有利), 直接归一化 */
                 for (size_t j = 0; j < dim; j++)
-                    new_state[j] *= inv_ns;
+                {
+                    float normalized = new_state[j] * inv_ns;
+                    new_state[j] = mixin_ratio * normalized + (1.0f - mixin_ratio) * new_state[j];
+                }
 
-                AGENTOS_LOG_DEBUG("Hopfield: ||x_raw||=%.4f, norm energy delta≈%.4f",
-                                  (double)ns_norm, (double)(0.5f * (1.0f - ns_norm_sq)));
+                AGENTOS_LOG_DEBUG("Hopfield: ||x_raw||=%.4f energy_delta≈%.4f mixin=%.2f",
+                                  (double)ns_norm,
+                                  (double)(0.5f * (1.0f - ns_norm_sq)),
+                                  (double)mixin_ratio);
             }
         }
 

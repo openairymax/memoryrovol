@@ -1,10 +1,10 @@
 /**
  * @file memoryrovol.c
  * @brief MemoryRovol 系统主接口实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
- * MemoryRovol 是 AgentOS 的四层演化记忆系统：
+ * MemoryRovol 是 AgentRT 的四层演化记忆系统：
  * - L1 原始卷：存储原始记忆数据，支持异步写入
  * - L2 特征层：特征提取、向量索引、相似度检索
  * - L3 结构层：关系抽取、知识图谱构建

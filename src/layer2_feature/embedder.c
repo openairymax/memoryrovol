@@ -1,7 +1,7 @@
 /**
  * @file embedder.c
  * @brief L2 特征层嵌入器：支持OpenAI、DeepSeek、Sentence Transformers
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include <curl/curl.h>

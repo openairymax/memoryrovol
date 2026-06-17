@@ -1,7 +1,7 @@
 /**
  * @file memory_optimizer.c
  * @brief MemoryRovol 内存优化器实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 内存优化器负责四层记忆系统的内存管理和优化。

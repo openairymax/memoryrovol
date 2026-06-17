@@ -1,7 +1,7 @@
 /**
  * @file hybrid.c
  * @brief 混合检索实现（加权融合、RRF�?
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "check.h"

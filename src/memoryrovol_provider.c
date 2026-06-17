@@ -1,11 +1,11 @@
 /**
  * @file memoryrovol_provider.c
  * @brief MemoryRovol 商业提供商适配器
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 将 MemoryRovol 的 C FFI 接口适配为 agentos_memory_provider_t。
  * 通过 __attribute__((constructor)) 自动注册。
- * 链接 MemoryRovol .a 后 AgentOS 启动日志显示
+ * 链接 MemoryRovol .a 后 AgentRT 启动日志显示
  * "using MemoryRovol (commercial)"。
  */
 
@@ -39,7 +39,7 @@ static agentos_error_t mr_provider_init(agentos_memory_provider_t *provider,
     if (!impl->handle)
         return AGENTOS_ENOMEM;
 
-    LOG_INFO("[AgentOS] using MemoryRovol (commercial) - full L1+L2+L3+L4");
+    LOG_INFO("[AgentRT] using MemoryRovol (commercial) - full L1+L2+L3+L4");
     return AGENTOS_SUCCESS;
 }
 

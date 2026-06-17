@@ -7,7 +7,7 @@
  *   - DBSCAN 回退路径验证
  *   - 持久同调计算性能（1,000 条记录挖掘 < 1s）
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer4_pattern.h"

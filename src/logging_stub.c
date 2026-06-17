@@ -1,29 +1,38 @@
 /**
  * @file logging_stub.c
  * @brief MemoryRovol 独立构建的日志系统最小存根实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * @copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
- * 当 MemoryRovol 作为独立模块构建（不嵌入 AgentOS 完整项目）时，
- * AgentOS 的 observability 系统不可用。本模块提供最小存根实现，
+ * 当 MemoryRovol 作为独立模块构建（不嵌入 AgentRT 完整项目）时，
+ * AgentRT 的 observability 系统不可用。本模块提供最小存根实现，
  * 将日志输出重定向到 stderr。
+ *
+ * 日志级别值与 AgentRT 标准对齐（TERMINOLOGY.md v4.0 / logging_system.md）：
+ *   AGENTOS_LOG_LEVEL_ERROR = 1  （最高优先级，始终输出）
+ *   AGENTOS_LOG_LEVEL_WARN  = 2
+ *   AGENTOS_LOG_LEVEL_INFO  = 3  （默认级别）
+ *   AGENTOS_LOG_LEVEL_DEBUG = 4  （最低优先级，仅调试）
+ *
+ * 过滤语义：level <= g_min_log_level 时输出（syslog 风格，数值越小越重要）
  *
  * BAN-70 EXEMPT: 本文件是日志系统的底层实现，使用 write() 系统调用
  * 替代 fprintf/vfprintf，避免缓冲区交错问题，同时满足 BAN-70 合规要求。
  */
 
 #include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
 
-/* 日志级别定义 */
-#define AGENTOS_LOG_LEVEL_DEBUG 0
-#define AGENTOS_LOG_LEVEL_INFO  1
+/* 日志级别定义 — 与 AgentRT 标准对齐（ERROR=1 最重要，DEBUG=4 最详细） */
+#define AGENTOS_LOG_LEVEL_ERROR 1
 #define AGENTOS_LOG_LEVEL_WARN  2
-#define AGENTOS_LOG_LEVEL_ERROR 3
+#define AGENTOS_LOG_LEVEL_INFO  3
+#define AGENTOS_LOG_LEVEL_DEBUG 4
 
-/* 最小日志级别过滤（默认 WARN） */
-static int g_min_log_level = AGENTOS_LOG_LEVEL_WARN;
+/* 最小日志级别过滤（默认 INFO，即输出 ERROR/WARN/INFO，过滤 DEBUG） */
+static int g_min_log_level = AGENTOS_LOG_LEVEL_INFO;
 
 /* 线程安全：使用简单自旋锁避免日志交错 */
 static volatile int g_log_lock = 0;
@@ -77,8 +86,8 @@ void agentos_log_set_level(int level)
 void agentos_log_write(int level, const char *file, int line,
                        const char *fmt, ...)
 {
-    /* 级别过滤 */
-    if (level < g_min_log_level) {
+    /* 级别过滤（syslog 风格：数值越小越重要，level > min_level 时被过滤） */
+    if (level > g_min_log_level) {
         return;
     }
 

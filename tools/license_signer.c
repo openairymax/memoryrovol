@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 2026 SPHARX. All Rights Reserved.
- * SPDX-FileCopyrightText: 2026 SPHARX.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
+ * SPDX-FileCopyrightText: 2026 SPHARX Ltd.
  * SPDX-License-Identifier: Apache-2.0
  *
  * MemoryRovol License Signing Tool (R-09-61)

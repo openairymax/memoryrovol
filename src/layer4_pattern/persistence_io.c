@@ -5,7 +5,7 @@
  * 提供将任意二进制数据写入文件和从文件读取的功能。
  * 不依赖拓扑持久性引擎 (Ripser)，是独立的文件 I/O 层。
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos.h"

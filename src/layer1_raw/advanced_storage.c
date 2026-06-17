@@ -1,7 +1,7 @@
 /**
  * @file advanced_storage.c
  * @brief L1 增强存储管理器 - 生产级存储引擎（精简版）
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 增强存储管理器为 MemoryRovol L1 层提供企业级存储功能，支持 99.999% 可靠性标准。

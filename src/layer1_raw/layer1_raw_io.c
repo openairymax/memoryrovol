@@ -1,7 +1,7 @@
 /**
  * @file layer1_raw_io.c
  * @brief L1 原始卷文件 I/O 操作实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer1_raw_io.h"

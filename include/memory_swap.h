@@ -20,7 +20,7 @@
  *   S_swap >= WARM_THRESHOLD → 温层
  *   否则                     → 冷层
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_MEMORY_SWAP_H

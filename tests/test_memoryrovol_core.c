@@ -5,7 +5,7 @@
  * 覆盖: create/destroy, add_memory, retrieve, evolve, stats,
  *       边界条件(NULL参数), 多条记忆操作
  *
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "agentos_memory.h"

@@ -3,10 +3,10 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 # MemoryRovol 相似度度量算法设计
 
-**版本**: v1.0.0
-**日期**: 2026-06-10
-**状态**: 设计定稿（与 src/layer2_feature/similarity.c 实现一致）
-**路径**: OpenAirymax/MemoryRovol/docs/similarity_metrics_design.md
+**版本**: v1.1.0
+**日期**: 2026-06-15
+**状态**: 设计定稿（含数值精度强化）
+**路径**: OpenAirymax/MemoryRovol/docs/design/similarity_metrics_design.md
 
 ## 1. 问题陈述
 
@@ -237,14 +237,34 @@ void agentos_similarity_normalize(float *vec, size_t dim)
 
 ## 4. 数值稳定性分析
 
-### 4.1 余弦相似度的浮点精度
+### 4.1 v1.1.0 强化: double 精度累加器
+
+**问题**：384 维 float32 向量的点积累加中，每个乘法贡献约 `10^-6 ~ 10^0`，累加 384 次后，float32（尾数 23 位）的机器精度 `ε ≈ 1.2e-7` 乘以 384 ≈ `4.6e-5` 的相对误差可能导致相似度计算结果出现约 `10^-4` 量级的偏差，在高精度检索场景下不可忽视。
+
+**强化方案**：将累加器从 float 升级为 double（尾数 52 位），累加 384 次后 `ε ≈ 2.2e-16 × 384 ≈ 8.4e-14`，精度提升约 9 个数量级。仅最终结果转换回 float。
+
+```c
+/* 使用 double 累加器避免 384 维 float 累加的精度损失 */
+double dot = 0.0, na = 0.0, nb = 0.0;
+for (size_t i = 0; i < dim; i++)
+{
+    dot += (double)a[i] * (double)b[i];
+    na  += (double)a[i] * (double)a[i];
+    nb  += (double)b[i] * (double)b[i];
+}
+return (float)(dot / (sqrt(na) * sqrt(nb)));
+```
+
+同样的修改应用于 `normalize()` 函数的范数累加器。
+
+### 4.2 余弦相似度的浮点精度
 
 对于 384 维 float32 向量：
 - 点积累加误差: $\epsilon_{dot} \approx 384 \times \epsilon_{machine} \approx 4.6 \times 10^{-5}$（最坏情况）
 - 范数计算误差: 同理
 - 总体误差: 对于归一化向量，相对误差约 $10^{-4}$ 量级，足够区分语义差异
 
-### 4.2 L2 距离的数值问题
+### 4.3 L2 距离的数值问题
 
 - 当两个向量非常接近时，$a_i - b_i$ 可能发生灾难性抵消（catastrophic cancellation）
 - 缓解措施: 使用 float（32位）而非 double 是出于内存和缓存效率的权衡，精度损失在可接受范围内

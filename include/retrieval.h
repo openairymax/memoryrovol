@@ -1,7 +1,7 @@
 /**
  * @file retrieval.h
  * @brief 检索系统接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_RETRIEVAL_H

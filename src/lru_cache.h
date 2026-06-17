@@ -1,7 +1,12 @@
 /**
  * @file lru_cache.h
  * @brief LRU 缓存管理接口
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
+ *
+ * === O14: 分片 LRU 缓存（Lock Striping） ===
+ * 将缓存分为多个独立分片，每个分片有独立的锁和 LRU 链表。
+ * 键通过哈希映射到分片，不同分片间的操作完全并行。
+ * 默认分片数为 16，适合大多数多核场景。
  */
 
 #ifndef LRU_CACHE_H
@@ -19,6 +24,7 @@ extern "C"
 #endif
 
 #define DEFAULT_CACHE_TTL_SECONDS 3600
+#define LRU_CACHE_DEFAULT_SHARDS  16
 
     typedef struct cache_entry
     {
@@ -35,21 +41,33 @@ extern "C"
         struct cache_entry *hash_next;
     } cache_entry_t;
 
-    typedef struct lru_cache
+    /* === O14: 单个分片结构 === */
+    typedef struct lru_cache_shard
     {
-        char            *cache_name;
-        uint64_t         max_size;
+        cache_entry_t  **hash_table;
+        size_t           hash_table_size;
+        cache_entry_t   *head;
+        cache_entry_t   *tail;
         uint64_t         current_size;
         uint64_t         entry_count;
         uint64_t         hit_count;
         uint64_t         miss_count;
         uint64_t         evict_count;
-        cache_entry_t  **hash_table;
-        size_t           hash_table_size;
-        cache_entry_t   *head;
-        cache_entry_t   *tail;
         agentos_mutex_t *lock;
-        uint32_t         default_ttl_seconds;
+    } lru_cache_shard_t;
+
+    typedef struct lru_cache
+    {
+        char               *cache_name;
+        uint64_t            max_size;
+        uint64_t            current_size;
+        uint64_t            entry_count;
+        uint64_t            hit_count;
+        uint64_t            miss_count;
+        uint64_t            evict_count;
+        uint32_t            num_shards;
+        uint32_t            default_ttl_seconds;
+        lru_cache_shard_t  *shards;
     } lru_cache_t;
 
     lru_cache_t *lru_cache_create(const char *name, uint64_t max_size, size_t hash_size);

@@ -1,7 +1,7 @@
 /**
  * @file clustering.c
  * @brief L4 Pattern layer clustering engine (using HDBSCAN algorithm)
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #include "layer4_internal.h"
@@ -14,6 +14,7 @@
 #include "string_compat.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef HAVE_HDBSCAN
@@ -96,6 +97,16 @@ void agentos_clustering_engine_destroy(agentos_clustering_engine_t *engine)
     if (engine->lock)
         agentos_mutex_destroy(engine->lock);
     AGENTOS_FREE(engine);
+}
+
+/* qsort comparison: descending order for kdist values */
+static int cmp_kdist_desc(const void *a, const void *b)
+{
+    double da = *(const double *)a;
+    double db = *(const double *)b;
+    if (da > db) return -1;
+    if (da < db) return 1;
+    return 0;
 }
 
 agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *engine,
@@ -227,19 +238,8 @@ agentos_error_t agentos_clustering_engine_cluster(agentos_clustering_engine_t *e
             AGENTOS_FREE(dists_i);
         }
 
-        /* 降序排列 kdist */
-        for (size_t i = 0; i < count; i++)
-        {
-            for (size_t j = i + 1; j < count; j++)
-            {
-                if (kdist[j] > kdist[i])
-                {
-                    double tmp = kdist[i];
-                    kdist[i]   = kdist[j];
-                    kdist[j]   = tmp;
-                }
-            }
-        }
+        /* 降序排列 kdist — 使用 qsort O(n log n) 替代冒泡 O(n²) */
+        qsort(kdist, count, sizeof(double), cmp_kdist_desc);
 
         /* 寻找肘部拐点: max |Δ²| / (1 + |Δ¹|) */
         double best_score = 0.0;

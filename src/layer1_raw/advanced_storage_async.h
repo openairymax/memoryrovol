@@ -1,7 +1,7 @@
 /**
  * @file advanced_storage_async.h
  * @brief L1 增强存储异步操作管理 - 异步队列、操作调度
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
 #ifndef AGENTOS_ADVANCED_STORAGE_ASYNC_H

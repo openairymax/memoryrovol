@@ -1,7 +1,7 @@
 /**
  * @file vector_store.c
  * @brief 向量持久化存储实现
- * @copyright (c) 2026 SPHARX. All Rights Reserved.
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
  * 实现向量数据的持久化存储，支持：
