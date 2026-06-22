@@ -14,6 +14,7 @@
 #include "string_compat.h"
 
 #include <limits.h>
+#include <math.h>
 #include <pthread.h>
 #include <string.h>
 

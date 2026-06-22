@@ -846,11 +846,9 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t *handle, int
 
             /* 优先使用已预加载的 contents，避免重复L1读取 */
             char  *item_data = NULL;
-            size_t item_len  = 0;
             if (contents && contents[i])
             {
                 item_data = contents[i];
-                item_len  = lens ? lens[i] : 0;
             }
             /* 回退到L1读取 */
             if (!item_data)
@@ -861,7 +859,6 @@ agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t *handle, int
                 if (err != AGENTOS_SUCCESS || !raw_data)
                     continue;
                 item_data = (char *) raw_data;
-                item_len  = raw_len;
             }
 
             /* 通过L2检索相似记忆 */

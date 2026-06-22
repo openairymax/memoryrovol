@@ -27,6 +27,86 @@ typedef struct
     int   vec_rank;
 } hybrid_item_t;
 
+/* 归一化分数数组到 [0, 1] 范围（min-max normalization） */
+static void normalize_scores(float *scores, size_t count)
+{
+    if (!scores || count == 0)
+        return;
+
+    float min_val = scores[0];
+    float max_val = scores[0];
+    for (size_t i = 1; i < count; i++)
+    {
+        if (scores[i] < min_val) min_val = scores[i];
+        if (scores[i] > max_val) max_val = scores[i];
+    }
+
+    float range = max_val - min_val;
+    if (range < 1e-9f)
+    {
+        for (size_t i = 0; i < count; i++)
+            scores[i] = 0.5f;
+        return;
+    }
+
+    for (size_t i = 0; i < count; i++)
+        scores[i] = (scores[i] - min_val) / range;
+}
+
+/* 基于变异系数 (CV) 计算自适应权重 */
+static void compute_adaptive_weights(const float *vec_scores, const double *bm25_scores,
+                                     size_t vec_count, size_t bm25_count,
+                                     float base_vector_weight,
+                                     float *out_vec_w, float *out_bm25_w)
+{
+    float vec_cv = 0.0f;
+    if (vec_count > 1)
+    {
+        float sum = 0.0f, sum_sq = 0.0f;
+        for (size_t i = 0; i < vec_count; i++)
+        {
+            sum += vec_scores[i];
+            sum_sq += vec_scores[i] * vec_scores[i];
+        }
+        float mean = sum / (float)vec_count;
+        float variance = (sum_sq / (float)vec_count) - (mean * mean);
+        if (variance < 0.0f) variance = 0.0f;
+        float std_dev = sqrtf(variance);
+        vec_cv = (mean > 1e-9f) ? (std_dev / mean) : 0.0f;
+    }
+
+    float bm25_cv = 0.0f;
+    if (bm25_count > 1)
+    {
+        double sum = 0.0, sum_sq = 0.0;
+        for (size_t i = 0; i < bm25_count; i++)
+        {
+            sum += bm25_scores[i];
+            sum_sq += bm25_scores[i] * bm25_scores[i];
+        }
+        double mean = sum / (double)bm25_count;
+        double variance = (sum_sq / (double)bm25_count) - (mean * mean);
+        if (variance < 0.0) variance = 0.0;
+        float std_dev = (float)sqrt(variance);
+        bm25_cv = (mean > 1e-9) ? (float)(std_dev / mean) : 0.0f;
+    }
+
+    float total_cv = vec_cv + bm25_cv;
+    if (total_cv < 1e-9f)
+    {
+        *out_vec_w  = base_vector_weight;
+        *out_bm25_w = 1.0f - base_vector_weight;
+    }
+    else
+    {
+        float vec_ratio  = vec_cv / total_cv;
+        float bm25_ratio = bm25_cv / total_cv;
+        float blend = 0.5f;
+        *out_vec_w  = blend * base_vector_weight + (1.0f - blend) * vec_ratio;
+        *out_bm25_w = blend * (1.0f - base_vector_weight) + (1.0f - blend) * bm25_ratio;
+    }
+}
+
 /* FIX S7: qsort 比较函数必须返回 -1/0/1，不能返回错误码 */
 static int cmp_score_desc(const void *a, const void *b)
 {

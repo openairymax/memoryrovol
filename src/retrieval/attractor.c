@@ -192,6 +192,7 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
     }
 
     /* 临时数组 */
+    float *prev_attn = NULL;
     new_state = NULL;
     SAFE_MALLOC_ARRAY(new_state, dim, sizeof(float));
     dot_prods = NULL;
@@ -211,7 +212,6 @@ static agentos_error_t attractor_iterate(agentos_attractor_network_t *net,
      * 1. L2 状态变化 < tolerance (标准判据)
      * 2. 注意力分布最大变化 < attention_tol (辅助判据，避免震荡)
      * 当两个条件同时满足时提前退出。 */
-    float *prev_attn = NULL;
     SAFE_MALLOC_ARRAY(prev_attn, candidate_count, sizeof(float));
     float attention_tol = net->manager.tolerance * 10.0f; /* 注意力容差，比状态容差宽松 */
 

@@ -860,7 +860,7 @@ agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, 
     if (dim == 0 || !emb)
     {
         AGENTOS_LOG_ERROR("agentos_embedder_embed: embedding generation failed (type=%d, dim=%zu, emb=%p)",
-                          g_embedder ? g_embedder->type : -1, dim, (void*)emb);
+                          g_embedder ? (int)g_embedder->type : -1, dim, (void*)emb);
         return AGENTOS_EINVAL;
     }
 
