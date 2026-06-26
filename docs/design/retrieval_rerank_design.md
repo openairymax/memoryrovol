@@ -6,7 +6,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 **版本**: v1.0.0
 **日期**: 2026-06-10
 **状态**: 设计定稿（与 src/retrieval/rerank.c 实现一致）
-**路径**: OpenAirymax/MemoryRovol/docs/retrieval_rerank_design.md
+**路径**: OpenAirymax/MemoryRovol/docs/design/retrieval_rerank_design.md
 
 ## 1. 问题陈述
 

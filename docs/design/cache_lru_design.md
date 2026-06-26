@@ -6,7 +6,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 **版本**: v1.0.0
 **日期**: 2026-06-10
 **状态**: 设计定稿（与 src/retrieval/cache.c 实现一致）
-**路径**: OpenAirymax/MemoryRovol/docs/cache_lru_design.md
+**路径**: OpenAirymax/MemoryRovol/docs/design/cache_lru_design.md
 
 ## 1. 问题陈述
 
@@ -156,7 +156,7 @@ static unsigned long hash_key(const char *str)
 }
 ```
 
-djb2 是 Bernstin 提出的经典哈希函数，特点：
+djb2 是 Bernstein 提出的经典哈希函数，特点：
 - 简单高效（每字节 1 次移位 + 2 次加法）
 - 分布均匀（在实际数据上表现接近随机）
 - 对短字符串（32 字符的十六进制 key）足够

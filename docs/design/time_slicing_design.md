@@ -5,9 +5,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 **最新**: 2026-05-08
 **状态**: 设计草案
-**路径**: OpenAirymax/MemoryRovol/docs/time_slicing_design.md
-**作者**: 
-    - Chen Zhang、Zhixian Zhou、Liren Wang
+**路径**: OpenAirymax/MemoryRovol/docs/design/time_slicing_design.md
 
 ## 1. 问题陈述
 

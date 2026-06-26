@@ -226,31 +226,39 @@ if(BUILD_TESTS AND TARGET agentos_memoryrovol)
 endif()
 
 if(TARGET agentos_memoryrovol)
-    if(MSVC)
-        target_compile_options(agentos_memoryrovol PRIVATE /W4 /WX)
-        target_compile_definitions(agentos_memoryrovol PRIVATE _CRT_SECURE_NO_WARNINGS)
-        # MSVC安全选项
-        target_compile_options(agentos_memoryrovol PRIVATE /GS)  # 缓冲区安全检查
-        target_compile_options(agentos_memoryrovol PRIVATE /sdl) # 启用额外安全检查
-        target_compile_options(agentos_memoryrovol PRIVATE /guard:cf) # 控制流防护
-    else()
-        target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic -Wno-stringop-truncation -Wno-format-truncation)
-        if(WARNINGS_AS_ERRORS)
-            target_compile_options(agentos_memoryrovol PRIVATE -Werror=all -Werror=extra)
+    # 检查是否为 IMPORTED 目标（PRO 模式使用预编译库）
+    get_target_property(_mr_imported agentos_memoryrovol IMPORTED)
+    if(NOT _mr_imported)
+        # 仅对非 IMPORTED 目标设置编译/链接选项
+        if(MSVC)
+            target_compile_options(agentos_memoryrovol PRIVATE /W4 /WX)
+            target_compile_definitions(agentos_memoryrovol PRIVATE _CRT_SECURE_NO_WARNINGS)
+            # MSVC安全选项
+            target_compile_options(agentos_memoryrovol PRIVATE /GS)  # 缓冲区安全检查
+            target_compile_options(agentos_memoryrovol PRIVATE /sdl) # 启用额外安全检查
+            target_compile_options(agentos_memoryrovol PRIVATE /guard:cf) # 控制流防护
+        else()
+            target_compile_options(agentos_memoryrovol PRIVATE -Wall -Wextra -Wpedantic -Wno-stringop-truncation -Wno-format-truncation)
+            if(WARNINGS_AS_ERRORS)
+                target_compile_options(agentos_memoryrovol PRIVATE -Werror=all -Werror=extra)
+            endif()
+            # GCC/Clang安全选项
+            target_compile_options(agentos_memoryrovol PRIVATE -fstack-protector-strong)
+            target_compile_definitions(agentos_memoryrovol PRIVATE _FORTIFY_SOURCE=2)
+            target_compile_options(agentos_memoryrovol PRIVATE -fPIE)
+            target_compile_options(agentos_memoryrovol PRIVATE -Wformat -Wformat-security)
+            target_compile_options(agentos_memoryrovol PRIVATE -fno-omit-frame-pointer)
         endif()
-        # GCC/Clang安全选项
-        target_compile_options(agentos_memoryrovol PRIVATE -fstack-protector-strong)
-        target_compile_definitions(agentos_memoryrovol PRIVATE _FORTIFY_SOURCE=2)
-        target_compile_options(agentos_memoryrovol PRIVATE -fPIE)
-        target_compile_options(agentos_memoryrovol PRIVATE -Wformat -Wformat-security)
-        target_compile_options(agentos_memoryrovol PRIVATE -fno-omit-frame-pointer)
-    endif()
 
-    # 链接器安全选项
-    if(UNIX AND NOT APPLE)
-        target_link_options(agentos_memoryrovol PRIVATE -Wl,-z,relro -Wl,-z,now -pie)
-    elseif(APPLE)
-        target_link_options(agentos_memoryrovol PRIVATE -Wl,-dead_strip -pie)
+        # 链接器安全选项
+        if(UNIX AND NOT APPLE)
+            target_link_options(agentos_memoryrovol PRIVATE -Wl,-z,relro -Wl,-z,now -pie)
+        elseif(APPLE)
+            target_link_options(agentos_memoryrovol PRIVATE -Wl,-dead_strip -pie)
+        endif()
+
+        # 安装库（从源码构建时安装目标）
+        install(TARGETS agentos_memoryrovol DESTINATION lib)
     endif()
 
     # 安装头文件（根据构建模式选择安装范围）
@@ -268,11 +276,10 @@ if(TARGET agentos_memoryrovol)
         install(DIRECTORY include/ DESTINATION include/agentos/memoryrovol)
     endif()
 
-    # 安装库
-    install(TARGETS agentos_memoryrovol DESTINATION lib)
-elseif(MEMORYROVOL_PRO_MODE)
-    install(FILES "${MEMORYROVOL_PRO_LIB}" DESTINATION lib)
-    install(DIRECTORY include/ DESTINATION include/agentos/memoryrovol)
+    # PRO 模式使用预编译库时安装库文件
+    if(_mr_imported AND MEMORYROVOL_PRO_LIB)
+        install(FILES "${MEMORYROVOL_PRO_LIB}" DESTINATION lib)
+    endif()
 endif()
 
 # 单元测试

@@ -6,7 +6,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 **版本**: v1.1.0
 **日期**: 2026-06-15
 **状态**: 设计定稿（含 qsort 排序优化 + 能量保护归一化）
-**路径**: OpenAirymax/MemoryRovol/docs/clustering_dbscan_design.md
+**路径**: OpenAirymax/MemoryRovol/docs/design/clustering_dbscan_design.md
 
 ## 1. 问题陈述
 
@@ -374,7 +374,7 @@ L4 模式层演化周期
 
 **总体**: O(n²·dim)，主要瓶颈在距离计算。对于 n=10000，dim=384，约需计算 10⁸/2 = 5×10⁷ 对距离。
 
-### 6.2 优化机会（路线图）
+### 6.3 优化机会（路线图）
 
 1. **近似最近邻**: 使用 FAISS 的 k-NN 搜索替代全对距离，降至 O(n·k·log n)
 2. **分块处理**: 将大向量集合分块，各块独立聚类后合并

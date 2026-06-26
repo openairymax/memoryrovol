@@ -6,7 +6,6 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 **最新**: 2026-04-10
 **状态**: 正式发布
 **路径**: OpenAirymax/MemoryRovol/docs/design/memory_theory.md
-**作者**: LirenWang
 
 ## 1. Introduction
 
@@ -149,8 +148,3 @@ MemoryRovol deeply integrates convolutional neural network hierarchical abstract
 3. LeCun, Y., Bengio, Y., & Hinton, G. (2015). Deep learning. *Nature*, 521(7553), 436-444.
 4. Squire, L. R., & Zola-Morgan, S. (1991). The medial temporal lobe memory system. *Science*, 253(5026), 1380-1386.
 5. Hopfield, J. J. (1982). Neural networks and physical systems with emergent collective computational abilities. *Proceedings of the National Academy of Sciences*, 79(8), 2554-2558.
-
-**Document Authors**
-- Chenzhang (Doctor) [<https://ieeexplore.ieee.org/author/37086472514>]
-- DechengLi (Architect) [<https://gitee.com/spharx01>]
-- LirenWang (Engineers) [<https://gitee.com/spharx02>]

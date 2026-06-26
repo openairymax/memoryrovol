@@ -5,8 +5,7 @@ Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
 
 **最新**: 2026-06-10
 **状态**: 设计定稿（与 src/memory_swap.c v0.3.0 实现一致）
-**路径**: OpenAirymax/MemoryRovol/docs/memory_swap_design.md
-**作者**: Chen Zhang、Zhixian Zhou、Liren Wang
+**路径**: OpenAirymax/MemoryRovol/docs/design/memory_swap_design.md
 
 ## 1. 问题陈述
 
