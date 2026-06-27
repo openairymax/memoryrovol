@@ -119,26 +119,29 @@ add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
 
 # 独立构建模式：编译 AgentRT 平台工具源文件
 if(NOT TARGET agentos_atoms)
-    get_filename_component(AGENTOS_PARENT_DIR "${AGENTOS_INCLUDE_DIR}/../.." ABSOLUTE)
+    # AGENTOS_INCLUDE_DIR 已在顶层 CMakeLists.txt 中正确设置
+    #（指向 AgentRT/agentos 或 AgentRT-stubs/agentos）
+    # 从 AGENTOS_INCLUDE_DIR 推导平台源文件路径
+    set(_PLATFORM_SRC_BASE "${AGENTOS_INCLUDE_DIR}")
     set(AGENTOS_PLATFORM_SOURCES
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/platform/platform.c
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
         logging_stub.c
     )
     target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
     if(AGENTOS_COMPLIANCE_STRICT)
         set_source_files_properties(
-            ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
-            ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AGENTOS_COMPLIANCE_IMPL"
         )
     endif()
-    # 对AgentRT-stubs源文件放宽编译警告（第三方代码）
+    # 对平台源文件放宽编译警告（第三方代码）
     set_source_files_properties(
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/memory/src/memory.c
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/utils/compat/src/compat.c
-        ${AGENTOS_PARENT_DIR}/AgentRT-stubs/agentos/commons/platform/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
     )
 endif()
