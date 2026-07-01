@@ -75,6 +75,7 @@ set(CORE_SOURCES
     memory_optimizer.c
     memory_pool.c
     memoryrovol.c
+    memoryrovol_bridge_api.c
     memoryrovol_provider.c
     vector_store.c
     monitoring.c
