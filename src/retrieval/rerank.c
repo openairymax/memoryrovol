@@ -150,7 +150,7 @@ void agentos_reranker_destroy(agentos_reranker_t *reranker)
 
     if (reranker->lock)
     {
-        agentos_mutex_destroy(reranker->lock);
+        agentos_mutex_free(reranker->lock);
     }
 
     AGENTOS_FREE(reranker);

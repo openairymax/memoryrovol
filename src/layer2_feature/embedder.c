@@ -41,6 +41,7 @@ typedef struct embedding_entry
  *   AGENTOS_EMBEDDER_DEEPSEEK = 2
  *   AGENTOS_EMBEDDER_SENTENCE_TRANSFORMERS = 3
  *   AGENTOS_EMBEDDER_ONNX_RUNTIME = 4
+ *   AGENTOS_EMBEDDER_BM25_TFIDF = 5  (P3.13)
  */
 typedef enum
 {
@@ -48,7 +49,8 @@ typedef enum
     EMBEDDER_OPENAI,
     EMBEDDER_DEEPSEEK,
     EMBEDDER_SENTENCE_TRANSFORMERS,
-    EMBEDDER_ONNX_RUNTIME
+    EMBEDDER_ONNX_RUNTIME,
+    EMBEDDER_BM25_TFIDF
 } embedder_type_t;
 
 /* 内存缓冲区（用于 HTTP 响应） */
@@ -86,6 +88,13 @@ typedef struct embedder_instance
     int              enable_fallback;
     float            timeout_sec;
     agentos_mutex_t *lock;
+    /* === P3.13: BM25+TF-IDF 语料统计（语料感知 IDF 权重）===
+     * doc_freq[i] = 包含维度 i 的文档数（用于 IDF 计算）
+     * total_docs / total_tokens 用于 avgdl 估计
+     * 统计在每次 BM25 嵌入后更新（线程安全，持 lock）*/
+    uint32_t        *bm25_doc_freq;
+    uint64_t         bm25_total_docs;
+    uint64_t         bm25_total_tokens;
 } embedder_instance_t;
 
 static embedder_instance_t *g_embedder = NULL;
@@ -195,7 +204,7 @@ static void ensure_initialized(void)
             return;
         if (!__atomic_compare_exchange_n(&g_init_lock, &local_lock, new_lock, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
         {
-            agentos_mutex_destroy(new_lock);
+            agentos_mutex_free(new_lock);
         }
         else
         {
@@ -209,11 +218,17 @@ static void ensure_initialized(void)
         g_embedder = (embedder_instance_t *) AGENTOS_CALLOC(1, sizeof(embedder_instance_t));
         if (g_embedder)
         {
-            /* === S18 FIX: 默认使用本地哈希嵌入，避免无API密钥时的无效网络调用 === */
-            g_embedder->type            = EMBEDDER_LOCAL;
+            /* === P3.13: 默认使用 BM25+TF-IDF 语义嵌入（取代 hash）===
+             * S18 FIX 沿用：无 API 密钥时使用本地计算（BM25 零外部依赖）。
+             * hash（LOCAL）保留为降级后端，enable_fallback=1 时自动降级。*/
+            g_embedder->type            = EMBEDDER_BM25_TFIDF;
             g_embedder->dimension       = 384;
             g_embedder->enable_fallback = 1;
             g_embedder->lock            = agentos_mutex_create();
+            /* 分配 BM25 语料统计数组（IDF 计算所需，384 维 * 4 字节 = 1.5KB）*/
+            g_embedder->bm25_doc_freq   = (uint32_t *) AGENTOS_CALLOC(384, sizeof(uint32_t));
+            g_embedder->bm25_total_docs  = 0;
+            g_embedder->bm25_total_tokens = 0;
             __atomic_store_n(&g_initialized, 1, __ATOMIC_RELEASE);
         }
     }
@@ -503,6 +518,165 @@ static size_t generate_deepseek_embedding(const char *text, float **out_embeddin
     AGENTOS_FREE(chunk.data);
 
     return emb ? count : 0;
+}
+
+/* === P3.13: BM25+TF-IDF 纯 C 语义嵌入（零外部依赖）===
+ *
+ * 算法：字符 n-gram → hash 到维度 → BM25 TF 饱和 → 语料感知 IDF → L2 归一化
+ *
+ * 相比 generate_local_embedding（无状态 hash）的改进：
+ *   1. BM25 TF 饱和（k1=1.2）：tf 影响 sub-linear，避免高频词主导
+ *   2. 语料感知 IDF：罕见词权重更高（信息论基础），常见词权重趋近 0
+ *   3. 长度归一化（b=0.75）：BM25 文档长度惩罚，平衡长短文本
+ *
+ * 语料统计在每次嵌入后更新，使 IDF 随语料增长自适应。线程安全。
+ * 1.0.1 升级路径：通过 embedder_interface_t 替换为 ONNX 神经嵌入。
+ */
+
+/* BM25 标准参数（Robertson & Zaragoza, 2009）*/
+#define BM25_K1            1.2f  /* TF 饱和参数：控制词频影响增长速率 */
+#define BM25_B             0.75f /* 长度归一化参数：0=不归一化，1=完全归一化 */
+#define BM25_AVGDL_DEFAULT 50.0  /* 无语料时默认平均文档长度（token 数）*/
+
+static size_t generate_bm25_tfidf_embedding(const char           *text,
+                                            float               **out_embedding,
+                                            int                   dimension,
+                                            embedder_instance_t  *inst)
+{
+    if (!text || dimension <= 0 || !inst)
+    {
+        AGENTOS_LOG_ERROR("generate_bm25_tfidf_embedding: invalid parameter (text=%p, dim=%d, inst=%p)",
+                          (const void*)text, dimension, (void*)inst);
+        return 0;
+    }
+
+    float *emb = (float *) AGENTOS_CALLOC((size_t) dimension, sizeof(float));
+    if (!emb)
+    {
+        AGENTOS_LOG_ERROR("generate_bm25_tfidf_embedding: emb allocation failed (dim=%d)", dimension);
+        return 0;
+    }
+
+    size_t text_len = strlen(text);
+    if (text_len == 0)
+    {
+        *out_embedding = emb;
+        return (size_t) dimension;
+    }
+
+    /* 1. 临时 TF 计数 + seen 标记（每文档每维度只计一次 doc_freq）*/
+    uint32_t *tf   = (uint32_t *) AGENTOS_CALLOC((size_t) dimension, sizeof(uint32_t));
+    uint8_t  *seen = (uint8_t  *) AGENTOS_CALLOC((size_t) dimension, sizeof(uint8_t));
+    if (!tf || !seen)
+    {
+        AGENTOS_LOG_ERROR("generate_bm25_tfidf_embedding: tf/seen allocation failed (dim=%d)", dimension);
+        AGENTOS_FREE(emb);
+        AGENTOS_FREE(tf);
+        AGENTOS_FREE(seen);
+        return 0;
+    }
+
+    size_t dl = 0; /* 文档长度（n-gram 数）*/
+
+    /* 2. 字符 trigram + bigram 提取，hash 到维度（hashing trick，与 local 一致）*/
+    for (size_t i = 0; i < text_len; i++)
+    {
+        unsigned char c = (unsigned char) text[i];
+        if (c <= 32) /* 跳过空白/控制字符 */
+            continue;
+
+        /* Trigram hashing（主特征槽）*/
+        unsigned int hash = c;
+        if (i + 1 < text_len)
+            hash = hash * 31 + (unsigned char) text[i + 1];
+        if (i + 2 < text_len)
+            hash = hash * 31 + (unsigned char) text[i + 2];
+        size_t slot = (size_t)(hash) % (size_t) dimension;
+        tf[slot]++;
+        seen[slot] = 1;
+        dl++;
+
+        /* Bigram secondary slot（辅助特征）*/
+        unsigned int hash2 = c * 37;
+        if (i + 1 < text_len)
+            hash2 += (unsigned char) text[i + 1] * 41;
+        size_t slot2 = (size_t)(hash2) % (size_t) dimension;
+        if (slot2 != slot)
+        {
+            tf[slot2]++;
+            seen[slot2] = 1;
+            dl++;
+        }
+    }
+
+    if (dl == 0)
+    {
+        AGENTOS_FREE(tf);
+        AGENTOS_FREE(seen);
+        *out_embedding = emb;
+        return (size_t) dimension;
+    }
+
+    /* 3. 读取语料统计 + 计算 BM25 加权（持 lock 保证统计一致性）*/
+    agentos_mutex_lock(inst->lock);
+
+    uint64_t N            = inst->bm25_total_docs;
+    uint64_t total_tokens = inst->bm25_total_tokens;
+    double   avgdl        = (N > 0 && total_tokens > 0)
+                         ? (double) total_tokens / (double) N
+                         : BM25_AVGDL_DEFAULT;
+
+    for (int i = 0; i < dimension; i++)
+    {
+        if (tf[i] == 0)
+            continue;
+
+        /* BM25 TF 饱和：tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / avgdl))
+         * sub-linear 增长，避免高频词主导嵌入方向 */
+        float tf_f    = (float) tf[i];
+        float bm25_tf = tf_f * (BM25_K1 + 1.0f)
+                        / (tf_f + BM25_K1 * (1.0f - BM25_B + BM25_B * (float) dl / (float) avgdl));
+
+        /* BM25 IDF：log(1 + (N - n + 0.5) / (n + 0.5))
+         * +1 平滑确保始终非负；n=0 时 IDF 最大（罕见词高权重）*/
+        uint32_t n   = inst->bm25_doc_freq ? inst->bm25_doc_freq[i] : 0;
+        double   idf = log(1.0 + ((double) N - (double) n + 0.5) / ((double) n + 0.5));
+        if (idf < 0.0)
+            idf = 0.0; /* 安全钳位（+1 平滑后理论上不会出现，防御式编程）*/
+
+        emb[i] = bm25_tf * (float) idf;
+    }
+
+    /* 4. 更新语料统计（本文档已处理完毕，写入全局统计）*/
+    inst->bm25_total_docs++;
+    inst->bm25_total_tokens += (uint64_t) dl;
+    if (inst->bm25_doc_freq)
+    {
+        for (int i = 0; i < dimension; i++)
+        {
+            if (seen[i])
+                inst->bm25_doc_freq[i]++;
+        }
+    }
+
+    agentos_mutex_unlock(inst->lock);
+
+    AGENTOS_FREE(tf);
+    AGENTOS_FREE(seen);
+
+    /* 5. L2 归一化（与 local 一致，确保余弦相似度可比）*/
+    float norm = 0.0f;
+    for (int i = 0; i < dimension; i++)
+        norm += emb[i] * emb[i];
+    if (norm > 0.0f)
+    {
+        float inv_norm = 1.0f / sqrtf(norm);
+        for (int i = 0; i < dimension; i++)
+            emb[i] *= inv_norm;
+    }
+
+    *out_embedding = emb;
+    return (size_t) dimension;
 }
 
 static size_t generate_local_embedding(const char *text, float **out_embedding, int dimension)
@@ -811,20 +985,26 @@ agentos_error_t agentos_embedder_init(const char *api_key, const char *base_url,
     return AGENTOS_SUCCESS;
 }
 
-agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, size_t *out_dim)
+agentos_error_t agentos_embedder_embed_ex(const char *text,
+                                           float      **out_embedding,
+                                           size_t      *out_dim,
+                                           int         *out_degraded)
 {
     if (!text || !out_embedding || !out_dim)
     {
-        AGENTOS_LOG_ERROR("agentos_embedder_embed: NULL parameter (text=%p, out_embedding=%p, out_dim=%p)",
+        AGENTOS_LOG_ERROR("agentos_embedder_embed_ex: NULL parameter (text=%p, out_embedding=%p, out_dim=%p)",
                           (void*)text, (void*)out_embedding, (void*)out_dim);
         return AGENTOS_EINVAL;
     }
+
+    if (out_degraded)
+        *out_degraded = 0; /* 默认未降级；hash 降级时置 1（ACC-DT14）*/
 
     ensure_initialized();
 
     if (!g_embedder)
     {
-        AGENTOS_LOG_ERROR("agentos_embedder_embed: global embedder not initialized");
+        AGENTOS_LOG_ERROR("agentos_embedder_embed_ex: global embedder not initialized");
         return AGENTOS_ENOMEM;
     }
 
@@ -845,21 +1025,28 @@ agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, 
     case EMBEDDER_ONNX_RUNTIME:
         dim = generate_onnx_embedding(text, &emb, g_embedder->dimension);
         break;
+    case EMBEDDER_BM25_TFIDF:
+        /* P3.13: BM25+TF-IDF 语义嵌入（默认后端）*/
+        dim = generate_bm25_tfidf_embedding(text, &emb, g_embedder->dimension, g_embedder);
+        break;
     case EMBEDDER_LOCAL:
     default:
         dim = generate_local_embedding(text, &emb, g_embedder->dimension);
         break;
     }
 
+    /* 降级：主后端失败且非 LOCAL 时回退到 hash（标记 degraded=1，ACC-DT14）*/
     if ((dim == 0 || !emb) && g_embedder->enable_fallback && g_embedder->type != EMBEDDER_LOCAL)
     {
-        AGENTOS_LOG_WARN("Embedder backend %d failed, falling back to local hash", g_embedder->type);
+        AGENTOS_LOG_WARN("Embedder backend %d failed, falling back to local hash (degraded)", g_embedder->type);
         dim = generate_local_embedding(text, &emb, g_embedder->dimension);
+        if (out_degraded)
+            *out_degraded = 1;
     }
 
     if (dim == 0 || !emb)
     {
-        AGENTOS_LOG_ERROR("agentos_embedder_embed: embedding generation failed (type=%d, dim=%zu, emb=%p)",
+        AGENTOS_LOG_ERROR("agentos_embedder_embed_ex: embedding generation failed (type=%d, dim=%zu, emb=%p)",
                           g_embedder ? (int)g_embedder->type : -1, dim, (void*)emb);
         return AGENTOS_EINVAL;
     }
@@ -868,6 +1055,12 @@ agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, 
     *out_dim       = dim;
 
     return AGENTOS_SUCCESS;
+}
+
+agentos_error_t agentos_embedder_embed(const char *text, float **out_embedding, size_t *out_dim)
+{
+    /* 兼容包装：不关心降级标记，委托至 embed_ex */
+    return agentos_embedder_embed_ex(text, out_embedding, out_dim, NULL);
 }
 
 void agentos_embedder_cleanup(void)
@@ -889,9 +1082,17 @@ void agentos_embedder_cleanup(void)
             AGENTOS_FREE(g_embedder->model_path);
             g_embedder->model_path = NULL;
         }
+        /* P3.13: 释放 BM25 语料统计 */
+        if (g_embedder->bm25_doc_freq)
+        {
+            AGENTOS_FREE(g_embedder->bm25_doc_freq);
+            g_embedder->bm25_doc_freq = NULL;
+        }
+        g_embedder->bm25_total_docs   = 0;
+        g_embedder->bm25_total_tokens = 0;
         if (g_embedder->lock)
         {
-            agentos_mutex_destroy(g_embedder->lock);
+            agentos_mutex_free(g_embedder->lock);
             g_embedder->lock = NULL;
         }
         AGENTOS_FREE(g_embedder);
@@ -900,7 +1101,7 @@ void agentos_embedder_cleanup(void)
 
     if (g_init_lock)
     {
-        agentos_mutex_destroy(g_init_lock);
+        agentos_mutex_free(g_init_lock);
         g_init_lock = NULL;
     }
 
@@ -924,10 +1125,29 @@ agentos_error_t agentos_embedder_init_ex(const agentos_embedder_config_t *config
 
     agentos_mutex_lock(g_embedder->lock);
 
+    int old_dim = g_embedder->dimension;
     g_embedder->type            = (embedder_type_t) config->type;
     g_embedder->dimension       = config->dimension > 0 ? config->dimension : 384;
     g_embedder->enable_fallback = config->enable_fallback;
     g_embedder->timeout_sec     = config->timeout_sec > 0 ? config->timeout_sec : 30.0f;
+
+    /* P3.13: BM25 语料统计管理 — 维度变化或首次启用 BM25 时（重新）分配 */
+    if (g_embedder->type == EMBEDDER_BM25_TFIDF)
+    {
+        if (!g_embedder->bm25_doc_freq || g_embedder->dimension != old_dim)
+        {
+            if (g_embedder->bm25_doc_freq)
+                AGENTOS_FREE(g_embedder->bm25_doc_freq);
+            g_embedder->bm25_doc_freq = (uint32_t *) AGENTOS_CALLOC((size_t) g_embedder->dimension, sizeof(uint32_t));
+            if (!g_embedder->bm25_doc_freq)
+            {
+                AGENTOS_LOG_ERROR("agentos_embedder_init_ex: bm25_doc_freq allocation failed (dim=%d)", g_embedder->dimension);
+                /* 非致命：BM25 函数内会容忍 NULL doc_freq（IDF 退化为常数）*/
+            }
+            g_embedder->bm25_total_docs   = 0;
+            g_embedder->bm25_total_tokens = 0;
+        }
+    }
 
     if (config->api_key)
     {
@@ -962,6 +1182,17 @@ agentos_error_t agentos_embedder_set_type(agentos_embedder_type_t type)
 
     agentos_mutex_lock(g_embedder->lock);
     g_embedder->type = (embedder_type_t) type;
+
+    /* P3.13: 切换到 BM25 时确保语料统计已分配 */
+    if (g_embedder->type == EMBEDDER_BM25_TFIDF && !g_embedder->bm25_doc_freq)
+    {
+        g_embedder->bm25_doc_freq = (uint32_t *) AGENTOS_CALLOC((size_t) g_embedder->dimension, sizeof(uint32_t));
+        if (!g_embedder->bm25_doc_freq)
+            AGENTOS_LOG_ERROR("agentos_embedder_set_type: bm25_doc_freq allocation failed (dim=%d)", g_embedder->dimension);
+        g_embedder->bm25_total_docs   = 0;
+        g_embedder->bm25_total_tokens = 0;
+    }
+
     agentos_mutex_unlock(g_embedder->lock);
 
     return AGENTOS_SUCCESS;

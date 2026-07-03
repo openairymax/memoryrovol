@@ -109,7 +109,7 @@ void agentos_raw_metadata_db_destroy(agentos_raw_metadata_db_t *db_handle)
     if (!db_handle)
         return;
     if (db_handle->lock)
-        agentos_mutex_destroy(db_handle->lock);
+        agentos_mutex_free(db_handle->lock);
     if (db_handle->db)
         sqlite3_close(db_handle->db);
     AGENTOS_FREE(db_handle);
@@ -140,9 +140,14 @@ agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t *db_han
 
     agentos_mutex_lock(db_handle->lock);
 
+    /* 零债务修复：写入全部 14 列，消除历史只写 8 列的简化实现。
+     * 缺失列 content_type/created_ns/modified_ns/data_size/importance/tags_json
+     * 此前依赖 schema DEFAULT 或 NULL，导致 query 读出默认值而非写入值。*/
     const char *upsert_sql = "INSERT OR REPLACE INTO raw_metadata "
-                             "(record_id, timestamp, data_len, access_count, last_access, source, trace_id, tags) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+                             "(record_id, timestamp, data_len, access_count, last_access, "
+                             "source, trace_id, tags, content_type, created_ns, modified_ns, "
+                             "data_size, importance, tags_json) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
     sqlite3_stmt *stmt = NULL;
     int           rc   = sqlite3_prepare_v2(db_handle->db, upsert_sql, -1, &stmt, NULL);
@@ -161,7 +166,14 @@ agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t *db_han
     sqlite3_bind_int64(stmt, 5, (sqlite3_int64) meta->last_access);
     sqlite3_bind_text(stmt, 6, meta->source, -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 7, meta->trace_id, -1, SQLITE_STATIC);
+    /* tags 列：与 tags_json 同值（数组形式 tags[] 的序列化由调用方负责，此处保持兼容）*/
     sqlite3_bind_text(stmt, 8, meta->tags_json, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 9, meta->content_type, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(stmt, 10, (sqlite3_int64) meta->created_ns);
+    sqlite3_bind_int64(stmt, 11, (sqlite3_int64) meta->modified_ns);
+    sqlite3_bind_int64(stmt, 12, (sqlite3_int64) meta->data_size);
+    sqlite3_bind_double(stmt, 13, meta->importance);
+    sqlite3_bind_text(stmt, 14, meta->tags_json, -1, SQLITE_STATIC);
 
     rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
@@ -182,116 +194,11 @@ agentos_error_t agentos_raw_metadata_db_get(agentos_raw_metadata_db_t *db_handle
                                             const char                *record_id,
                                             agentos_raw_metadata_t   **out_meta)
 {
-
-    if (!db_handle || !record_id || !out_meta)
-    {
-        LOG_ERROR("agentos_raw_metadata_db_get: NULL parameter (db_handle=%p, record_id=%p, out_meta=%p)",
-                  (void*)db_handle, (const void*)record_id, (void*)out_meta);
-        return AGENTOS_EINVAL;
-    }
-
-    agentos_mutex_lock(db_handle->lock);
-
-    const char *select_sql = "SELECT timestamp, data_len, access_count, last_access, source, trace_id, tags "
-                             "FROM raw_metadata WHERE record_id = ?;";
-
-    sqlite3_stmt *stmt = NULL;
-    int           rc   = sqlite3_prepare_v2(db_handle->db, select_sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK)
-    {
-        LOG_ERROR("agentos_raw_metadata_db_get: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
-                  record_id, rc, sqlite3_errmsg(db_handle->db));
-        agentos_mutex_unlock(db_handle->lock);
-        return AGENTOS_EIO;
-    }
-
-    sqlite3_bind_text(stmt, 1, record_id, -1, SQLITE_STATIC);
-
-    rc = sqlite3_step(stmt);
-    if (rc != SQLITE_ROW)
-    {
-        LOG_WARN("agentos_raw_metadata_db_get: record not found (record_id=%s, rc=%d)", record_id, rc);
-        sqlite3_finalize(stmt);
-        agentos_mutex_unlock(db_handle->lock);
-        return AGENTOS_ENOENT;
-    }
-
-    agentos_raw_metadata_t *meta = (agentos_raw_metadata_t *) AGENTOS_MALLOC(sizeof(agentos_raw_metadata_t));
-    if (!meta)
-    {
-        LOG_ERROR("agentos_raw_metadata_db_get: allocation failed for meta (record_id=%s)", record_id);
-        sqlite3_finalize(stmt);
-        agentos_mutex_unlock(db_handle->lock);
-        return AGENTOS_ENOMEM;
-    }
-    AGENTOS_MEMSET(meta, 0, sizeof(agentos_raw_metadata_t));
-
-    meta->record_id = AGENTOS_STRDUP(record_id);
-    if (!meta->record_id)
-    {
-        AGENTOS_FREE(meta);
-        sqlite3_finalize(stmt);
-        agentos_mutex_unlock(db_handle->lock);
-        return AGENTOS_ENOMEM;
-    }
-    meta->timestamp             = (uint64_t) sqlite3_column_int64(stmt, 0);
-    meta->data_len              = (uint32_t) sqlite3_column_int(stmt, 1);
-    meta->access_count          = (uint32_t) sqlite3_column_int(stmt, 2);
-    meta->last_access           = (uint64_t) sqlite3_column_int64(stmt, 3);
-    const unsigned char *source = sqlite3_column_text(stmt, 4);
-    if (source)
-    {
-        meta->source = AGENTOS_STRDUP((const char *) source);
-        if (!meta->source)
-        {
-            if (meta->record_id)
-                AGENTOS_FREE(meta->record_id);
-            AGENTOS_FREE(meta);
-            sqlite3_finalize(stmt);
-            agentos_mutex_unlock(db_handle->lock);
-            return AGENTOS_ENOMEM;
-        }
-    }
-    const unsigned char *trace = sqlite3_column_text(stmt, 5);
-    if (trace)
-    {
-        meta->trace_id = AGENTOS_STRDUP((const char *) trace);
-        if (!meta->trace_id)
-        {
-            if (meta->source)
-                AGENTOS_FREE(meta->source);
-            if (meta->record_id)
-                AGENTOS_FREE(meta->record_id);
-            AGENTOS_FREE(meta);
-            sqlite3_finalize(stmt);
-            agentos_mutex_unlock(db_handle->lock);
-            return AGENTOS_ENOMEM;
-        }
-    }
-    const unsigned char *tags = sqlite3_column_text(stmt, 6);
-    if (tags)
-    {
-        meta->tags_json = AGENTOS_STRDUP((const char *) tags);
-        if (!meta->tags_json)
-        {
-            if (meta->trace_id)
-                AGENTOS_FREE(meta->trace_id);
-            if (meta->source)
-                AGENTOS_FREE(meta->source);
-            if (meta->record_id)
-                AGENTOS_FREE(meta->record_id);
-            AGENTOS_FREE(meta);
-            sqlite3_finalize(stmt);
-            agentos_mutex_unlock(db_handle->lock);
-            return AGENTOS_ENOMEM;
-        }
-    }
-
-    sqlite3_finalize(stmt);
-    agentos_mutex_unlock(db_handle->lock);
-
-    *out_meta = meta;
-    return AGENTOS_SUCCESS;
+    /* 零债务修复：get 与 query 语义等价（按 record_id 检索完整元数据）。
+     * 历史实现仅 SELECT 7 列（简化），未读 content_type/created_ns/modified_ns/
+     * data_size/importance/tags_json，与 query 的 13 列完整读取不一致。
+     * 统一委托至 query，消除重复实现与字段缺失缺陷。*/
+    return agentos_raw_metadata_db_query(db_handle, record_id, out_meta);
 }
 
 /**

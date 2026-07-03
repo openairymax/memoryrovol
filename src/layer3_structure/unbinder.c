@@ -48,7 +48,7 @@ void agentos_unbinder_destroy(agentos_unbinder_t *unbinder)
     if (!unbinder)
         return;
     if (unbinder->lock)
-        agentos_mutex_destroy(unbinder->lock);
+        agentos_mutex_free(unbinder->lock);
     AGENTOS_FREE(unbinder);
 }
 

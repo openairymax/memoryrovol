@@ -201,6 +201,40 @@ extern "C"
                                                 char                    ***out_rules,
                                                 size_t                    *out_count);
 
+    /* ==================== L3 结构层公共 API ==================== */
+
+    /**
+     * @brief 绑定实体到 L3 知识图谱并添加关系
+     * @param handle [in] 系统句柄（非 NULL）
+     * @param record_id [in] 记录/实体 ID（非 NULL），作为 KG 节点
+     * @param entity_type [in] 实体类型标签（可为 NULL，当前 KG 不持久化类型，
+     *                         仅供调用方语义标注；未来可扩展为节点元数据）
+     * @param relations_json [in] 关系 JSON 数组（可为 NULL 或空数组，表示仅注册实体）。
+     *         格式：[{"to":"rec_002","type":"BEFORE","weight":0.8}, ...]
+     *         type 取值：BEFORE/AFTER/CAUSES/ENABLED_BY/MEMBERS_OF/SIMILAR_TO
+     *         weight 范围 [0.0, 1.0]，缺省 1.0
+     * @threadsafe 是（内部使用 KG 锁）
+     * @return agentos_error_t；OSS 模式（L3 未编译）返回 AGENTOS_ENOTSUP
+     */
+    agentos_error_t agentos_memoryrov_l3_bind_entity(agentos_memoryrov_handle_t *handle,
+                                                     const char                 *record_id,
+                                                     const char                 *entity_type,
+                                                     const char                 *relations_json);
+
+    /**
+     * @brief 查询实体在 L3 知识图谱中的所有关联实体
+     * @param handle [in] 系统句柄（非 NULL）
+     * @param entity_id [in] 实体 ID（非 NULL）
+     * @param out_json [out] 输出 JSON 数组字符串（如 ["rec_002","rec_003"]），
+     *         需调用者通过 AGENTOS_FREE 释放
+     * @threadsafe 是（内部使用 KG 锁）
+     * @return agentos_error_t；实体不存在返回 AGENTOS_ENOENT；
+     *         OSS 模式（L3 未编译）返回 AGENTOS_ENOTSUP
+     */
+    agentos_error_t agentos_memoryrov_l3_query_relations(agentos_memoryrov_handle_t *handle,
+                                                         const char                 *entity_id,
+                                                         char                      **out_json);
+
 #ifdef __cplusplus
 }
 #endif

@@ -433,7 +433,7 @@ void agentos_pattern_miner_destroy(agentos_layer4_pattern_t *miner)
         AGENTOS_FREE(miner->manager.pattern_storage_path);
 
     agentos_mutex_unlock(miner->lock);
-    agentos_mutex_destroy(miner->lock);
+    agentos_mutex_free(miner->lock);
     AGENTOS_FREE(miner);
 }
 

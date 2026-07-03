@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
     #include <direct.h>
+    #include <io.h>
     #include <windows.h>
     #define mkdir(path) _mkdir(path)
 #else
@@ -237,6 +238,36 @@ agentos_error_t layer1_raw_safe_write_file(const char *file_path,
                 continue;
             }
             AGENTOS_LOG_ERROR("layer1_raw_safe_write_file: failed to flush file (path=%s, attempt=%u/%u)", file_path, attempt + 1, actual_retries + 1);
+            return AGENTOS_EIO;
+        }
+
+        /* === C4 FIX: fsync 落盘，满足 ACC-DT10 耐久性要求 ===
+         * fflush 仅将用户态缓冲刷入内核，fsync 强制将页缓存写回物理介质，
+         * 确保崩溃后数据不丢失。失败时进入重试（与 fflush 一致）。 */
+        int sync_fd = fileno(fp);
+        if (sync_fd < 0)
+        {
+            fclose(fp);
+            AGENTOS_LOG_ERROR("layer1_raw_safe_write_file: fileno failed (path=%s, errno=%d)", file_path, errno);
+            return AGENTOS_EIO;
+        }
+
+#ifdef _WIN32
+        int sync_rc = _commit(sync_fd);
+#else
+        int sync_rc = fsync(sync_fd);
+#endif
+        if (sync_rc != 0)
+        {
+            fclose(fp);
+            if (attempt < actual_retries)
+            {
+                delete_file_safely(file_path);
+                perform_exponential_backoff(attempt);
+                continue;
+            }
+            AGENTOS_LOG_ERROR("layer1_raw_safe_write_file: fsync/_commit failed (path=%s, errno=%d, attempt=%u/%u)",
+                              file_path, errno, attempt + 1, actual_retries + 1);
             return AGENTOS_EIO;
         }
 

@@ -99,7 +99,7 @@ void cross_layer_event_cleanup(void)
 
     if (saved_lock)
     {
-        agentos_mutex_destroy(saved_lock);
+        agentos_mutex_free(saved_lock);
     }
 }
 

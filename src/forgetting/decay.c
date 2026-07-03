@@ -180,7 +180,7 @@ agentos_error_t agentos_forgetting_create(const agentos_forgetting_config_t *man
     eng->adaptive = AGENTOS_CALLOC(1, sizeof(adaptive_state_t));
     if (!eng->adaptive)
     {
-        agentos_mutex_destroy(eng->lock);
+        agentos_mutex_free(eng->lock);
         AGENTOS_FREE(eng);
         return AGENTOS_ENOMEM;
     }
@@ -203,7 +203,7 @@ void agentos_forgetting_destroy(agentos_forgetting_engine_t *engine)
         AGENTOS_FREE(p);
     }
     if (engine->lock)
-        agentos_mutex_destroy(engine->lock);
+        agentos_mutex_free(engine->lock);
     AGENTOS_FREE(engine);
 }
 

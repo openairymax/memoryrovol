@@ -109,7 +109,7 @@ void memory_pool_destroy(memory_pool_t *pool)
     if (!pool)
         return;
     if (pool->lock)
-        agentos_mutex_destroy(pool->lock);
+        agentos_mutex_free(pool->lock);
     if (pool->pool_name)
         AGENTOS_FREE(pool->pool_name);
     if (pool->base_address)

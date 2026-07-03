@@ -118,7 +118,7 @@ static void shard_destroy(lru_cache_shard_t *shard)
 
     AGENTOS_FREE(shard->hash_table);
     if (shard->lock)
-        agentos_mutex_destroy(shard->lock);
+        agentos_mutex_free(shard->lock);
 }
 
 lru_cache_t *lru_cache_create(const char *name, uint64_t max_size, size_t hash_size)
@@ -481,6 +481,26 @@ void lru_cache_clear(lru_cache_t *cache)
 }
 
 /* === O14: 聚合统计：遍历所有分片汇总 === */
+
+uint64_t lru_cache_get_entry_count(lru_cache_t *cache)
+{
+    if (!cache)
+        return 0;
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < cache->num_shards; i++)
+        total += cache->shards[i].entry_count;
+    return total;
+}
+
+uint64_t lru_cache_get_current_size(lru_cache_t *cache)
+{
+    if (!cache)
+        return 0;
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < cache->num_shards; i++)
+        total += cache->shards[i].current_size;
+    return total;
+}
 
 uint64_t lru_cache_get_hit_count(lru_cache_t *cache)
 {

@@ -93,7 +93,7 @@ agentos_sequence_encoder_t *agentos_sequence_encoder_create(agentos_binder_t *bi
         if (enc->position_vectors)
             AGENTOS_FREE(enc->position_vectors);
         if (enc->lock)
-            agentos_mutex_destroy(enc->lock);
+            agentos_mutex_free(enc->lock);
         AGENTOS_FREE(enc);
         return NULL;
     }
@@ -115,7 +115,7 @@ agentos_sequence_encoder_t *agentos_sequence_encoder_create(agentos_binder_t *bi
             for (size_t j = 0; j < i; j++)
                 AGENTOS_FREE(enc->position_vectors[j]);
             AGENTOS_FREE(enc->position_vectors);
-            agentos_mutex_destroy(enc->lock);
+            agentos_mutex_free(enc->lock);
             AGENTOS_FREE(enc);
             return NULL;
         }
@@ -137,7 +137,7 @@ void agentos_sequence_encoder_destroy(agentos_sequence_encoder_t *enc)
         AGENTOS_FREE(enc->position_vectors);
     }
     if (enc->lock)
-        agentos_mutex_destroy(enc->lock);
+        agentos_mutex_free(enc->lock);
     AGENTOS_FREE(enc);
 }
 

@@ -56,9 +56,33 @@ extern "C"
     agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len);
 
     /**
-     * @brief 删除数据
+     * @brief 删除数据（软删除：rename .dat → .tombstone，保留原始数据）
+     *
+     * C3 持久化修复：删除后 read 返回 ENOENT、list_ids 不再列出该记录，
+     * 但物理数据保留为 .tombstone 以支持归档/审计/恢复。幂等：对已删除
+     * 记录再次调用返回 SUCCESS。需物理释放空间请用 agentos_layer1_raw_purge。
      */
     agentos_error_t agentos_layer1_raw_delete(agentos_layer1_raw_t *l1, const char *id);
+
+    /**
+     * @brief 查询记录是否已被软删除（tombstone 存在）
+     * @return AGENTOS_SUCCESS 表示已删除；AGENTOS_ENOENT 表示未删除或从未存在
+     */
+    agentos_error_t agentos_layer1_raw_is_deleted(agentos_layer1_raw_t *l1, const char *id);
+
+    /**
+     * @brief 物理清除记录（删除 .dat 与 .tombstone），释放磁盘空间
+     *
+     * 供归档/遗忘引擎在确认数据已安全归档后调用，以真正回收存储空间。
+     * @return AGENTOS_SUCCESS 至少删除了一个文件；AGENTOS_ENOENT 无任何文件存在
+     */
+    agentos_error_t agentos_layer1_raw_purge(agentos_layer1_raw_t *l1, const char *id);
+
+    /**
+     * @brief 获取 L1 原始卷的存储根路径（用于派生元数据 DB 等同域文件路径）
+     * @return 非 NULL 指针指向内部 storage_path（所有权归 L1 句柄，调用者不得释放）
+     */
+    const char *agentos_layer1_raw_get_storage_path(agentos_layer1_raw_t *l1);
 
     /**
      * @brief 列出所有ID

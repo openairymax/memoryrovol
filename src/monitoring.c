@@ -222,7 +222,7 @@ agentos_error_t agentos_monitoring_create(const char *monitoring_id, agentos_mon
         if (monitoring->metrics)
             monitoring_metrics_destroy(monitoring->metrics);
         if (monitoring->lock)
-            agentos_mutex_destroy(monitoring->lock);
+            agentos_mutex_free(monitoring->lock);
         AGENTOS_FREE(monitoring);
         return AGENTOS_ENOMEM;
     }
@@ -271,7 +271,7 @@ void agentos_monitoring_destroy(agentos_monitoring_t *monitoring)
     }
     if (monitoring->lock)
     {
-        agentos_mutex_destroy(monitoring->lock);
+        agentos_mutex_free(monitoring->lock);
     }
 
     AGENTOS_FREE(monitoring);

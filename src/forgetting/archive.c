@@ -131,10 +131,10 @@ agentos_error_t agentos_forgetting_archive(agentos_forgetting_engine_t *engine, 
         // 删除 L2 向量
         agentos_layer2_feature_remove(engine->layer2, record_ids[i]);
 
-        // 删除�?L1 记录
-        if (agentos_layer1_raw_delete(engine->layer1, record_ids[i]) != AGENTOS_SUCCESS)
+        // === C3 配套: 归档后物理清除 L1 记录（数据已安全写入归档文件，可释放磁盘空间）===
+        if (agentos_layer1_raw_purge(engine->layer1, record_ids[i]) != AGENTOS_SUCCESS)
         {
-            AGENTOS_LOG_WARN("Failed to delete L1 record %s after archiving", record_ids[i]);
+            AGENTOS_LOG_WARN("Failed to purge L1 record %s after archiving", record_ids[i]);
         }
     }
 

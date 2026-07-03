@@ -22,8 +22,8 @@
  *   memoryrovol_l1_delete     → agentos_memoryrov_delete_raw
  *   memoryrovol_l2_index      → no-op（write_raw 内部自动触发 L2 嵌入）
  *   memoryrovol_l2_search     → agentos_memoryrov_query
- *   memoryrovol_l3_bind_entity    → ENOTSUP（L3 公共 API 未暴露，内部层）
- *   memoryrovol_l3_query_relations→ ENOTSUP
+ *   memoryrovol_l3_bind_entity    → agentos_memoryrov_l3_bind_entity（C2: KG 转调）
+ *   memoryrovol_l3_query_relations→ agentos_memoryrov_l3_query_relations（C2: KG 转调）
  *   memoryrovol_l4_evolve     → agentos_memoryrov_evolve
  *   memoryrovol_l4_forget     → agentos_memoryrov_forget
  *   memoryrovol_get_stats     → agentos_memoryrov_stats（签名适配）
@@ -136,23 +136,21 @@ int memoryrovol_l2_search(void *ctx, const char *query_text, uint32_t limit,
 int memoryrovol_l3_bind_entity(void *ctx, const char *record_id,
                                const char *entity_type, const char *relations_json)
 {
-    /* L3 结构层绑定在当前 MemoryRovol 公共 API 中未暴露（layer3_structure
-     * 为内部模块）。返回 ENOTSUP，bridge 可据此降级。后续版本若暴露 L3
-     * 公共 API，可在此转调。 */
-    (void)ctx;
-    (void)record_id;
-    (void)entity_type;
-    (void)relations_json;
-    return (int)AGENTOS_ENOTSUP;
+    /* C2: 转调 MemoryRovol 公共 L3 API。此前为 ENOTSUP 桩（layer3_structure
+     * 为内部模块，无公共包装）。现在 memoryrovol.h 暴露
+     * agentos_memoryrov_l3_bind_entity，内部转调 KG API，消除桩函数。 */
+    if (!ctx) return -1;
+    return (int)agentos_memoryrov_l3_bind_entity(
+        (agentos_memoryrov_handle_t *)ctx, record_id, entity_type, relations_json);
 }
 
 int memoryrovol_l3_query_relations(void *ctx, const char *entity_id,
                                    char **out_json)
 {
-    (void)ctx;
-    (void)entity_id;
-    if (out_json) *out_json = NULL;
-    return (int)AGENTOS_ENOTSUP;
+    /* C2: 转调 MemoryRovol 公共 L3 API。 */
+    if (!ctx) return -1;
+    return (int)agentos_memoryrov_l3_query_relations(
+        (agentos_memoryrov_handle_t *)ctx, entity_id, out_json);
 }
 
 /* ==================== L4: 模式识别/进化 ==================== */

@@ -119,7 +119,7 @@ void agentos_mounter_destroy(agentos_mounter_t *mounter)
         e = next;
     }
     agentos_mutex_unlock(mounter->lock);
-    agentos_mutex_destroy(mounter->lock);
+    agentos_mutex_free(mounter->lock);
     AGENTOS_FREE(mounter);
 }
 

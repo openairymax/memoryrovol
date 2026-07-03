@@ -69,7 +69,7 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
             AGENTOS_FREE(enc->role_predicate);
         if (enc->role_object)
             AGENTOS_FREE(enc->role_object);
-        agentos_mutex_destroy(enc->lock);
+        agentos_mutex_free(enc->lock);
         AGENTOS_FREE(enc);
         return NULL;
     }
@@ -85,7 +85,7 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
             AGENTOS_FREE(enc->role_subject);
             AGENTOS_FREE(enc->role_predicate);
             AGENTOS_FREE(enc->role_object);
-            agentos_mutex_destroy(enc->lock);
+            agentos_mutex_free(enc->lock);
             AGENTOS_FREE(enc);
             return NULL;
         }
@@ -100,7 +100,7 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
             AGENTOS_FREE(enc->role_subject);
             AGENTOS_FREE(enc->role_predicate);
             AGENTOS_FREE(enc->role_object);
-            agentos_mutex_destroy(enc->lock);
+            agentos_mutex_free(enc->lock);
             AGENTOS_FREE(enc);
             return NULL;
         }
@@ -121,7 +121,7 @@ void agentos_relation_encoder_destroy(agentos_relation_encoder_t *enc)
     if (enc->db_path)
         AGENTOS_FREE(enc->db_path);
     if (enc->lock)
-        agentos_mutex_destroy(enc->lock);
+        agentos_mutex_free(enc->lock);
     AGENTOS_FREE(enc);
 }
 

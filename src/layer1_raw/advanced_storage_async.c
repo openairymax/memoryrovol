@@ -52,7 +52,7 @@ async_operation_t *advanced_async_op_create(async_operation_type_t type,
         if (op->id)
             AGENTOS_FREE(op->id);
         if (op->lock)
-            agentos_mutex_destroy(op->lock);
+            agentos_mutex_free(op->lock);
         if (op->cond)
             agentos_condition_destroy(op->cond);
         AGENTOS_FREE(op);
@@ -67,7 +67,7 @@ async_operation_t *advanced_async_op_create(async_operation_type_t type,
         if (!op->input_data)
         {
             AGENTOS_FREE(op->id);
-            agentos_mutex_destroy(op->lock);
+            agentos_mutex_free(op->lock);
             agentos_condition_destroy(op->cond);
             AGENTOS_FREE(op);
             AGENTOS_LOG_ERROR("Failed to allocate async operation input data");
@@ -86,7 +86,7 @@ void advanced_async_op_destroy(async_operation_t *op)
         return;
 
     if (op->lock)
-        agentos_mutex_destroy(op->lock);
+        agentos_mutex_free(op->lock);
     if (op->cond)
         agentos_condition_destroy(op->cond);
 
@@ -167,7 +167,7 @@ advanced_async_queue_t *advanced_async_queue_create(size_t capacity)
     if (!queue->lock || !queue->not_empty || !queue->not_full)
     {
         if (queue->lock)
-            agentos_mutex_destroy(queue->lock);
+            agentos_mutex_free(queue->lock);
         if (queue->not_empty)
             agentos_condition_destroy(queue->not_empty);
         if (queue->not_full)
@@ -195,7 +195,7 @@ void advanced_async_queue_destroy(advanced_async_queue_t *queue)
     }
 
     if (queue->lock)
-        agentos_mutex_destroy(queue->lock);
+        agentos_mutex_free(queue->lock);
     if (queue->not_empty)
         agentos_condition_destroy(queue->not_empty);
     if (queue->not_full)

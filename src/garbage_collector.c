@@ -147,7 +147,7 @@ void gc_destroy(garbage_collector_t *gc)
     }
 
     agentos_mutex_unlock(gc->lock);
-    agentos_mutex_destroy(gc->lock);
+    agentos_mutex_free(gc->lock);
     AGENTOS_FREE(gc);
 }
 

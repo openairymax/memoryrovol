@@ -103,7 +103,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     if (!shard->cache)
     {
         AGENTOS_LOG_ERROR("create_shard: failed to create cache for shard %d", shard_id);
-        agentos_mutex_destroy(shard->stats_lock);
+        agentos_mutex_free(shard->stats_lock);
         AGENTOS_FREE(shard->base_path);
         AGENTOS_FREE(shard);
         return NULL;
@@ -115,7 +115,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
     {
         AGENTOS_LOG_ERROR("create_shard: failed to create async queue for shard %d", shard_id);
         advanced_cache_manager_destroy(shard->cache);
-        agentos_mutex_destroy(shard->stats_lock);
+        agentos_mutex_free(shard->stats_lock);
         AGENTOS_FREE(shard->base_path);
         AGENTOS_FREE(shard);
         return NULL;
@@ -128,7 +128,7 @@ static shard_manager_t *create_shard(int shard_id, const char *base_path)
         AGENTOS_LOG_ERROR("create_shard: failed to create L1 raw storage for shard %d (error=%d)", shard_id, err);
         advanced_async_queue_destroy(shard->async_queue);
         advanced_cache_manager_destroy(shard->cache);
-        agentos_mutex_destroy(shard->stats_lock);
+        agentos_mutex_free(shard->stats_lock);
         AGENTOS_FREE(shard->base_path);
         AGENTOS_FREE(shard);
         return NULL;
@@ -157,7 +157,7 @@ static void destroy_shard(shard_manager_t *shard)
     if (shard->base_path)
         AGENTOS_FREE(shard->base_path);
     if (shard->stats_lock)
-        agentos_mutex_destroy(shard->stats_lock);
+        agentos_mutex_free(shard->stats_lock);
 
     AGENTOS_FREE(shard);
 }
@@ -209,7 +209,7 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
         if (storage->storage_id)
             AGENTOS_FREE(storage->storage_id);
         if (storage->global_lock)
-            agentos_mutex_destroy(storage->global_lock);
+            agentos_mutex_free(storage->global_lock);
         AGENTOS_FREE(storage);
         return AGENTOS_ENOMEM;
     }
@@ -220,7 +220,7 @@ agentos_error_t agentos_advanced_storage_create(const char                  *sto
     {
         AGENTOS_LOG_ERROR("agentos_advanced_storage_create: failed to create default shard (storage_id=%s)", storage_id);
         AGENTOS_FREE(storage->storage_id);
-        agentos_mutex_destroy(storage->global_lock);
+        agentos_mutex_free(storage->global_lock);
         AGENTOS_FREE(storage);
         return AGENTOS_EINVAL;
     }
@@ -252,7 +252,7 @@ void agentos_advanced_storage_destroy(agentos_advanced_storage_t *storage)
     agentos_mutex_unlock(storage->global_lock);
 
     if (storage->global_lock)
-        agentos_mutex_destroy(storage->global_lock);
+        agentos_mutex_free(storage->global_lock);
     if (storage->storage_id)
         AGENTOS_FREE(storage->storage_id);
     AGENTOS_FREE(storage);

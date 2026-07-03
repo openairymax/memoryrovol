@@ -161,6 +161,79 @@ int test_l1_delete(void)
 }
 
 /**
+ * T4b: ACC-DT09 软删除 tombstone 完整语义验证
+ *
+ * 覆盖 C3 修复点：delete 改为 rename .dat → .tombstone 软删除。
+ * 验证项：删除后不可读、is_deleted 标记、幂等、list_ids 排除、
+ *         重新写入复活、purge 物理清除。
+ */
+int test_l1_tombstone(void)
+{
+    agentos_layer1_raw_t *l1 = create_test_l1();
+    TEST_ASSERT(l1 != NULL, "create L1 for tombstone test");
+
+    const char *id   = "tombstone_rec";
+    const char *data = "payload for tombstone test";
+
+    /* 1. 写入并确认可读 */
+    agentos_error_t err = agentos_layer1_raw_write(l1, id, data, strlen(data));
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "write should succeed");
+    TEST_ASSERT(agentos_layer1_raw_is_deleted(l1, id) == AGENTOS_ENOENT, "fresh record should not be deleted");
+
+    /* 2. 软删除：read 应失败，is_deleted 应为 SUCCESS */
+    err = agentos_layer1_raw_delete(l1, id);
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "soft delete should succeed");
+
+    void  *out_data = NULL;
+    size_t out_len  = 0;
+    err             = agentos_layer1_raw_read(l1, id, &out_data, &out_len);
+    TEST_ASSERT(err != AGENTOS_SUCCESS, "deleted record should not be readable");
+    TEST_ASSERT(agentos_layer1_raw_is_deleted(l1, id) == AGENTOS_SUCCESS, "deleted record should be marked deleted");
+
+    /* 3. 幂等：再次删除返回 SUCCESS */
+    err = agentos_layer1_raw_delete(l1, id);
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "delete should be idempotent");
+
+    /* 4. list_ids 不应包含已删除记录 */
+    char **ids   = NULL;
+    size_t count = 0;
+    agentos_layer1_raw_list_ids(l1, &ids, &count);
+    int found_deleted = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        if (strcmp(ids[i], id) == 0)
+            found_deleted = 1;
+    }
+    if (ids)
+        agentos_free_string_array(ids, count);
+    TEST_ASSERT(found_deleted == 0, "deleted record should not appear in list_ids");
+
+    /* 5. 重新写入复活：read 成功，is_deleted 为 ENOENT */
+    err = agentos_layer1_raw_write(l1, id, data, strlen(data));
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "resurrect write should succeed");
+    err = agentos_layer1_raw_read(l1, id, &out_data, &out_len);
+    TEST_ASSERT(err == AGENTOS_SUCCESS && out_len == strlen(data), "resurrected record should be readable");
+    TEST_ASSERT(agentos_layer1_raw_is_deleted(l1, id) == AGENTOS_ENOENT, "resurrected record should not be deleted");
+    if (out_data)
+        free(out_data);
+
+    /* 6. purge 物理清除：之后 read 失败且 is_deleted 为 ENOENT */
+    err = agentos_layer1_raw_delete(l1, id);
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "delete before purge");
+    err = agentos_layer1_raw_purge(l1, id);
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "purge should succeed");
+    TEST_ASSERT(agentos_layer1_raw_is_deleted(l1, id) == AGENTOS_ENOENT, "purged record should not be marked deleted");
+
+    /* 7. purge 不存在的记录返回 ENOENT */
+    err = agentos_layer1_raw_purge(l1, "never_existed");
+    TEST_ASSERT(err == AGENTOS_ENOENT, "purge non-existent should return ENOENT");
+
+    agentos_layer1_raw_destroy(l1);
+    TEST_PASS("l1_tombstone");
+    return 0;
+}
+
+/**
  * T5: 列出所有ID
  */
 int test_l1_list_ids(void)
@@ -372,6 +445,69 @@ int test_l1_bulk_operations(void)
     return 0;
 }
 
+/**
+ * T12: ACC-DT12 元数据 DB 文件持久化验证
+ *
+ * 覆盖 C8 修复点：元数据 DB 从 :memory: 改为文件路径，进程退出后元数据持久保留。
+ * 验证：写入元数据 → 关闭 DB（模拟进程退出）→ 重新打开同一文件（模拟重启）→ 元数据仍存在。
+ */
+int test_l1_metadata_persistence(void)
+{
+    agentos_layer1_raw_t *l1 = create_test_l1();
+    TEST_ASSERT(l1 != NULL, "create L1 for metadata persistence test");
+
+    /* 派生元数据 DB 文件路径（与 L1 同域，父目录已由 create_async 确保）*/
+    const char *storage_path = agentos_layer1_raw_get_storage_path(l1);
+    TEST_ASSERT(storage_path != NULL && *storage_path != '\0', "storage path should be available");
+    char meta_db_path[512];
+    snprintf(meta_db_path, sizeof(meta_db_path), "%s/metadata.db", storage_path);
+
+    /* 1. 第一次创建 DB 并写入元数据 */
+    agentos_raw_metadata_db_t *db1 = NULL;
+    agentos_error_t           err  = agentos_raw_metadata_db_create(meta_db_path, &db1);
+    TEST_ASSERT(err == AGENTOS_SUCCESS && db1 != NULL, "metadata db create should succeed");
+
+    agentos_raw_metadata_t meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.record_id    = (char *) "persist_test_001";
+    meta.source       = (char *) "unit_test";
+    meta.content_type = (char *) "text/plain";
+    meta.created_ns   = 1000000;
+    meta.modified_ns  = 1000001;
+    meta.data_size    = 42;
+    meta.data_len     = 42;
+    meta.importance   = 0.85;
+
+    err = agentos_raw_metadata_db_upsert(db1, &meta);
+    TEST_ASSERT(err == AGENTOS_SUCCESS, "metadata upsert should succeed");
+
+    /* 关闭 DB（模拟进程退出，文件应留存于磁盘）*/
+    agentos_raw_metadata_db_destroy(db1);
+
+    /* 2. 重新打开同一 DB 文件（模拟重启后重新加载）*/
+    agentos_raw_metadata_db_t *db2 = NULL;
+    err = agentos_raw_metadata_db_create(meta_db_path, &db2);
+    TEST_ASSERT(err == AGENTOS_SUCCESS && db2 != NULL, "metadata db reopen should succeed");
+
+    /* 3. 查询：元数据应仍存在（证明非 :memory:，已持久化到文件）*/
+    agentos_raw_metadata_t *out_meta = NULL;
+    err = agentos_raw_metadata_db_query(db2, "persist_test_001", &out_meta);
+    TEST_ASSERT(err == AGENTOS_SUCCESS && out_meta != NULL, "metadata should persist across reopen");
+    if (out_meta)
+    {
+        TEST_ASSERT(out_meta->record_id != NULL && strcmp(out_meta->record_id, "persist_test_001") == 0,
+                    "persisted record_id should match");
+        TEST_ASSERT(out_meta->data_size == 42, "persisted data_size should match");
+        TEST_ASSERT(out_meta->importance == 0.85, "persisted importance should match");
+        agentos_raw_metadata_free(out_meta);
+    }
+
+    agentos_raw_metadata_db_destroy(db2);
+    agentos_layer1_raw_destroy(l1);
+    TEST_PASS("l1_metadata_persistence");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -387,6 +523,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_l1_write_read);
     RUN_TEST(test_l1_overwrite);
     RUN_TEST(test_l1_delete);
+    RUN_TEST(test_l1_tombstone);
     RUN_TEST(test_l1_list_ids);
     RUN_TEST(test_l1_list_empty);
     RUN_TEST(test_l1_flush);
@@ -394,6 +531,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_l1_binary_data);
     RUN_TEST(test_l1_invalid_params);
     RUN_TEST(test_l1_bulk_operations);
+    RUN_TEST(test_l1_metadata_persistence);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);

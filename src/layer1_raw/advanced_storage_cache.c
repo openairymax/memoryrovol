@@ -100,7 +100,7 @@ void advanced_cache_entry_destroy(cache_entry_t *entry)
 
     if (entry->lock)
     {
-        agentos_mutex_destroy(entry->lock);
+        agentos_mutex_free(entry->lock);
     }
 
     if (entry->id)
@@ -137,7 +137,7 @@ cache_manager_t *advanced_cache_manager_create(size_t max_memory)
     if (!cache->lock || !cache->evict_cond)
     {
         if (cache->lock)
-            agentos_mutex_destroy(cache->lock);
+            agentos_mutex_free(cache->lock);
         if (cache->evict_cond)
             agentos_condition_destroy(cache->evict_cond);
         AGENTOS_FREE(cache);
@@ -165,7 +165,7 @@ void advanced_cache_manager_destroy(cache_manager_t *cache)
     advanced_cache_evict_lru(cache, SIZE_MAX);
 
     if (cache->lock)
-        agentos_mutex_destroy(cache->lock);
+        agentos_mutex_free(cache->lock);
     if (cache->evict_cond)
         agentos_condition_destroy(cache->evict_cond);
 

@@ -439,7 +439,7 @@ void agentos_memory_swap_destroy(agentos_memory_swap_manager_t *manager)
     AGENTOS_FREE(manager->tier_states);
     agentos_mutex_unlock(manager->lock);
 
-    agentos_mutex_destroy(manager->lock);
+    agentos_mutex_free(manager->lock);
     AGENTOS_FREE(manager);
 }
 

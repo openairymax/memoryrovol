@@ -77,7 +77,7 @@ void agentos_attractor_network_destroy(agentos_attractor_network_t *net)
     if (!net)
         return;
     if (net->lock)
-        agentos_mutex_destroy(net->lock);
+        agentos_mutex_free(net->lock);
     AGENTOS_FREE(net);
 }
 

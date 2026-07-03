@@ -143,7 +143,7 @@ void agentos_retrieval_cache_destroy(agentos_retrieval_cache_t *cache)
     /* O10: 释放哈希表 */
     AGENTOS_FREE(cache->ht_nodes);
     agentos_mutex_unlock(cache->lock);
-    agentos_mutex_destroy(cache->lock);
+    agentos_mutex_free(cache->lock);
     AGENTOS_FREE(cache);
 }
 

@@ -24,6 +24,7 @@ extern "C"
         char *index_path;           /**< L2索引持久化路径 */
         char *relation_db_path;     /**< L3关系数据库路径 */
         char *pattern_storage_path; /**< L4 模式存储路径 */
+        char *metadata_db_path;     /**< L1元数据数据库路径（C8：默认 <raw_storage_path>/metadata.db）*/
 
         /* 模型配置 */
         char *embedding_model; /**< 嵌入模型名称 */

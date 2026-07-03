@@ -101,7 +101,7 @@ void agentos_rule_generator_destroy(agentos_rule_generator_t *gen)
     if (!gen)
         return;
     if (gen->lock)
-        agentos_mutex_destroy(gen->lock);
+        agentos_mutex_free(gen->lock);
     if (gen->system_prompt)
         AGENTOS_FREE(gen->system_prompt);
     AGENTOS_FREE(gen);
@@ -504,6 +504,6 @@ void agentos_pattern_matcher_destroy(agentos_pattern_matcher_t *matcher)
         AGENTOS_FREE(matcher->patterns);
     }
     if (matcher->lock)
-        agentos_mutex_destroy(matcher->lock);
+        agentos_mutex_free(matcher->lock);
     AGENTOS_FREE(matcher);
 }

@@ -130,7 +130,7 @@ void agentos_memory_optimizer_destroy(agentos_memory_optimizer_t *opt)
 
     if (opt->lock)
     {
-        agentos_mutex_destroy(opt->lock);
+        agentos_mutex_free(opt->lock);
     }
 
     if (opt->optimizer_id)

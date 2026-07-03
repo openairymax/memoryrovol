@@ -97,7 +97,7 @@ void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *ca
     if (!calc)
         return;
     if (calc->lock)
-        agentos_mutex_destroy(calc->lock);
+        agentos_mutex_free(calc->lock);
     AGENTOS_FREE(calc);
 }
 

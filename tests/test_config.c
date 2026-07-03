@@ -170,7 +170,7 @@ int test_config_load_valid_json(void)
 
     if (rc == AGENTOS_SUCCESS && cfg != NULL)
     {
-#ifdef HAVE_CJSON
+#ifdef AGENTOS_HAS_CJSON
         TEST_ASSERT(cfg->embedding_dim == 1024, "embedding_dim should be 1024");
         TEST_ASSERT(cfg->index_type == 2, "index_type should be 2");
         TEST_ASSERT(cfg->hnsw_m == 32, "hnsw_m should be 32");

@@ -254,7 +254,7 @@ agentos_error_t agentos_forgetting_prune(agentos_forgetting_engine_t *engine, ui
         {
             agentos_layer2_feature_remove(engine->layer2, candidate.id);
         }
-        if (agentos_layer1_raw_delete(engine->layer1, candidate.id) == AGENTOS_SUCCESS)
+        if (agentos_layer1_raw_purge(engine->layer1, candidate.id) == AGENTOS_SUCCESS)
         {
             pruned++;
         }

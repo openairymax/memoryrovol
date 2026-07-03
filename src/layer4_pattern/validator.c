@@ -49,7 +49,7 @@ void agentos_pattern_validator_destroy(agentos_pattern_validator_t *validator)
     if (!validator)
         return;
     if (validator->lock)
-        agentos_mutex_destroy(validator->lock);
+        agentos_mutex_free(validator->lock);
     AGENTOS_FREE(validator);
 }
 

@@ -41,6 +41,18 @@ extern void agentos_sleep_ms(unsigned int ms);
 #include <stdio.h>
 #include <string.h>
 
+/* === C8: 元数据 DB 文件路径持久化所需的目录创建 === */
+#include <errno.h>
+#ifdef _WIN32
+    #include <direct.h>
+    #include <sys/stat.h>
+    #define MEMORYROV_MKDIR_ONE(path) _mkdir(path)
+#else
+    #include <sys/stat.h>
+    #include <unistd.h>
+    #define MEMORYROV_MKDIR_ONE(path) mkdir(path, 0755)
+#endif
+
 /* === FIX F4: 前向声明 mounter 接口（实现在 src/retrieval/mount.c） === */
 typedef struct agentos_mounter agentos_mounter_t;
 extern agentos_error_t agentos_mounter_create(agentos_layer1_raw_t *layer1,
@@ -102,6 +114,110 @@ struct agentos_memoryrov_handle
 
 /* ==================== 公共接口实现 ==================== */
 
+/**
+ * @brief 确保文件路径的父目录存在（递归创建），C8 配套：metadata DB 文件路径持久化
+ *
+ * 截取最后一个分隔符之前的路径作为父目录，逐级 mkdir（EEXIST 静默忽略），
+ * 最终 stat 验证目录确实存在。支持 POSIX 与 Windows。
+ */
+static agentos_error_t ensure_parent_dir(const char *file_path)
+{
+    if (!file_path || !*file_path)
+        return AGENTOS_EINVAL;
+
+    char   tmp[512];
+    size_t len = strlen(file_path);
+    if (len >= sizeof(tmp))
+    {
+        AGENTOS_LOG_ERROR("ensure_parent_dir: path too long (len=%zu)", len);
+        return AGENTOS_ENAMETOOLONG;
+    }
+    snprintf(tmp, sizeof(tmp), "%s", file_path);
+
+    /* 找到最后一个路径分隔符，截断为父目录 */
+    char *last_sep = NULL;
+    for (char *p = tmp; *p; p++)
+    {
+        if (*p == '/' || *p == '\\')
+            last_sep = p;
+    }
+    if (!last_sep)
+        return AGENTOS_SUCCESS; /* 无父目录（相对当前目录）*/
+    *last_sep = '\0';
+    if (!*tmp)
+        return AGENTOS_SUCCESS; /* 根目录，已存在 */
+
+    /* 逐级递归 mkdir：遇到分隔符临时截断并创建该层级 */
+    for (char *p = tmp + 1; *p; p++)
+    {
+        if (*p == '/' || *p == '\\')
+        {
+            char save = *p;
+            *p        = '\0';
+            MEMORYROV_MKDIR_ONE(tmp);
+            *p        = save;
+        }
+    }
+    MEMORYROV_MKDIR_ONE(tmp);
+
+    struct stat st;
+    if (stat(tmp, &st) != 0 || !S_ISDIR(st.st_mode))
+    {
+        AGENTOS_LOG_ERROR("ensure_parent_dir: failed to create directory (path=%s, errno=%d)", tmp, errno);
+        return AGENTOS_EIO;
+    }
+    return AGENTOS_SUCCESS;
+}
+
+/**
+ * @brief 解析元数据 DB 路径（C8：优先 config，否则派生自 L1 存储路径），并确保父目录存在
+ *
+ * 替代原先硬编码的 ":memory:"，使元数据在进程退出后仍持久保留（ACC-DT12）。
+ * @return 非 NULL 路径（调用者须 AGENTOS_FREE）；NULL 表示失败
+ */
+static char *resolve_metadata_db_path(const char *config_metadata_db_path, agentos_layer1_raw_t *l1_raw)
+{
+    const char *base     = config_metadata_db_path;
+    char       *resolved = NULL;
+
+    if (base && *base)
+    {
+        resolved = AGENTOS_STRDUP(base);
+        if (!resolved)
+        {
+            AGENTOS_LOG_ERROR("resolve_metadata_db_path: AGENTOS_STRDUP failed for config path");
+            return NULL;
+        }
+    }
+    else
+    {
+        /* 派生自 L1 存储路径：<storage_path>/metadata.db（同域，便于备份/迁移）*/
+        const char *storage_path = agentos_layer1_raw_get_storage_path(l1_raw);
+        if (!storage_path || !*storage_path)
+        {
+            AGENTOS_LOG_ERROR("resolve_metadata_db_path: L1 storage path is empty");
+            return NULL;
+        }
+        size_t need = strlen(storage_path) + 32;
+        resolved = (char *) AGENTOS_MALLOC(need);
+        if (!resolved)
+        {
+            AGENTOS_LOG_ERROR("resolve_metadata_db_path: AGENTOS_MALLOC failed (need=%zu)", need);
+            return NULL;
+        }
+        snprintf(resolved, need, "%s/metadata.db", storage_path);
+    }
+
+    agentos_error_t dir_err = ensure_parent_dir(resolved);
+    if (dir_err != AGENTOS_SUCCESS)
+    {
+        AGENTOS_LOG_ERROR("resolve_metadata_db_path: ensure_parent_dir failed (path=%s, err=%d)", resolved, dir_err);
+        AGENTOS_FREE(resolved);
+        return NULL;
+    }
+    return resolved;
+}
+
 agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager,
                                        agentos_memoryrov_handle_t      **out_handle)
 {
@@ -115,6 +231,7 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
 
     const char *raw_path              = NULL;
     const char *idx_path              = NULL;
+    const char *metadata_db_path_cfg  = NULL; /* C8: config 提供的元数据 DB 路径 */
     const char *emb_model             = "default";
     uint32_t    dimension             = 768;
     uint32_t    index_type            = AGENTOS_INDEX_HNSW;
@@ -133,6 +250,8 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
             raw_path = manager->raw_storage_path;
         if (manager->index_path)
             idx_path = manager->index_path;
+        if (manager->metadata_db_path)
+            metadata_db_path_cfg = manager->metadata_db_path;
         if (manager->embedding_model)
             emb_model = manager->embedding_model;
         if (manager->embedding_dim > 0)
@@ -160,6 +279,15 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
     {
         AGENTOS_FREE(handle);
         return AGENTOS_ENOMEM;
+    }
+
+    /* === C8: 解析元数据 DB 文件路径（替代硬编码 ":memory:"，ACC-DT12 持久化）=== */
+    char *meta_db_path = resolve_metadata_db_path(metadata_db_path_cfg, handle->l1_raw);
+    if (!meta_db_path)
+    {
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return AGENTOS_EIO;
     }
 
     agentos_layer2_feature_config_t l2_config = {.index_path      = idx_path,
@@ -211,7 +339,9 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
         }
     }
 
-    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err = agentos_raw_metadata_db_create(meta_db_path, &handle->meta_db);
+    /* sqlite3_open 内部已复制路径，可立即释放，避免在后续错误路径中泄漏 */
+    AGENTOS_FREE(meta_db_path);
     if (err != AGENTOS_SUCCESS || !handle->meta_db)
     {
         agentos_rule_generator_destroy(handle->l4_pattern);
@@ -251,7 +381,9 @@ agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager
     handle->l3_struct  = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
-    err                = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    err                = agentos_raw_metadata_db_create(meta_db_path, &handle->meta_db);
+    /* sqlite3_open 内部已复制路径，可立即释放，避免在后续错误路径中泄漏 */
+    AGENTOS_FREE(meta_db_path);
     if (err != AGENTOS_SUCCESS || !handle->meta_db)
     {
         agentos_layer2_feature_destroy(handle->l2_feature);
@@ -367,7 +499,19 @@ agentos_memoryrov_handle_t *agentos_memoryrov_create(void)
         handle->l4_pattern = NULL;
     }
 
-    err = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    /* === C8: 解析元数据 DB 文件路径（无 config 时派生自 L1 存储路径，ACC-DT12 持久化）=== */
+    char *meta_db_path = resolve_metadata_db_path(NULL, handle->l1_raw);
+    if (!meta_db_path)
+    {
+        agentos_rule_generator_destroy(handle->l4_pattern);
+        agentos_knowledge_graph_destroy(handle->l3_struct);
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return NULL;
+    }
+    err = agentos_raw_metadata_db_create(meta_db_path, &handle->meta_db);
+    AGENTOS_FREE(meta_db_path); /* sqlite3_open 内部已复制路径 */
     if (err != AGENTOS_SUCCESS || !handle->meta_db)
     {
         agentos_rule_generator_destroy(handle->l4_pattern);
@@ -407,7 +551,17 @@ agentos_memoryrov_handle_t *agentos_memoryrov_create(void)
     handle->l3_struct  = NULL;
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
-    err                = agentos_raw_metadata_db_create(":memory:", &handle->meta_db);
+    /* === C8: 解析元数据 DB 文件路径（无 config 时派生自 L1 存储路径，ACC-DT12 持久化）=== */
+    char *meta_db_path = resolve_metadata_db_path(NULL, handle->l1_raw);
+    if (!meta_db_path)
+    {
+        agentos_layer2_feature_destroy(handle->l2_feature);
+        agentos_layer1_raw_destroy(handle->l1_raw);
+        AGENTOS_FREE(handle);
+        return NULL;
+    }
+    err                = agentos_raw_metadata_db_create(meta_db_path, &handle->meta_db);
+    AGENTOS_FREE(meta_db_path); /* sqlite3_open 内部已复制路径 */
     if (err != AGENTOS_SUCCESS || !handle->meta_db)
     {
         agentos_layer2_feature_destroy(handle->l2_feature);
@@ -486,7 +640,7 @@ void agentos_memoryrov_destroy(agentos_memoryrov_handle_t *handle)
     }
     if (handle->l4_rule_lock)
     {
-        agentos_mutex_destroy(handle->l4_rule_lock);
+        agentos_mutex_free(handle->l4_rule_lock);
     }
     /* === FIX F4: 销毁挂载器 === */
     if (handle->mounter)
@@ -1246,7 +1400,8 @@ agentos_error_t agentos_memoryrov_write_raw(
     *out_record_id = AGENTOS_STRDUP(id);
     if (!*out_record_id)
     {
-        agentos_layer1_raw_delete(handle->l1_raw, id);
+        /* === C3 配套: 事务回滚用 purge 物理清除，避免遗留 tombstone === */
+        agentos_layer1_raw_purge(handle->l1_raw, id);
         return AGENTOS_ENOMEM;
     }
 
@@ -1605,3 +1760,218 @@ agentos_error_t agentos_memoryrov_get_rules(agentos_memoryrov_handle_t *handle,
     return AGENTOS_SUCCESS;
 #endif
 }
+
+/* ==================== L3 结构层公共 API（C2: bridge 暴露 L3 bind_entity） ====================
+ *
+ * 此前 bridge 的 memoryrovol_l3_bind_entity / memoryrovol_l3_query_relations
+ * 返回 ENOTSUP 桩（layer3_structure 为内部模块，无公共包装从 handle 暴露）。
+ * 本节新增公共 API，内部转调 agentos_knowledge_graph_* KG API，消除桩函数。
+ */
+
+#ifndef MEMORYROVOL_OSS
+#ifdef AGENTOS_HAS_CJSON
+    #include <cjson/cJSON.h>
+#endif
+
+/* 关系类型字符串 → 枚举映射。未匹配时返回 AGENTOS_RELATION_ANY（调用方据weight建边）。 */
+static agentos_relation_type_t l3_parse_relation_type(const char *type_str)
+{
+    if (!type_str)
+        return AGENTOS_RELATION_ANY;
+    if (strcmp(type_str, "BEFORE") == 0)
+        return AGENTOS_RELATION_BEFORE;
+    if (strcmp(type_str, "AFTER") == 0)
+        return AGENTOS_RELATION_AFTER;
+    if (strcmp(type_str, "CAUSES") == 0)
+        return AGENTOS_RELATION_CAUSES;
+    if (strcmp(type_str, "ENABLED_BY") == 0)
+        return AGENTOS_RELATION_ENABLED_BY;
+    if (strcmp(type_str, "MEMBERS_OF") == 0)
+        return AGENTOS_RELATION_MEMBERS_OF;
+    if (strcmp(type_str, "SIMILAR_TO") == 0)
+        return AGENTOS_RELATION_SIMILAR_TO;
+    return AGENTOS_RELATION_ANY;
+}
+
+agentos_error_t agentos_memoryrov_l3_bind_entity(agentos_memoryrov_handle_t *handle,
+                                                 const char                 *record_id,
+                                                 const char                 *entity_type,
+                                                 const char                 *relations_json)
+{
+    if (!handle || !handle->initialized || !record_id)
+        return AGENTOS_EINVAL;
+
+    if (!handle->l3_struct)
+        return AGENTOS_ENOTSUP;
+
+    (void)entity_type; /* 当前 KG 无类型字段，保留供未来扩展 */
+
+    /* 1. 注册实体节点 */
+    agentos_error_t err = agentos_knowledge_graph_add_entity(handle->l3_struct, record_id);
+    if (err != AGENTOS_SUCCESS)
+    {
+        AGENTOS_LOG_WARN("l3_bind_entity: add_entity failed for '%s' (err=%d)", record_id, (int)err);
+        return err;
+    }
+
+    /* 2. 无关系 JSON 或为空 — 仅注册实体，成功返回 */
+    if (!relations_json || !relations_json[0])
+        return AGENTOS_SUCCESS;
+
+#ifdef AGENTOS_HAS_CJSON
+    cJSON *rels = cJSON_Parse(relations_json);
+    if (!rels)
+    {
+        AGENTOS_LOG_WARN("l3_bind_entity: relations_json parse failed for '%s' — "
+                         "entity registered but no relations added", record_id);
+        return AGENTOS_SUCCESS; /* 实体已注册，关系解析失败不回滚 */
+    }
+
+    if (!cJSON_IsArray(rels))
+    {
+        AGENTOS_LOG_WARN("l3_bind_entity: relations_json not an array for '%s'", record_id);
+        cJSON_Delete(rels);
+        return AGENTOS_SUCCESS;
+    }
+
+    int added = 0;
+    int failed = 0;
+    cJSON *item = NULL;
+    cJSON_ArrayForEach(item, rels)
+    {
+        cJSON *to_node = cJSON_GetObjectItem(item, "to");
+        cJSON *type_node = cJSON_GetObjectItem(item, "type");
+        cJSON *weight_node = cJSON_GetObjectItem(item, "weight");
+
+        if (!to_node || !cJSON_IsString(to_node) || !to_node->valuestring || !to_node->valuestring[0])
+        {
+            failed++;
+            continue;
+        }
+
+        const char *to_id = to_node->valuestring;
+        agentos_relation_type_t rel_type = AGENTOS_RELATION_ANY;
+        if (type_node && cJSON_IsString(type_node))
+            rel_type = l3_parse_relation_type(type_node->valuestring);
+
+        float weight = 1.0f;
+        if (weight_node && cJSON_IsNumber(weight_node))
+            weight = (float)weight_node->valuedouble;
+
+        /* 确保目标实体存在（KG 要求两端节点先注册） */
+        agentos_error_t add_err = agentos_knowledge_graph_add_entity(handle->l3_struct, to_id);
+        if (add_err != AGENTOS_SUCCESS && add_err != AGENTOS_EEXIST)
+        {
+            AGENTOS_LOG_DEBUG("l3_bind_entity: target add_entity '%s' failed (err=%d)", to_id, (int)add_err);
+            failed++;
+            continue;
+        }
+
+        agentos_error_t rel_err = agentos_knowledge_graph_add_relation(
+            handle->l3_struct, record_id, to_id, rel_type, weight);
+        if (rel_err == AGENTOS_SUCCESS)
+            added++;
+        else
+            failed++;
+    }
+
+    cJSON_Delete(rels);
+    AGENTOS_LOG_INFO("l3_bind_entity: '%s' registered, %d relations added, %d failed",
+                     record_id, added, failed);
+    return AGENTOS_SUCCESS;
+#else
+    /* 无 cJSON：实体已注册，但无法解析关系数组。记录警告但不失败
+     * （实体注册本身是有效操作）。 */
+    AGENTOS_LOG_WARN("l3_bind_entity: cJSON unavailable — entity '%s' registered "
+                     "but relations_json not parsed", record_id);
+    return AGENTOS_SUCCESS;
+#endif
+}
+
+agentos_error_t agentos_memoryrov_l3_query_relations(agentos_memoryrov_handle_t *handle,
+                                                     const char                 *entity_id,
+                                                     char                      **out_json)
+{
+    if (!handle || !handle->initialized || !entity_id || !out_json)
+        return AGENTOS_EINVAL;
+
+    *out_json = NULL;
+
+    if (!handle->l3_struct)
+        return AGENTOS_ENOTSUP;
+
+    char **related_ids = NULL;
+    size_t count = 0;
+    agentos_error_t err = agentos_knowledge_graph_query(
+        handle->l3_struct, entity_id, AGENTOS_RELATION_ANY, &related_ids, &count);
+
+    if (err == AGENTOS_ENOENT)
+    {
+        /* 实体不存在 — 返回空数组 JSON */
+        *out_json = AGENTOS_STRDUP("[]");
+        return AGENTOS_ENOENT;
+    }
+    if (err != AGENTOS_SUCCESS)
+        return err;
+
+    /* 构建 JSON 数组：["id1","id2",...]。先计算所需缓冲区大小。 */
+    size_t total_len = 4; /* "[]" + nul */
+    for (size_t i = 0; i < count; i++)
+    {
+        if (related_ids[i])
+            total_len += strlen(related_ids[i]) + 4; /* "..." + , */
+    }
+
+    char *buf = (char *)AGENTOS_MALLOC(total_len);
+    if (!buf)
+    {
+        for (size_t i = 0; i < count; i++)
+            AGENTOS_FREE(related_ids[i]);
+        AGENTOS_FREE(related_ids);
+        return AGENTOS_ENOMEM;
+    }
+
+    size_t pos = 0;
+    pos += snprintf(buf + pos, total_len - pos, "[");
+    for (size_t i = 0; i < count; i++)
+    {
+        if (!related_ids[i])
+            continue;
+        const char *sep = (pos > 1) ? "," : "";
+        pos += snprintf(buf + pos, total_len - pos, "%s\"%s\"", sep, related_ids[i]);
+    }
+    pos += snprintf(buf + pos, total_len - pos, "]");
+
+    /* 释放 KG query 输出 */
+    for (size_t i = 0; i < count; i++)
+        AGENTOS_FREE(related_ids[i]);
+    AGENTOS_FREE(related_ids);
+
+    *out_json = buf;
+    return AGENTOS_SUCCESS;
+}
+#else
+/* OSS 模式：L3 未编译，返回 ENOTSUP */
+agentos_error_t agentos_memoryrov_l3_bind_entity(agentos_memoryrov_handle_t *handle,
+                                                 const char                 *record_id,
+                                                 const char                 *entity_type,
+                                                 const char                 *relations_json)
+{
+    (void)handle;
+    (void)record_id;
+    (void)entity_type;
+    (void)relations_json;
+    return AGENTOS_ENOTSUP;
+}
+
+agentos_error_t agentos_memoryrov_l3_query_relations(agentos_memoryrov_handle_t *handle,
+                                                     const char                 *entity_id,
+                                                     char                      **out_json)
+{
+    (void)handle;
+    (void)entity_id;
+    if (out_json)
+        *out_json = NULL;
+    return AGENTOS_ENOTSUP;
+}
+#endif

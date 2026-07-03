@@ -55,10 +55,10 @@ int test_lru_create_destroy(void)
     lru_cache_t *cache = lru_cache_create("test_cache", 1024, 64);
     TEST_ASSERT(cache != NULL, "cache should be created");
     TEST_ASSERT(cache->max_size == 1024, "max_size should be 1024");
-    TEST_ASSERT(cache->current_size == 0, "initial current_size should be 0");
-    TEST_ASSERT(cache->entry_count == 0, "initial entry_count should be 0");
-    TEST_ASSERT(cache->hit_count == 0, "initial hit_count should be 0");
-    TEST_ASSERT(cache->miss_count == 0, "initial miss_count should be 0");
+    TEST_ASSERT(lru_cache_get_current_size(cache) == 0, "initial current_size should be 0");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) == 0, "initial entry_count should be 0");
+    TEST_ASSERT(lru_cache_get_hit_count(cache) == 0, "initial hit_count should be 0");
+    TEST_ASSERT(lru_cache_get_miss_count(cache) == 0, "initial miss_count should be 0");
 
     lru_cache_destroy(cache);
     TEST_PASS("lru_create_destroy");
@@ -78,14 +78,14 @@ int test_lru_put_get(void)
 
     int ret = lru_cache_put(cache, key, value, strlen(value) + 1, 3600);
     TEST_ASSERT(ret == 0, "put should succeed");
-    TEST_ASSERT(cache->entry_count == 1, "entry_count should be 1");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) == 1, "entry_count should be 1");
 
     size_t out_size = 0;
     void  *result   = lru_cache_get(cache, key, &out_size);
     TEST_ASSERT(result != NULL, "get should return value");
     TEST_ASSERT(out_size == strlen(value) + 1, "size should match");
     TEST_ASSERT(strcmp((const char *) result, value) == 0, "value content should match");
-    TEST_ASSERT(cache->hit_count == 1, "hit_count should be 1");
+    TEST_ASSERT(lru_cache_get_hit_count(cache) == 1, "hit_count should be 1");
 
     lru_cache_destroy(cache);
     TEST_PASS("lru_put_get");
@@ -102,7 +102,7 @@ int test_lru_miss(void)
     size_t out_size = 0;
     void  *result   = lru_cache_get(cache, "nonexistent", &out_size);
     TEST_ASSERT(result == NULL, "nonexistent key should return NULL");
-    TEST_ASSERT(cache->miss_count == 1, "miss_count should be 1");
+    TEST_ASSERT(lru_cache_get_miss_count(cache) == 1, "miss_count should be 1");
 
     double rate = lru_cache_get_hit_rate(cache);
     TEST_ASSERT(rate == 0.0, "hit_rate should be 0.0 after only misses");
@@ -124,7 +124,7 @@ int test_lru_remove(void)
 
     int ret = lru_cache_remove(cache, "key1");
     TEST_ASSERT(ret == 0, "remove should succeed");
-    TEST_ASSERT(cache->entry_count == 1, "entry_count should be 1 after remove");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) == 1, "entry_count should be 1 after remove");
 
     size_t out_size = 0;
     void  *result   = lru_cache_get(cache, "key1", &out_size);
@@ -152,11 +152,11 @@ int test_lru_clear(void)
         snprintf(val, sizeof(val), "val_%d", i);
         lru_cache_put(cache, key, val, strlen(val) + 1, 3600);
     }
-    TEST_ASSERT(cache->entry_count == 10, "should have 10 entries");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) == 10, "should have 10 entries");
 
     lru_cache_clear(cache);
-    TEST_ASSERT(cache->entry_count == 0, "entry_count should be 0 after clear");
-    TEST_ASSERT(cache->current_size == 0, "current_size should be 0 after clear");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) == 0, "entry_count should be 0 after clear");
+    TEST_ASSERT(lru_cache_get_current_size(cache) == 0, "current_size should be 0 after clear");
 
     size_t out_size = 0;
     void  *result   = lru_cache_get(cache, "key_5", &out_size);
@@ -183,7 +183,7 @@ int test_lru_eviction(void)
         lru_cache_put(cache, keys[i], val, strlen(val) + 1, 3600);
     }
 
-    TEST_ASSERT(cache->entry_count > 0, "cache should have entries");
+    TEST_ASSERT(lru_cache_get_entry_count(cache) > 0, "cache should have entries");
 
     lru_cache_destroy(cache);
     TEST_PASS("lru_eviction");
@@ -230,7 +230,7 @@ int test_lru_overwrite(void)
 {
     lru_cache_t *cache = lru_cache_create("test_overwrite", 4096, 64);
 
-    lru_cache_put(cache, "same_key", "original_value", 16, 3600);
+    lru_cache_put(cache, "same_key", "original_value", 15, 3600);
     lru_cache_put(cache, "same_key", "updated_value_new", 18, 3600);
 
     size_t out_size = 0;

@@ -241,7 +241,7 @@ void agentos_knowledge_graph_destroy(agentos_knowledge_graph_t *kg)
     }
 
     agentos_mutex_unlock(kg->mutex);
-    agentos_mutex_destroy(kg->mutex);
+    agentos_mutex_free(kg->mutex);
     AGENTOS_FREE(kg);
 }
 

@@ -56,15 +56,13 @@ extern "C"
         agentos_mutex_t *lock;
     } lru_cache_shard_t;
 
+    /* === 聚合统计通过 accessor 函数按需汇总各分片得到（O14 Lock Striping） ===
+     * 不在结构体中维护聚合计数器，避免分片间共享变量的数据竞争；
+     * 配置型字段(max_size/num_shards/default_ttl_seconds)在 create 时设定后只读。 */
     typedef struct lru_cache
     {
         char               *cache_name;
         uint64_t            max_size;
-        uint64_t            current_size;
-        uint64_t            entry_count;
-        uint64_t            hit_count;
-        uint64_t            miss_count;
-        uint64_t            evict_count;
         uint32_t            num_shards;
         uint32_t            default_ttl_seconds;
         lru_cache_shard_t  *shards;
@@ -76,6 +74,8 @@ extern "C"
     int      lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t size, uint32_t ttl_seconds);
     int      lru_cache_remove(lru_cache_t *cache, const char *key);
     void     lru_cache_clear(lru_cache_t *cache);
+    uint64_t lru_cache_get_entry_count(lru_cache_t *cache);
+    uint64_t lru_cache_get_current_size(lru_cache_t *cache);
     uint64_t lru_cache_get_hit_count(lru_cache_t *cache);
     uint64_t lru_cache_get_miss_count(lru_cache_t *cache);
     double   lru_cache_get_hit_rate(lru_cache_t *cache);

@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef HAVE_CJSON
+#ifdef AGENTOS_HAS_CJSON
     #include <cjson/cJSON.h>
 #endif
 
@@ -98,7 +98,7 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
         return err;
     }
 
-#ifdef HAVE_CJSON
+#ifdef AGENTOS_HAS_CJSON
     FILE *fp = fopen(file_path, "r");
     if (!fp)
     {
@@ -161,6 +161,14 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
         (*out_config)->index_path = AGENTOS_STRDUP(item->valuestring);
     }
 
+    /* === C8: 解析 metadata_db_path（元数据 DB 持久化路径）=== */
+    item = cJSON_GetObjectItem(root, "metadata_db_path");
+    if (item && cJSON_IsString(item))
+    {
+        AGENTOS_FREE((*out_config)->metadata_db_path);
+        (*out_config)->metadata_db_path = AGENTOS_STRDUP(item->valuestring);
+    }
+
     item = cJSON_GetObjectItem(root, "embedding_model");
     if (item && cJSON_IsString(item))
     {
@@ -215,9 +223,11 @@ void agentos_memoryrov_config_free(agentos_memoryrov_config_t *cfg)
     AGENTOS_FREE(cfg->index_path);
     AGENTOS_FREE(cfg->relation_db_path);
     AGENTOS_FREE(cfg->pattern_storage_path);
+    AGENTOS_FREE(cfg->metadata_db_path);
     AGENTOS_FREE(cfg->embedding_model);
     AGENTOS_FREE(cfg->llm_model);
     AGENTOS_MEMSET(cfg, 0, sizeof(agentos_memoryrov_config_t));
+    AGENTOS_FREE(cfg);
 }
 
 agentos_error_t agentos_memoryrov_config_default(agentos_memoryrov_config_t **out_config)

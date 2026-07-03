@@ -74,7 +74,7 @@ agentos_error_t agentos_clustering_engine_create(const char                   *m
     if (!eng->params)
     {
         AGENTOS_LOG_ERROR("agentos_clustering_engine_create: failed to allocate params");
-        agentos_mutex_destroy(eng->lock);
+        agentos_mutex_free(eng->lock);
         AGENTOS_FREE(eng);
         return AGENTOS_ENOMEM;
     }
@@ -95,7 +95,7 @@ void agentos_clustering_engine_destroy(agentos_clustering_engine_t *engine)
     if (engine->params)
         AGENTOS_FREE(engine->params);
     if (engine->lock)
-        agentos_mutex_destroy(engine->lock);
+        agentos_mutex_free(engine->lock);
     AGENTOS_FREE(engine);
 }
 
