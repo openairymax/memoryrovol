@@ -12,6 +12,7 @@
 #include "memoryrovol.h"
 #include "layer1_raw.h"
 #include "layer2_feature.h"
+#include "layer2_feature/embedder.h" /* P3.13: 直接测试嵌入器 API */
 
 #include <math.h>
 #include <stdio.h>
@@ -416,6 +417,179 @@ int test_l2_bm25_multi_term(void)
     return 0;
 }
 
+/* ========== P3.13 专用测试：BM25+TF-IDF 嵌入器 API ========== */
+
+/**
+ * T6: ACC-DT11 — 默认嵌入类型为 BM25+TF-IDF（非 hash）
+ *
+ * 验证 ensure_initialized 后默认后端为 AGENTOS_EMBEDDER_BM25_TFIDF。
+ * 历史默认为 LOCAL（hash），P3.13 改为 BM25 以提供语义质量。
+ */
+int test_embedder_bm25_default_type(void)
+{
+    /* embed_ex 内部会调用 ensure_initialized；显式调用以隔离副作用 */
+    float *emb   = NULL;
+    size_t dim   = 0;
+    int degraded = -1;
+    agentos_error_t rc = agentos_embedder_embed_ex("initialize default embedder", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed_ex should succeed for default init");
+    TEST_ASSERT(degraded == 0, "Default BM25 backend should not be degraded");
+
+    agentos_embedder_type_t t = agentos_embedder_get_type();
+    TEST_ASSERT(t == AGENTOS_EMBEDDER_BM25_TFIDF,
+                "Default embedder type must be BM25_TFIDF (ACC-DT11), got hash/other");
+
+    if (emb)
+        free(emb);
+    TEST_PASS("embedder_bm25_default_type (ACC-DT11)");
+    return 0;
+}
+
+/**
+ * T7: BM25 嵌入非零 + L2 归一化验证
+ *
+ * 验证 BM25+TF-IDF 嵌入向量：(1) 至少一个非零分量；(2) L2 范数 ≈ 1.0。
+ * L2 归一化是 BM25 后端的核心契约，确保余弦相似度计算有效。
+ */
+int test_embedder_bm25_l2_normalized(void)
+{
+    /* 确保 BM25 类型（前面测试可能切换过类型）*/
+    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+
+    float *emb = NULL;
+    size_t dim = 0;
+    agentos_error_t rc = agentos_embedder_embed_ex(
+        "machine learning neural network deep learning model training", &emb, &dim, NULL);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "BM25 embed should succeed");
+    TEST_ASSERT(dim > 0, "BM25 embedding dimension must be > 0");
+    TEST_ASSERT(emb != NULL, "BM25 embedding pointer must not be NULL");
+
+    /* 至少一个非零分量（BM25 对非空文本必产生非零向量）*/
+    int has_nonzero = 0;
+    float norm_sq = 0.0f;
+    for (size_t i = 0; i < dim; i++)
+    {
+        if (emb[i] != 0.0f)
+            has_nonzero = 1;
+        norm_sq += emb[i] * emb[i];
+    }
+    TEST_ASSERT(has_nonzero, "BM25 embedding must have at least one non-zero component");
+
+    /* L2 范数 ≈ 1.0（容差 1e-4）*/
+    float norm = sqrtf(norm_sq);
+    printf("  INFO: BM25 L2 norm = %.6f (dim=%zu, target=1.0)\n", (double) norm, dim);
+    TEST_ASSERT(fabsf(norm - 1.0f) < 1e-4f, "BM25 embedding must be L2-normalized");
+
+    if (emb)
+        free(emb);
+    TEST_PASS("embedder_bm25_l2_normalized");
+    return 0;
+}
+
+/**
+ * T8: BM25 语义相似度验证
+ *
+ * 验证相似文本的余弦相似度高于不相似文本。
+ * BM25+TF-IDF 字符 n-gram + IDF 加权应能区分主题差异。
+ */
+int test_embedder_bm25_semantic_similarity(void)
+{
+    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+
+    /* 三段文本：两段 ML 主题相近，一段 CV 主题不同 */
+    const char *ml_a = "machine learning model training with neural networks";
+    const char *ml_b = "deep learning neural network training for prediction";
+    const char *cv   = "computer vision image recognition object detection";
+
+    float *e_a = NULL, *e_b = NULL, *e_c = NULL;
+    size_t dim_a = 0, dim_b = 0, dim_c = 0;
+    agentos_error_t rc;
+
+    rc = agentos_embedder_embed_ex(ml_a, &e_a, &dim_a, NULL);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed ml_a should succeed");
+    rc = agentos_embedder_embed_ex(ml_b, &e_b, &dim_b, NULL);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed ml_b should succeed");
+    rc = agentos_embedder_embed_ex(cv, &e_c, &dim_c, NULL);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed cv should succeed");
+
+    TEST_ASSERT(dim_a == dim_b && dim_b == dim_c, "All embeddings must share dimension");
+
+    /* 余弦相似度（已 L2 归一化，等价于点积）*/
+    float sim_ml = 0.0f, sim_cv = 0.0f;
+    for (size_t i = 0; i < dim_a; i++)
+    {
+        sim_ml += e_a[i] * e_b[i];
+        sim_cv += e_a[i] * e_c[i];
+    }
+    printf("  INFO: cos(ml_a, ml_b) = %.6f  cos(ml_a, cv) = %.6f\n",
+           (double) sim_ml, (double) sim_cv);
+    TEST_ASSERT(sim_ml > sim_cv,
+                "Similar texts (ml_a vs ml_b) must have higher cosine similarity than dissimilar (ml_a vs cv)");
+
+    if (e_a) free(e_a);
+    if (e_b) free(e_b);
+    if (e_c) free(e_c);
+    TEST_PASS("embedder_bm25_semantic_similarity");
+    return 0;
+}
+
+/**
+ * T9: ACC-DT14 — degraded 降级标记验证
+ *
+ * 验证两种路径：
+ *   (a) BM25 正常路径：degraded = 0
+ *   (b) 主后端失败 → hash 降级：degraded = 1
+ *
+ * degraded=1 通过设置 OPENAI 后端 + 无效 URL（127.0.0.1:1 立即连接拒绝）
+ * 确定性触发 curl 失败 → 回退到 hash（degraded=1）。
+ * 连接被拒绝在 Linux 上是同步且毫秒级返回，无超时风险。
+ */
+int test_embedder_degraded_flag(void)
+{
+    /* (a) BM25 正常路径：degraded 必须为 0 */
+    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+    float *emb = NULL;
+    size_t dim = 0;
+    int degraded = -1;
+    agentos_error_t rc = agentos_embedder_embed_ex("test bm25 normal path", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "BM25 normal path should succeed");
+    TEST_ASSERT(degraded == 0, "BM25 normal path must set degraded=0 (ACC-DT14)");
+    if (emb)
+    {
+        free(emb);
+        emb = NULL;
+    }
+
+    /* (b) 主后端失败 → hash 降级：degraded 必须为 1
+     * 使用 OPENAI 后端 + base_url=127.0.0.1:1（连接被拒绝，无网络依赖、无超时）*/
+    agentos_embedder_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.type             = AGENTOS_EMBEDDER_OPENAI;
+    cfg.api_key          = "dummy-key";
+    cfg.base_url         = "http://127.0.0.1:1"; /* 端口 1 通常拒绝连接，毫秒级失败 */
+    cfg.dimension        = 384;
+    cfg.enable_fallback  = 1; /* 必须启用降级才会回退到 hash */
+    cfg.timeout_sec      = 5.0f;
+    rc = agentos_embedder_init_ex(&cfg);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "init_ex with OPENAI + invalid URL should succeed");
+
+    degraded = -1;
+    rc = agentos_embedder_embed_ex("trigger fallback via connection refused", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTOS_SUCCESS, "Fallback path should still return success (hash result)");
+    TEST_ASSERT(degraded == 1, "Hash fallback must set degraded=1 (ACC-DT14)");
+    if (emb)
+    {
+        free(emb);
+        emb = NULL;
+    }
+
+    /* 恢复默认 BM25 后端，避免污染后续测试 */
+    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+
+    TEST_PASS("embedder_degraded_flag (ACC-DT14)");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -433,6 +607,11 @@ int main(int argc, char **argv)
     RUN_TEST(test_l2_embedding_recall);
     RUN_TEST(test_l2_bm25_precision);
     RUN_TEST(test_l2_bm25_multi_term);
+    /* P3.13: BM25+TF-IDF 嵌入器 API 专用测试 */
+    RUN_TEST(test_embedder_bm25_default_type);      /* ACC-DT11 */
+    RUN_TEST(test_embedder_bm25_l2_normalized);
+    RUN_TEST(test_embedder_bm25_semantic_similarity);
+    RUN_TEST(test_embedder_degraded_flag);          /* ACC-DT14 */
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);

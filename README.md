@@ -190,6 +190,6 @@ if (handle) {
 
 ## 📝 许可证
 
-本项目采用 Apache License 2.0 许可证。详见 [LICENSE](LICENSE) 文件。
+本项目采用 **AGPL v3 + Apache 2.0** 双许可证（SPDX: `AGPL-3.0-or-later OR Apache-2.0`）。详见 [LICENSE](LICENSE) 文件。
 
 © 2026 SPHARX Ltd. All Rights Reserved.
