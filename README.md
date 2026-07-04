@@ -190,6 +190,8 @@ if (handle) {
 
 ## 📝 许可证
 
-本项目采用 **AGPL v3 + Apache 2.0** 双许可证（SPDX: `AGPL-3.0-or-later OR Apache-2.0`）。详见 [LICENSE](LICENSE) 文件。
+本项目为 **SPHARX Ltd. 独立闭源商业软件**，采用 SPHARX Ltd. 商业 EULA（`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`）治理。MemoryRovol 作为 Airymax 平台的独立商业模块，不纳入 OpenAirymax 主仓库的 AGPL v3 + Apache 2.0 双许可证体系。详见 [LICENSE](LICENSE) 文件。
+
+**授权层级**: Trial（30 天试用）/ Pro（单实例）/ Enterprise（多实例）/ Enterprise+（无限部署+优先支持）
 
 © 2026 SPHARX Ltd. All Rights Reserved.

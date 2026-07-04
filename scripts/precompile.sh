@@ -4,7 +4,7 @@
 #
 # Copyright (c) 2026 SPHARX. All Rights Reserved.
 # SPDX-FileCopyrightText: 2026 SPHARX.
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 #
 # 构建 MemoryRovol 预编译商业静态库（.a / .lib），用于外部客户交付。
 #
