@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_LAYER1_RAW_H
-#define AGENTOS_LAYER1_RAW_H
+#ifndef AGENTRT_LAYER1_RAW_H
+#define AGENTRT_LAYER1_RAW_H
 
-#include "agentos.h"
+#include "agentrt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,86 +20,86 @@ extern "C"
     /**
      * @brief L1 原始卷句柄
      */
-    typedef struct agentos_layer1_raw agentos_layer1_raw_t;
+    typedef struct agentrt_layer1_raw agentrt_layer1_raw_t;
 
     /**
      * @brief L1 配置
      */
-    typedef struct agentos_layer1_raw_config
+    typedef struct agentrt_layer1_raw_config
     {
         const char *storage_path;
         uint32_t    queue_size;
         uint32_t    async_workers;
-    } agentos_layer1_raw_config_t;
+    } agentrt_layer1_raw_config_t;
 
     /**
      * @brief 创建异步L1原始卷
      */
-    agentos_error_t agentos_layer1_raw_create_async(const char            *path,
+    agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
                                                     uint32_t               queue_size,
                                                     uint32_t               workers,
-                                                    agentos_layer1_raw_t **out);
+                                                    agentrt_layer1_raw_t **out);
 
     /**
      * @brief 销毁L1原始卷
      */
-    void agentos_layer1_raw_destroy(agentos_layer1_raw_t *l1);
+    void agentrt_layer1_raw_destroy(agentrt_layer1_raw_t *l1);
 
     /**
      * @brief 写入数据
      */
-    agentos_error_t agentos_layer1_raw_write(agentos_layer1_raw_t *l1, const char *id, const void *data, size_t len);
+    agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *id, const void *data, size_t len);
 
     /**
      * @brief 读取数据
      */
-    agentos_error_t agentos_layer1_raw_read(agentos_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len);
+    agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len);
 
     /**
      * @brief 删除数据（软删除：rename .dat → .tombstone，保留原始数据）
      *
      * C3 持久化修复：删除后 read 返回 ENOENT、list_ids 不再列出该记录，
      * 但物理数据保留为 .tombstone 以支持归档/审计/恢复。幂等：对已删除
-     * 记录再次调用返回 SUCCESS。需物理释放空间请用 agentos_layer1_raw_purge。
+     * 记录再次调用返回 SUCCESS。需物理释放空间请用 agentrt_layer1_raw_purge。
      */
-    agentos_error_t agentos_layer1_raw_delete(agentos_layer1_raw_t *l1, const char *id);
+    agentrt_error_t agentrt_layer1_raw_delete(agentrt_layer1_raw_t *l1, const char *id);
 
     /**
      * @brief 查询记录是否已被软删除（tombstone 存在）
-     * @return AGENTOS_SUCCESS 表示已删除；AGENTOS_ENOENT 表示未删除或从未存在
+     * @return AGENTRT_SUCCESS 表示已删除；AGENTRT_ENOENT 表示未删除或从未存在
      */
-    agentos_error_t agentos_layer1_raw_is_deleted(agentos_layer1_raw_t *l1, const char *id);
+    agentrt_error_t agentrt_layer1_raw_is_deleted(agentrt_layer1_raw_t *l1, const char *id);
 
     /**
      * @brief 物理清除记录（删除 .dat 与 .tombstone），释放磁盘空间
      *
      * 供归档/遗忘引擎在确认数据已安全归档后调用，以真正回收存储空间。
-     * @return AGENTOS_SUCCESS 至少删除了一个文件；AGENTOS_ENOENT 无任何文件存在
+     * @return AGENTRT_SUCCESS 至少删除了一个文件；AGENTRT_ENOENT 无任何文件存在
      */
-    agentos_error_t agentos_layer1_raw_purge(agentos_layer1_raw_t *l1, const char *id);
+    agentrt_error_t agentrt_layer1_raw_purge(agentrt_layer1_raw_t *l1, const char *id);
 
     /**
      * @brief 获取 L1 原始卷的存储根路径（用于派生元数据 DB 等同域文件路径）
      * @return 非 NULL 指针指向内部 storage_path（所有权归 L1 句柄，调用者不得释放）
      */
-    const char *agentos_layer1_raw_get_storage_path(agentos_layer1_raw_t *l1);
+    const char *agentrt_layer1_raw_get_storage_path(agentrt_layer1_raw_t *l1);
 
     /**
      * @brief 列出所有ID
      */
-    agentos_error_t agentos_layer1_raw_list_ids(agentos_layer1_raw_t *l1, char ***out_ids, size_t *out_count);
+    agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***out_ids, size_t *out_count);
 
     /**
      * @brief 刷新缓冲区
      */
-    agentos_error_t agentos_layer1_raw_flush(agentos_layer1_raw_t *l1, uint32_t timeout_ms);
+    agentrt_error_t agentrt_layer1_raw_flush(agentrt_layer1_raw_t *l1, uint32_t timeout_ms);
 
     /**
      * @brief 释放字符串数组
      */
-    void agentos_free_string_array(char **arr, size_t count);
+    void agentrt_free_string_array(char **arr, size_t count);
 
-    typedef struct agentos_raw_metadata
+    typedef struct agentrt_raw_metadata
     {
         char    *record_id;
         char    *source;
@@ -116,35 +116,35 @@ extern "C"
         char   **tags;
         size_t   tag_count;
         uint64_t timestamp;
-    } agentos_raw_metadata_t;
+    } agentrt_raw_metadata_t;
 
-    typedef struct agentos_raw_metadata_db agentos_raw_metadata_db_t;
+    typedef struct agentrt_raw_metadata_db agentrt_raw_metadata_db_t;
 
-    agentos_error_t agentos_raw_metadata_db_open(const char *path, agentos_raw_metadata_db_t **out_db);
+    agentrt_error_t agentrt_raw_metadata_db_open(const char *path, agentrt_raw_metadata_db_t **out_db);
 
-    void agentos_raw_metadata_db_close(agentos_raw_metadata_db_t *db_handle);
+    void agentrt_raw_metadata_db_close(agentrt_raw_metadata_db_t *db_handle);
 
-    agentos_error_t agentos_raw_metadata_db_upsert(agentos_raw_metadata_db_t    *db_handle,
-                                                   const agentos_raw_metadata_t *meta);
+    agentrt_error_t agentrt_raw_metadata_db_upsert(agentrt_raw_metadata_db_t    *db_handle,
+                                                   const agentrt_raw_metadata_t *meta);
 
-    agentos_error_t agentos_raw_metadata_db_query(agentos_raw_metadata_db_t *db_handle,
+    agentrt_error_t agentrt_raw_metadata_db_query(agentrt_raw_metadata_db_t *db_handle,
                                                   const char                *record_id,
-                                                  agentos_raw_metadata_t   **out_meta);
+                                                  agentrt_raw_metadata_t   **out_meta);
 
-    agentos_error_t agentos_raw_metadata_db_query_time(agentos_raw_metadata_db_t *db_handle,
+    agentrt_error_t agentrt_raw_metadata_db_query_time(agentrt_raw_metadata_db_t *db_handle,
                                                        uint64_t                   start_time,
                                                        uint64_t                   end_time,
                                                        char                    ***out_record_ids,
                                                        size_t                    *out_count);
 
-    void agentos_raw_metadata_free(agentos_raw_metadata_t *meta);
+    void agentrt_raw_metadata_free(agentrt_raw_metadata_t *meta);
 
-    agentos_error_t agentos_raw_metadata_db_create(const char *db_path, agentos_raw_metadata_db_t **out_db);
+    agentrt_error_t agentrt_raw_metadata_db_create(const char *db_path, agentrt_raw_metadata_db_t **out_db);
 
-    void agentos_raw_metadata_db_destroy(agentos_raw_metadata_db_t *db_handle);
+    void agentrt_raw_metadata_db_destroy(agentrt_raw_metadata_db_t *db_handle);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTOS_LAYER1_RAW_H */
+#endif /* AGENTRT_LAYER1_RAW_H */

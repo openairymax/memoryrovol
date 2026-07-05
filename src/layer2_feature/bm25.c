@@ -49,7 +49,7 @@ typedef struct
     size_t df;
 } bm25_df_entry_t;
 
-struct agentos_bm25_index
+struct agentrt_bm25_index
 {
     bm25_doc_t      *docs;
     size_t           doc_count;
@@ -61,50 +61,50 @@ struct agentos_bm25_index
     size_t           total_terms;
 };
 
-agentos_bm25_index_t *agentos_bm25_index_create(size_t capacity)
+agentrt_bm25_index_t *agentrt_bm25_index_create(size_t capacity)
 {
-    agentos_bm25_index_t *idx = AGENTOS_CALLOC(1, sizeof(agentos_bm25_index_t));
+    agentrt_bm25_index_t *idx = AGENTRT_CALLOC(1, sizeof(agentrt_bm25_index_t));
     if (!idx)
         return NULL;
 
     size_t cap = capacity > 0 ? capacity : 16;
-    idx->docs  = AGENTOS_CALLOC(cap, sizeof(bm25_doc_t));
+    idx->docs  = AGENTRT_CALLOC(cap, sizeof(bm25_doc_t));
     if (!idx->docs)
     {
-        AGENTOS_FREE(idx);
+        AGENTRT_FREE(idx);
         return NULL;
     }
     idx->doc_cap  = cap;
     idx->df_cap   = 64;
-    idx->df_table = AGENTOS_CALLOC(idx->df_cap, sizeof(bm25_df_entry_t));
+    idx->df_table = AGENTRT_CALLOC(idx->df_cap, sizeof(bm25_df_entry_t));
     if (!idx->df_table)
     {
-        AGENTOS_FREE(idx->docs);
-        AGENTOS_FREE(idx);
+        AGENTRT_FREE(idx->docs);
+        AGENTRT_FREE(idx);
         return NULL;
     }
     return idx;
 }
 
-void agentos_bm25_index_destroy(agentos_bm25_index_t *idx)
+void agentrt_bm25_index_destroy(agentrt_bm25_index_t *idx)
 {
     if (!idx)
         return;
     for (size_t i = 0; i < idx->doc_count; i++)
     {
-        AGENTOS_FREE(idx->docs[i].doc_id);
+        AGENTRT_FREE(idx->docs[i].doc_id);
         for (size_t j = 0; j < idx->docs[i].term_count; j++)
-            AGENTOS_FREE(idx->docs[i].terms[j].term);
-        AGENTOS_FREE(idx->docs[i].terms);
+            AGENTRT_FREE(idx->docs[i].terms[j].term);
+        AGENTRT_FREE(idx->docs[i].terms);
     }
-    AGENTOS_FREE(idx->docs);
+    AGENTRT_FREE(idx->docs);
     for (size_t i = 0; i < idx->df_count; i++)
-        AGENTOS_FREE(idx->df_table[i].term);
-    AGENTOS_FREE(idx->df_table);
-    AGENTOS_FREE(idx);
+        AGENTRT_FREE(idx->df_table[i].term);
+    AGENTRT_FREE(idx->df_table);
+    AGENTRT_FREE(idx);
 }
 
-static size_t bm25_find_df(agentos_bm25_index_t *idx, const char *term)
+static size_t bm25_find_df(agentrt_bm25_index_t *idx, const char *term)
 {
     for (size_t i = 0; i < idx->df_count; i++)
     {
@@ -114,7 +114,7 @@ static size_t bm25_find_df(agentos_bm25_index_t *idx, const char *term)
     return (size_t) -1;
 }
 
-static void bm25_update_df(agentos_bm25_index_t *idx, const char *term)
+static void bm25_update_df(agentrt_bm25_index_t *idx, const char *term)
 {
     size_t pos = bm25_find_df(idx, term);
     if (pos != (size_t) -1)
@@ -125,60 +125,60 @@ static void bm25_update_df(agentos_bm25_index_t *idx, const char *term)
     if (idx->df_count >= idx->df_cap)
     {
         idx->df_cap *= 2;
-        bm25_df_entry_t *new_tbl = AGENTOS_REALLOC(idx->df_table, idx->df_cap * sizeof(bm25_df_entry_t));
+        bm25_df_entry_t *new_tbl = AGENTRT_REALLOC(idx->df_table, idx->df_cap * sizeof(bm25_df_entry_t));
         if (!new_tbl)
             return;
         idx->df_table = new_tbl;
     }
-    idx->df_table[idx->df_count].term = AGENTOS_STRDUP(term);
+    idx->df_table[idx->df_count].term = AGENTRT_STRDUP(term);
     idx->df_table[idx->df_count].df   = 1;
     idx->df_count++;
 }
 
-int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, const char **terms, size_t term_count)
+int agentrt_bm25_index_add_doc(agentrt_bm25_index_t *idx, const char *doc_id, const char **terms, size_t term_count)
 {
     if (!idx)
     {
-        LOG_ERROR("agentos_bm25_index_add_doc: NULL index parameter");
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_bm25_index_add_doc: NULL index parameter");
+        return AGENTRT_EINVAL;
     }
     if (!doc_id || !terms || term_count == 0)
     {
-        LOG_ERROR("agentos_bm25_index_add_doc: NULL/empty parameter (doc_id=%p, terms=%p, term_count=%zu)",
+        LOG_ERROR("agentrt_bm25_index_add_doc: NULL/empty parameter (doc_id=%p, terms=%p, term_count=%zu)",
                   (void*)doc_id, (void*)terms, term_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (idx->doc_count >= idx->doc_cap)
     {
         idx->doc_cap         = idx->doc_cap > 0 ? idx->doc_cap * 2 : 16;
-        bm25_doc_t *new_docs = AGENTOS_REALLOC(idx->docs, idx->doc_cap * sizeof(bm25_doc_t));
+        bm25_doc_t *new_docs = AGENTRT_REALLOC(idx->docs, idx->doc_cap * sizeof(bm25_doc_t));
         if (!new_docs)
         {
-            LOG_ERROR("agentos_bm25_index_add_doc: failed to expand docs array (doc_id=%s, new_cap=%zu)",
+            LOG_ERROR("agentrt_bm25_index_add_doc: failed to expand docs array (doc_id=%s, new_cap=%zu)",
                       doc_id, idx->doc_cap);
-            return AGENTOS_EINVAL;
+            return AGENTRT_EINVAL;
         }
         idx->docs = new_docs;
     }
 
     bm25_doc_t *doc = &idx->docs[idx->doc_count];
-    AGENTOS_MEMSET(doc, 0, sizeof(bm25_doc_t));
-    doc->doc_id = AGENTOS_STRDUP(doc_id);
+    AGENTRT_MEMSET(doc, 0, sizeof(bm25_doc_t));
+    doc->doc_id = AGENTRT_STRDUP(doc_id);
     if (!doc->doc_id)
     {
-        LOG_ERROR("agentos_bm25_index_add_doc: failed to duplicate doc_id (doc_id=%s)", doc_id);
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_bm25_index_add_doc: failed to duplicate doc_id (doc_id=%s)", doc_id);
+        return AGENTRT_EINVAL;
     }
 
     doc->term_cap = term_count > 0 ? term_count : 4;
-    doc->terms    = AGENTOS_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
+    doc->terms    = AGENTRT_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
     if (!doc->terms)
     {
-        LOG_ERROR("agentos_bm25_index_add_doc: failed to allocate terms array (doc_id=%s, term_cap=%zu)",
+        LOG_ERROR("agentrt_bm25_index_add_doc: failed to allocate terms array (doc_id=%s, term_cap=%zu)",
                   doc_id, doc->term_cap);
-        AGENTOS_FREE(doc->doc_id);
-        return AGENTOS_EINVAL;
+        AGENTRT_FREE(doc->doc_id);
+        return AGENTRT_EINVAL;
     }
 
     for (size_t i = 0; i < term_count; i++)
@@ -206,12 +206,12 @@ int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, co
             if (doc->term_count >= doc->term_cap)
             {
                 doc->term_cap *= 2;
-                bm25_term_entry_t *new_terms = AGENTOS_REALLOC(doc->terms, doc->term_cap * sizeof(bm25_term_entry_t));
+                bm25_term_entry_t *new_terms = AGENTRT_REALLOC(doc->terms, doc->term_cap * sizeof(bm25_term_entry_t));
                 if (!new_terms)
-                    return AGENTOS_EINVAL;
+                    return AGENTRT_EINVAL;
                 doc->terms = new_terms;
             }
-            doc->terms[doc->term_count].term = AGENTOS_STRDUP(t);
+            doc->terms[doc->term_count].term = AGENTRT_STRDUP(t);
             doc->terms[doc->term_count].tf   = 1;
             doc->term_count++;
             bm25_update_df(idx, t);
@@ -225,7 +225,7 @@ int agentos_bm25_index_add_doc(agentos_bm25_index_t *idx, const char *doc_id, co
     return 0;
 }
 
-static double bm25_score_term(const agentos_bm25_index_t *idx, const bm25_doc_t *doc, const char *query_term)
+static double bm25_score_term(const agentrt_bm25_index_t *idx, const bm25_doc_t *doc, const char *query_term)
 {
     size_t df_pos = (size_t) -1;
     for (size_t i = 0; i < idx->df_count; i++)
@@ -267,7 +267,7 @@ static double bm25_score_term(const agentos_bm25_index_t *idx, const bm25_doc_t 
     return idf * (numerator / denominator);
 }
 
-int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
+int agentrt_bm25_index_search(const agentrt_bm25_index_t *idx,
                               const char                **query_terms,
                               size_t                      query_count,
                               size_t                      max_results,
@@ -277,25 +277,25 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
 {
     if (!idx || !query_terms || !out_doc_ids || !out_scores || !out_count)
     {
-        LOG_ERROR("agentos_bm25_index_search: NULL parameter (idx=%p, query_terms=%p, out_doc_ids=%p, out_scores=%p, out_count=%p)",
+        LOG_ERROR("agentrt_bm25_index_search: NULL parameter (idx=%p, query_terms=%p, out_doc_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)idx, (void*)query_terms, (void*)out_doc_ids, (void*)out_scores, (void*)out_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     size_t n = idx->doc_count;
     if (n == 0 || max_results == 0 || query_count == 0)
     {
-        *out_doc_ids = AGENTOS_CALLOC(1, sizeof(char *));
-        *out_scores  = AGENTOS_CALLOC(1, sizeof(double));
+        *out_doc_ids = AGENTRT_CALLOC(1, sizeof(char *));
+        *out_scores  = AGENTRT_CALLOC(1, sizeof(double));
         *out_count   = 0;
         return 0;
     }
 
-    double *scores = AGENTOS_CALLOC(n, sizeof(double));
+    double *scores = AGENTRT_CALLOC(n, sizeof(double));
     if (!scores)
     {
-        LOG_ERROR("agentos_bm25_index_search: failed to allocate scores array (n=%zu)", n);
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_bm25_index_search: failed to allocate scores array (n=%zu)", n);
+        return AGENTRT_EINVAL;
     }
 
     for (size_t i = 0; i < n; i++)
@@ -308,22 +308,22 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     }
 
     if (n > SIZE_MAX / sizeof(size_t)) {
-        AGENTOS_FREE(scores);
-        return AGENTOS_EOVERFLOW;
+        AGENTRT_FREE(scores);
+        return AGENTRT_EOVERFLOW;
     }
-    size_t *ranked = AGENTOS_MALLOC(n * sizeof(size_t));
+    size_t *ranked = AGENTRT_MALLOC(n * sizeof(size_t));
     if (!ranked)
     {
-        LOG_ERROR("agentos_bm25_index_search: failed to allocate ranked array (n=%zu)", n);
-        AGENTOS_FREE(scores);
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_bm25_index_search: failed to allocate ranked array (n=%zu)", n);
+        AGENTRT_FREE(scores);
+        return AGENTRT_EINVAL;
     }
     for (size_t i = 0; i < n; i++)
         ranked[i] = i;
 
     /* === S20 FIX: 使用 qsort 替代 O(n²) 冒泡排序 === */
     {
-        bm25_score_idx_t *si = AGENTOS_MALLOC(n * sizeof(bm25_score_idx_t));
+        bm25_score_idx_t *si = AGENTRT_MALLOC(n * sizeof(bm25_score_idx_t));
         if (si)
         {
             for (size_t i = 0; i < n; i++)
@@ -334,7 +334,7 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
             qsort(si, n, sizeof(bm25_score_idx_t), bm25_cmp_score_desc);
             for (size_t i = 0; i < n; i++)
                 ranked[i] = si[i].idx;
-            AGENTOS_FREE(si);
+            AGENTRT_FREE(si);
         }
         /* 如果分配失败，使用简单的选择排序作为回退 */
         else
@@ -365,16 +365,16 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
             real++;
     }
 
-    char  **ids   = AGENTOS_CALLOC(real > 0 ? real : 1, sizeof(char *));
-    double *out_s = AGENTOS_CALLOC(real > 0 ? real : 1, sizeof(double));
+    char  **ids   = AGENTRT_CALLOC(real > 0 ? real : 1, sizeof(char *));
+    double *out_s = AGENTRT_CALLOC(real > 0 ? real : 1, sizeof(double));
     if (!ids || !out_s)
     {
-        LOG_ERROR("agentos_bm25_index_search: failed to allocate result arrays (real=%zu)", real);
-        AGENTOS_FREE(ids);
-        AGENTOS_FREE(out_s);
-        AGENTOS_FREE(scores);
-        AGENTOS_FREE(ranked);
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_bm25_index_search: failed to allocate result arrays (real=%zu)", real);
+        AGENTRT_FREE(ids);
+        AGENTRT_FREE(out_s);
+        AGENTRT_FREE(scores);
+        AGENTRT_FREE(ranked);
+        return AGENTRT_EINVAL;
     }
 
     size_t cnt = 0;
@@ -382,7 +382,7 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     {
         if (scores[ranked[i]] > 0.0)
         {
-            ids[cnt]   = AGENTOS_STRDUP(idx->docs[ranked[i]].doc_id);
+            ids[cnt]   = AGENTRT_STRDUP(idx->docs[ranked[i]].doc_id);
             out_s[cnt] = scores[ranked[i]];
             cnt++;
         }
@@ -392,31 +392,31 @@ int agentos_bm25_index_search(const agentos_bm25_index_t *idx,
     *out_scores  = out_s;
     *out_count   = cnt;
 
-    AGENTOS_FREE(scores);
-    AGENTOS_FREE(ranked);
+    AGENTRT_FREE(scores);
+    AGENTRT_FREE(ranked);
     return 0;
 }
 
-size_t agentos_bm25_index_doc_count(const agentos_bm25_index_t *idx)
+size_t agentrt_bm25_index_doc_count(const agentrt_bm25_index_t *idx)
 {
     return idx ? idx->doc_count : 0;
 }
 
-void agentos_bm25_index_reset(agentos_bm25_index_t *idx)
+void agentrt_bm25_index_reset(agentrt_bm25_index_t *idx)
 {
     if (!idx)
         return;
     for (size_t i = 0; i < idx->doc_count; i++)
     {
-        AGENTOS_FREE(idx->docs[i].doc_id);
+        AGENTRT_FREE(idx->docs[i].doc_id);
         for (size_t j = 0; j < idx->docs[i].term_count; j++)
-            AGENTOS_FREE(idx->docs[i].terms[j].term);
-        AGENTOS_FREE(idx->docs[i].terms);
+            AGENTRT_FREE(idx->docs[i].terms[j].term);
+        AGENTRT_FREE(idx->docs[i].terms);
     }
     idx->doc_count   = 0;
     idx->total_terms = 0;
     idx->avg_dl      = 0.0;
     for (size_t i = 0; i < idx->df_count; i++)
-        AGENTOS_FREE(idx->df_table[i].term);
+        AGENTRT_FREE(idx->df_table[i].term);
     idx->df_count = 0;
 }

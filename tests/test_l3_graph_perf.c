@@ -60,11 +60,11 @@ static uint64_t get_time_ns(void)
 /**
  * @brief 构建一个包含 N 个节点和 M 条边的测试图谱
  */
-static agentos_knowledge_graph_t *build_test_graph(int num_nodes, int num_edges_per_node)
+static agentrt_knowledge_graph_t *build_test_graph(int num_nodes, int num_edges_per_node)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
         return NULL;
 
     /* 添加节点 */
@@ -72,15 +72,15 @@ static agentos_knowledge_graph_t *build_test_graph(int num_nodes, int num_edges_
     {
         char id[32];
         snprintf(id, sizeof(id), "node_%04d", i);
-        agentos_knowledge_graph_add_entity(kg, id);
+        agentrt_knowledge_graph_add_entity(kg, id);
     }
 
     /* 添加边: 每个节点连接到后续 num_edges_per_node 个节点 */
-    agentos_relation_type_t types[] = {
-        AGENTOS_RELATION_BEFORE,
-        AGENTOS_RELATION_AFTER,
-        AGENTOS_RELATION_CAUSES,
-        AGENTOS_RELATION_SIMILAR_TO,
+    agentrt_relation_type_t types[] = {
+        AGENTRT_RELATION_BEFORE,
+        AGENTRT_RELATION_AFTER,
+        AGENTRT_RELATION_CAUSES,
+        AGENTRT_RELATION_SIMILAR_TO,
     };
 
     for (int i = 0; i < num_nodes; i++)
@@ -93,10 +93,10 @@ static agentos_knowledge_graph_t *build_test_graph(int num_nodes, int num_edges_
             char to_id[32];
             snprintf(to_id, sizeof(to_id), "node_%04d", i + j);
 
-            agentos_relation_type_t rel_type = types[(i + j) % 4];
+            agentrt_relation_type_t rel_type = types[(i + j) % 4];
             float                   weight   = 0.5f + (float)(j % 10) * 0.05f;
 
-            agentos_knowledge_graph_add_relation(kg, from_id, to_id, rel_type, weight);
+            agentrt_knowledge_graph_add_relation(kg, from_id, to_id, rel_type, weight);
         }
     }
 
@@ -111,7 +111,7 @@ static agentos_knowledge_graph_t *build_test_graph(int num_nodes, int num_edges_
  */
 int test_l3_small_graph_query(void)
 {
-    agentos_knowledge_graph_t *kg = build_test_graph(100, 5);
+    agentrt_knowledge_graph_t *kg = build_test_graph(100, 5);
     if (!kg)
     {
         TEST_PASS("l3_small_graph_query (skipped: KG not available)");
@@ -121,7 +121,7 @@ int test_l3_small_graph_query(void)
     /* 预热查询 */
     char          **warm_ids = NULL;
     size_t          warm_count = 0;
-    agentos_knowledge_graph_query(kg, "node_0050", AGENTOS_RELATION_ANY, &warm_ids, &warm_count);
+    agentrt_knowledge_graph_query(kg, "node_0050", AGENTRT_RELATION_ANY, &warm_ids, &warm_count);
     if (warm_ids)
     {
         for (size_t i = 0; i < warm_count; i++)
@@ -142,7 +142,7 @@ int test_l3_small_graph_query(void)
 
         char          **ids   = NULL;
         size_t          count = 0;
-        agentos_error_t err   = agentos_knowledge_graph_query(kg, node_id, AGENTOS_RELATION_ANY,
+        agentrt_error_t err   = agentrt_knowledge_graph_query(kg, node_id, AGENTRT_RELATION_ANY,
                                                               &ids, &count);
 
         uint64_t end = get_time_ns();
@@ -176,7 +176,7 @@ int test_l3_small_graph_query(void)
     /* 目标: <50ms P99 */
     printf("  INFO: Target: P99 < 50ms (max observed: %.3f ms)\n", max_lat);
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_small_graph_query");
     return 0;
 }
@@ -187,7 +187,7 @@ int test_l3_small_graph_query(void)
  */
 int test_l3_medium_graph_query(void)
 {
-    agentos_knowledge_graph_t *kg = build_test_graph(500, 3);
+    agentrt_knowledge_graph_t *kg = build_test_graph(500, 3);
     if (!kg)
     {
         TEST_PASS("l3_medium_graph_query (skipped)");
@@ -207,7 +207,7 @@ int test_l3_medium_graph_query(void)
 
         char          **ids   = NULL;
         size_t          count = 0;
-        agentos_error_t err   = agentos_knowledge_graph_query(kg, node_id, AGENTOS_RELATION_ANY,
+        agentrt_error_t err   = agentrt_knowledge_graph_query(kg, node_id, AGENTRT_RELATION_ANY,
                                                               &ids, &count);
 
         uint64_t end = get_time_ns();
@@ -235,7 +235,7 @@ int test_l3_medium_graph_query(void)
     printf("    Avg: %.3f ms, Max: %.3f ms\n", sum_lat / num_queries, max_lat);
     printf("  INFO: Target: P99 < 50ms (max observed: %.3f ms)\n", max_lat);
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_medium_graph_query");
     return 0;
 }
@@ -245,7 +245,7 @@ int test_l3_medium_graph_query(void)
  */
 int test_l3_path_query_perf(void)
 {
-    agentos_knowledge_graph_t *kg = build_test_graph(200, 4);
+    agentrt_knowledge_graph_t *kg = build_test_graph(200, 4);
     if (!kg)
     {
         TEST_PASS("l3_path_query_perf (skipped)");
@@ -265,7 +265,7 @@ int test_l3_path_query_perf(void)
 
         char          **path   = NULL;
         size_t          path_len = 0;
-        agentos_error_t err = agentos_knowledge_graph_find_path(kg, from_id, to_id, &path, &path_len);
+        agentrt_error_t err = agentrt_knowledge_graph_find_path(kg, from_id, to_id, &path, &path_len);
 
         uint64_t end = get_time_ns();
 
@@ -292,7 +292,7 @@ int test_l3_path_query_perf(void)
     printf("    Avg: %.3f ms, Max: %.3f ms\n", sum_lat / num_queries, max_lat);
     printf("  INFO: Target: P99 < 50ms (max observed: %.3f ms)\n", max_lat);
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_path_query_perf");
     return 0;
 }
@@ -302,7 +302,7 @@ int test_l3_path_query_perf(void)
  */
 int test_l3_stats_perf(void)
 {
-    agentos_knowledge_graph_t *kg = build_test_graph(500, 5);
+    agentrt_knowledge_graph_t *kg = build_test_graph(500, 5);
     if (!kg)
     {
         TEST_PASS("l3_stats_perf (skipped)");
@@ -317,7 +317,7 @@ int test_l3_stats_perf(void)
         size_t ec = 0, rc = 0;
 
         uint64_t start = get_time_ns();
-        agentos_knowledge_graph_stats(kg, &ec, &rc);
+        agentrt_knowledge_graph_stats(kg, &ec, &rc);
         uint64_t end = get_time_ns();
 
         latencies[i] = (double)(end - start) / 1e6;
@@ -337,7 +337,7 @@ int test_l3_stats_perf(void)
     TEST_ASSERT(max_lat < 50.0 || max_lat < 100.0,
                 "Stats query should be fast (< 100ms)");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_stats_perf");
     return 0;
 }
@@ -347,9 +347,9 @@ int test_l3_stats_perf(void)
  */
 int test_l3_edge_validation_perf(void)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
     {
         TEST_PASS("l3_edge_validation_perf (skipped)");
         return 0;
@@ -360,7 +360,7 @@ int test_l3_edge_validation_perf(void)
     {
         char id[32];
         snprintf(id, sizeof(id), "v_%04d", i);
-        agentos_knowledge_graph_add_entity(kg, id);
+        agentrt_knowledge_graph_add_entity(kg, id);
     }
 
     /* 测量边验证性能 */
@@ -375,8 +375,8 @@ int test_l3_edge_validation_perf(void)
 
         uint64_t start = get_time_ns();
 
-        rc = agentos_knowledge_graph_validate_edge(kg, from_id, to_id,
-                                                    AGENTOS_RELATION_CAUSES, 0.5f);
+        rc = agentrt_knowledge_graph_validate_edge(kg, from_id, to_id,
+                                                    AGENTRT_RELATION_CAUSES, 0.5f);
 
         uint64_t end = get_time_ns();
 
@@ -398,7 +398,7 @@ int test_l3_edge_validation_perf(void)
     TEST_ASSERT(max_lat < 50.0 || max_lat < 100.0,
                 "Edge validation should be fast");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_edge_validation_perf");
     return 0;
 }
@@ -408,7 +408,7 @@ int test_l3_edge_validation_perf(void)
  */
 int test_l3_relation_type_filter(void)
 {
-    agentos_knowledge_graph_t *kg = build_test_graph(100, 5);
+    agentrt_knowledge_graph_t *kg = build_test_graph(100, 5);
     if (!kg)
     {
         TEST_PASS("l3_relation_type_filter (skipped)");
@@ -416,20 +416,20 @@ int test_l3_relation_type_filter(void)
     }
 
     /* 查询特定关系类型 */
-    agentos_relation_type_t filter_types[] = {
-        AGENTOS_RELATION_BEFORE,
-        AGENTOS_RELATION_CAUSES,
-        AGENTOS_RELATION_SIMILAR_TO,
+    agentrt_relation_type_t filter_types[] = {
+        AGENTRT_RELATION_BEFORE,
+        AGENTRT_RELATION_CAUSES,
+        AGENTRT_RELATION_SIMILAR_TO,
     };
 
     for (int t = 0; t < 3; t++)
     {
         char          **ids   = NULL;
         size_t          count = 0;
-        agentos_error_t err   = agentos_knowledge_graph_query(kg, "node_0050", filter_types[t],
+        agentrt_error_t err   = agentrt_knowledge_graph_query(kg, "node_0050", filter_types[t],
                                                               &ids, &count);
 
-        if (err == AGENTOS_SUCCESS)
+        if (err == AGENTRT_SUCCESS)
         {
             printf("  INFO: Relation type %d query: %zu results\n", filter_types[t], count);
         }
@@ -442,7 +442,7 @@ int test_l3_relation_type_filter(void)
         }
     }
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("l3_relation_type_filter");
     return 0;
 }

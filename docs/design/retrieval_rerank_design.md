@@ -24,7 +24,7 @@ MemoryRovol 的检索流程中，FAISS 向量索引返回的是基于单一度�
 原始检索结果 (FAISS/BM25/Graph)
     │
     ├─ 路径A: LLM 交叉编码器重排序 (高质量，外部依赖)
-    │     └─ agentos_reranker_rerank()
+    │     └─ agentrt_reranker_rerank()
     │
     └─ 路径B: 基于分数的本地排序 (无外部依赖)
           └─ qsort 降序排列
@@ -52,7 +52,7 @@ MemoryRovol 采用两阶段策略：双编码器粗筛 → 交叉编码器精排
 #### 流程
 
 ```
-agentos_reranker_rerank(reranker, results, count, query)
+agentrt_reranker_rerank(reranker, results, count, query)
     │
     ├─ 1. 取 Top-10 用 LLM 重排序
     │     llm_count = min(count, 10)
@@ -179,7 +179,7 @@ static size_t rrf_hash_str(const char *s)
 #### 处理流程
 
 ```
-agentos_reranker_rrf(result_lists, list_counts, num_lists, k, ...)
+agentrt_reranker_rrf(result_lists, list_counts, num_lists, k, ...)
     │
     ├─ 1. 分配条目数组 + FNV-1a 哈希表
     │
@@ -211,10 +211,10 @@ agentos_reranker_rrf(result_lists, list_counts, num_lists, k, ...)
     ├─ 路径2: BM25 关键词检索 → Top-50 候选 (BM25 分数)
     ├─ 路径3: L3 图遍历 → Top-30 候选 (路径深度分数)
     │
-    ├─ RRF 融合: agentos_reranker_rrf()
+    ├─ RRF 融合: agentrt_reranker_rrf()
     │     └─ 合并去重 → Top-50 统一排序
     │
-    ├─ 交叉编码器重排序: agentos_reranker_rerank()
+    ├─ 交叉编码器重排序: agentrt_reranker_rerank()
     │     └─ Top-10 用 LLM 精排
     │
     └─ 返回 Top-K 结果

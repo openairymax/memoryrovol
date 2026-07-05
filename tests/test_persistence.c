@@ -52,14 +52,14 @@ TEST(basic_save_load_roundtrip)
     const char *original = "MemoryRovol Layer4 Pattern Persistence\nSTUB-04 binary I/O test data.";
     size_t      orig_len = strlen(original) + 1;
 
-    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, orig_len);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    agentrt_error_t rc = agentrt_persistence_save(TEST_FILE, original, orig_len);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
 
     void  *loaded = NULL;
     size_t load_len = 0;
 
-    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    rc = agentrt_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(loaded);
     ASSERT_EQ(load_len, orig_len);
     ASSERT_EQ(memcmp(original, loaded, orig_len), 0);
@@ -72,14 +72,14 @@ TEST(save_null_params_reject)
 {
     const char *data = "test";
 
-    agentos_error_t rc = agentos_persistence_save(NULL, data, 4);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    agentrt_error_t rc = agentrt_persistence_save(NULL, data, 4);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 
-    rc = agentos_persistence_save(TEST_FILE, NULL, 4);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    rc = agentrt_persistence_save(TEST_FILE, NULL, 4);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 
-    rc = agentos_persistence_save(TEST_FILE, data, 0);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    rc = agentrt_persistence_save(TEST_FILE, data, 0);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 }
 
 TEST(load_nonexistent_file)
@@ -87,22 +87,22 @@ TEST(load_nonexistent_file)
     void  *data = NULL;
     size_t len  = 0;
 
-    agentos_error_t rc = agentos_persistence_load("/tmp/__nonexistent__stub04__.bin",
+    agentrt_error_t rc = agentrt_persistence_load("/tmp/__nonexistent__stub04__.bin",
                                                    &data, &len);
-    ASSERT_EQ(rc, AGENTOS_ENOENT);
+    ASSERT_EQ(rc, AGENTRT_ENOENT);
     ASSERT_EQ(data, NULL);
     ASSERT_EQ(len, (size_t)0);
 }
 
 TEST(load_null_params_reject)
 {
-    agentos_error_t rc = agentos_persistence_load(TEST_FILE, NULL, NULL);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    agentrt_error_t rc = agentrt_persistence_load(TEST_FILE, NULL, NULL);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 
     void  *data = NULL;
     size_t len  = 0;
-    rc = agentos_persistence_load(NULL, &data, &len);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    rc = agentrt_persistence_load(NULL, &data, &len);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 }
 
 TEST(binary_data_roundtrip)
@@ -113,13 +113,13 @@ TEST(binary_data_roundtrip)
     for (int i = 0; i < 256; i++)
         original[i] = (unsigned char)i;
 
-    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, 256);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    agentrt_error_t rc = agentrt_persistence_save(TEST_FILE, original, 256);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
 
     void  *loaded = NULL;
     size_t load_len = 0;
-    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    rc = agentrt_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(loaded);
     ASSERT_EQ(load_len, (size_t)256);
     ASSERT_EQ(memcmp(original, loaded, 256), 0);
@@ -139,9 +139,9 @@ TEST(empty_binary_data)
 
     void  *data = NULL;
     size_t len  = 0;
-    agentos_error_t rc = agentos_persistence_load(TEST_FILE, &data, &len);
+    agentrt_error_t rc = agentrt_persistence_load(TEST_FILE, &data, &len);
     /* 空文件：返回错误，不应崩溃 */
-    ASSERT_EQ(rc, AGENTOS_EIO);
+    ASSERT_EQ(rc, AGENTRT_EIO);
 
     cleanup_test_file();
 }
@@ -153,16 +153,16 @@ TEST(overwrite_existing)
     const char *first  = "First write.";
     const char *second = "Second write — overwritten.";
 
-    agentos_error_t rc = agentos_persistence_save(TEST_FILE, first, strlen(first) + 1);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    agentrt_error_t rc = agentrt_persistence_save(TEST_FILE, first, strlen(first) + 1);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
 
-    rc = agentos_persistence_save(TEST_FILE, second, strlen(second) + 1);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    rc = agentrt_persistence_save(TEST_FILE, second, strlen(second) + 1);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
 
     void  *loaded = NULL;
     size_t load_len = 0;
-    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    rc = agentrt_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(loaded);
     ASSERT_EQ(strcmp((const char *)loaded, second), 0);
 
@@ -181,13 +181,13 @@ TEST(large_data_roundtrip)
     for (size_t i = 0; i < large_size; i++)
         original[i] = (unsigned char)((i * 7 + 13) & 0xFF);
 
-    agentos_error_t rc = agentos_persistence_save(TEST_FILE, original, large_size);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    agentrt_error_t rc = agentrt_persistence_save(TEST_FILE, original, large_size);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
 
     void  *loaded = NULL;
     size_t load_len = 0;
-    rc = agentos_persistence_load(TEST_FILE, &loaded, &load_len);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    rc = agentrt_persistence_load(TEST_FILE, &loaded, &load_len);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(loaded);
     ASSERT_EQ(load_len, large_size);
     ASSERT_EQ(memcmp(original, loaded, large_size), 0);

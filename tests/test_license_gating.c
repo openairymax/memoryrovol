@@ -59,62 +59,62 @@ static int tests_failed = 0;
 
 TEST(license_init_unlicensed)
 {
-    int rc = agentos_license_init("/nonexistent/license.lic");
+    int rc = agentrt_license_init("/nonexistent/license.lic");
     ASSERT_TRUE(rc == 0);
 
-    const agentos_license_status_t *status = agentos_license_get_status();
+    const agentrt_license_status_t *status = agentrt_license_get_status();
     ASSERT_NOT_NULL(status);
-    ASSERT_TRUE(status->level == AGENTOS_LICENSE_TRIAL);
+    ASSERT_TRUE(status->level == AGENTRT_LICENSE_TRIAL);
     ASSERT_TRUE(status->valid == 0);
 }
 
 TEST(license_trial_mode)
 {
-    agentos_license_init(NULL);
+    agentrt_license_init(NULL);
 
-    ASSERT_TRUE(agentos_license_is_trial() == 1);
+    ASSERT_TRUE(agentrt_license_is_trial() == 1);
 
-    ASSERT_TRUE(agentos_license_check_feature(AGENTOS_FEATURE_L1_RAW) == 1);
-    ASSERT_TRUE(agentos_license_check_feature(AGENTOS_FEATURE_L2_FEATURE) == 1);
+    ASSERT_TRUE(agentrt_license_check_feature(AGENTRT_FEATURE_L1_RAW) == 1);
+    ASSERT_TRUE(agentrt_license_check_feature(AGENTRT_FEATURE_L2_FEATURE) == 1);
 }
 
 TEST(license_trial_write_limit)
 {
-    agentos_license_init(NULL);
+    agentrt_license_init(NULL);
 
-    for (uint32_t i = 0; i < AGENTOS_TRIAL_MAX_RECORDS; i++)
+    for (uint32_t i = 0; i < AGENTRT_TRIAL_MAX_RECORDS; i++)
     {
-        int rc = agentos_license_trial_check_write();
+        int rc = agentrt_license_trial_check_write();
         ASSERT_EQ(rc, 0);
     }
 
-    int rc = agentos_license_trial_check_write();
+    int rc = agentrt_license_trial_check_write();
     ASSERT_TRUE(rc != 0);
 }
 
 TEST(license_feature_flags_trial)
 {
-    agentos_license_init(NULL);
+    agentrt_license_init(NULL);
 
-    const agentos_license_status_t *status = agentos_license_get_status();
+    const agentrt_license_status_t *status = agentrt_license_get_status();
     ASSERT_NOT_NULL(status);
 
-    ASSERT_TRUE(status->feature_flags & AGENTOS_FEATURE_L1_RAW);
-    ASSERT_TRUE(status->feature_flags & AGENTOS_FEATURE_L2_FEATURE);
+    ASSERT_TRUE(status->feature_flags & AGENTRT_FEATURE_L1_RAW);
+    ASSERT_TRUE(status->feature_flags & AGENTRT_FEATURE_L2_FEATURE);
 }
 
 TEST(license_shutdown)
 {
-    agentos_license_init(NULL);
-    agentos_license_shutdown();
+    agentrt_license_init(NULL);
+    agentrt_license_shutdown();
 
-    const agentos_license_status_t *status = agentos_license_get_status();
+    const agentrt_license_status_t *status = agentrt_license_get_status();
     ASSERT_TRUE(status == NULL);
 }
 
 TEST(license_reload_nonexistent)
 {
-    int rc = agentos_license_reload("/nonexistent/license.lic");
+    int rc = agentrt_license_reload("/nonexistent/license.lic");
     ASSERT_TRUE(rc == 0);
 }
 

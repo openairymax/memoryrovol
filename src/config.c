@@ -16,31 +16,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef AGENTOS_HAS_CJSON
+#ifdef AGENTRT_HAS_CJSON
     #include <cjson/cJSON.h>
 #endif
 
-static agentos_error_t config_set_defaults(agentos_memoryrov_config_t *cfg)
+static agentrt_error_t config_set_defaults(agentrt_memoryrov_config_t *cfg)
 {
     if (!cfg)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    cfg->raw_storage_path = AGENTOS_STRDUP("./data/memoryrovol/raw");
+    cfg->raw_storage_path = AGENTRT_STRDUP("./data/memoryrovol/raw");
     if (!cfg->raw_storage_path)
         goto fail;
-    cfg->index_path = AGENTOS_STRDUP("./data/memoryrovol/index");
+    cfg->index_path = AGENTRT_STRDUP("./data/memoryrovol/index");
     if (!cfg->index_path)
         goto fail;
-    cfg->relation_db_path = AGENTOS_STRDUP("./data/memoryrovol/relation.db");
+    cfg->relation_db_path = AGENTRT_STRDUP("./data/memoryrovol/relation.db");
     if (!cfg->relation_db_path)
         goto fail;
-    cfg->pattern_storage_path = AGENTOS_STRDUP("./data/memoryrovol/patterns");
+    cfg->pattern_storage_path = AGENTRT_STRDUP("./data/memoryrovol/patterns");
     if (!cfg->pattern_storage_path)
         goto fail;
-    cfg->embedding_model = AGENTOS_STRDUP("default");
+    cfg->embedding_model = AGENTRT_STRDUP("default");
     if (!cfg->embedding_model)
         goto fail;
-    cfg->llm_model = AGENTOS_STRDUP("default");
+    cfg->llm_model = AGENTRT_STRDUP("default");
     if (!cfg->llm_model)
         goto fail;
 
@@ -66,46 +66,46 @@ static agentos_error_t config_set_defaults(agentos_memoryrov_config_t *cfg)
     cfg->forget_threshold      = 0.3;
     cfg->forget_check_interval = 3600;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 
 fail:
-    agentos_memoryrov_config_free(cfg);
-    return AGENTOS_ENOMEM;
+    agentrt_memoryrov_config_free(cfg);
+    return AGENTRT_ENOMEM;
 }
 
-agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_memoryrov_config_t **out_config)
+agentrt_error_t agentrt_memoryrov_config_load(const char *file_path, agentrt_memoryrov_config_t **out_config)
 {
 
     if (!file_path || !out_config)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     {
         FILE *check_fp = fopen(file_path, "r");
         if (!check_fp)
-            return AGENTOS_EIO;
+            return AGENTRT_EIO;
         fclose(check_fp);
     }
 
-    *out_config = (agentos_memoryrov_config_t *) AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
+    *out_config = (agentrt_memoryrov_config_t *) AGENTRT_CALLOC(1, sizeof(agentrt_memoryrov_config_t));
     if (!*out_config)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
-    agentos_error_t err = config_set_defaults(*out_config);
-    if (err != AGENTOS_SUCCESS)
+    agentrt_error_t err = config_set_defaults(*out_config);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_FREE(*out_config);
+        AGENTRT_FREE(*out_config);
         *out_config = NULL;
         return err;
     }
 
-#ifdef AGENTOS_HAS_CJSON
+#ifdef AGENTRT_HAS_CJSON
     FILE *fp = fopen(file_path, "r");
     if (!fp)
     {
-        AGENTOS_LOG_WARN("Config file not found: %s", file_path);
-        AGENTOS_FREE(*out_config);
+        AGENTRT_LOG_WARN("Config file not found: %s", file_path);
+        AGENTRT_FREE(*out_config);
         *out_config = NULL;
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
     }
 
     fseek(fp, 0, SEEK_END);
@@ -115,18 +115,18 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
     if (fsize <= 0 || fsize > 1024 * 1024)
     {
         fclose(fp);
-        AGENTOS_LOG_WARN("Invalid config file size: %ld", fsize);
-        agentos_memoryrov_config_free(*out_config);
-        AGENTOS_FREE(*out_config);
+        AGENTRT_LOG_WARN("Invalid config file size: %ld", fsize);
+        agentrt_memoryrov_config_free(*out_config);
+        AGENTRT_FREE(*out_config);
         *out_config = NULL;
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
     }
 
-    char *json_str = (char *) AGENTOS_MALLOC((size_t) fsize + 1);
+    char *json_str = (char *) AGENTRT_MALLOC((size_t) fsize + 1);
     if (!json_str)
     {
         fclose(fp);
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
     }
 
     size_t nread    = fread(json_str, 1, (size_t) fsize, fp);
@@ -134,15 +134,15 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
     fclose(fp);
 
     cJSON *root = cJSON_Parse(json_str);
-    AGENTOS_FREE(json_str);
+    AGENTRT_FREE(json_str);
 
     if (!root)
     {
-        AGENTOS_LOG_WARN("Failed to parse JSON config: %s", file_path);
-        agentos_memoryrov_config_free(*out_config);
-        AGENTOS_FREE(*out_config);
+        AGENTRT_LOG_WARN("Failed to parse JSON config: %s", file_path);
+        agentrt_memoryrov_config_free(*out_config);
+        AGENTRT_FREE(*out_config);
         *out_config = NULL;
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     cJSON *item;
@@ -150,30 +150,30 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
     item = cJSON_GetObjectItem(root, "raw_storage_path");
     if (item && cJSON_IsString(item))
     {
-        AGENTOS_FREE((*out_config)->raw_storage_path);
-        (*out_config)->raw_storage_path = AGENTOS_STRDUP(item->valuestring);
+        AGENTRT_FREE((*out_config)->raw_storage_path);
+        (*out_config)->raw_storage_path = AGENTRT_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "index_path");
     if (item && cJSON_IsString(item))
     {
-        AGENTOS_FREE((*out_config)->index_path);
-        (*out_config)->index_path = AGENTOS_STRDUP(item->valuestring);
+        AGENTRT_FREE((*out_config)->index_path);
+        (*out_config)->index_path = AGENTRT_STRDUP(item->valuestring);
     }
 
     /* === C8: 解析 metadata_db_path（元数据 DB 持久化路径）=== */
     item = cJSON_GetObjectItem(root, "metadata_db_path");
     if (item && cJSON_IsString(item))
     {
-        AGENTOS_FREE((*out_config)->metadata_db_path);
-        (*out_config)->metadata_db_path = AGENTOS_STRDUP(item->valuestring);
+        AGENTRT_FREE((*out_config)->metadata_db_path);
+        (*out_config)->metadata_db_path = AGENTRT_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "embedding_model");
     if (item && cJSON_IsString(item))
     {
-        AGENTOS_FREE((*out_config)->embedding_model);
-        (*out_config)->embedding_model = AGENTOS_STRDUP(item->valuestring);
+        AGENTRT_FREE((*out_config)->embedding_model);
+        (*out_config)->embedding_model = AGENTRT_STRDUP(item->valuestring);
     }
 
     item = cJSON_GetObjectItem(root, "embedding_dim");
@@ -208,37 +208,37 @@ agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_mem
 
     cJSON_Delete(root);
 #else
-    AGENTOS_LOG_INFO("cJSON not available, using default config for: %s", file_path);
+    AGENTRT_LOG_INFO("cJSON not available, using default config for: %s", file_path);
 #endif
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_memoryrov_config_free(agentos_memoryrov_config_t *cfg)
+void agentrt_memoryrov_config_free(agentrt_memoryrov_config_t *cfg)
 {
     if (!cfg)
         return;
 
-    AGENTOS_FREE(cfg->raw_storage_path);
-    AGENTOS_FREE(cfg->index_path);
-    AGENTOS_FREE(cfg->relation_db_path);
-    AGENTOS_FREE(cfg->pattern_storage_path);
-    AGENTOS_FREE(cfg->metadata_db_path);
-    AGENTOS_FREE(cfg->embedding_model);
-    AGENTOS_FREE(cfg->llm_model);
-    AGENTOS_MEMSET(cfg, 0, sizeof(agentos_memoryrov_config_t));
-    AGENTOS_FREE(cfg);
+    AGENTRT_FREE(cfg->raw_storage_path);
+    AGENTRT_FREE(cfg->index_path);
+    AGENTRT_FREE(cfg->relation_db_path);
+    AGENTRT_FREE(cfg->pattern_storage_path);
+    AGENTRT_FREE(cfg->metadata_db_path);
+    AGENTRT_FREE(cfg->embedding_model);
+    AGENTRT_FREE(cfg->llm_model);
+    AGENTRT_MEMSET(cfg, 0, sizeof(agentrt_memoryrov_config_t));
+    AGENTRT_FREE(cfg);
 }
 
-agentos_error_t agentos_memoryrov_config_default(agentos_memoryrov_config_t **out_config)
+agentrt_error_t agentrt_memoryrov_config_default(agentrt_memoryrov_config_t **out_config)
 {
 
     if (!out_config)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    *out_config = (agentos_memoryrov_config_t *) AGENTOS_CALLOC(1, sizeof(agentos_memoryrov_config_t));
+    *out_config = (agentrt_memoryrov_config_t *) AGENTRT_CALLOC(1, sizeof(agentrt_memoryrov_config_t));
     if (!*out_config)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     return config_set_defaults(*out_config);
 }

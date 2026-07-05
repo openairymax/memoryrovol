@@ -1,6 +1,6 @@
 #include "layer1_raw_queue.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "logger.h"
 #include "platform.h"
 
@@ -15,18 +15,18 @@ struct async_queue
     size_t           capacity;
     uint64_t         total_enqueued;
     uint64_t         total_dequeued;
-    agentos_mutex_t  lock;
-    agentos_cond_t   not_empty;
-    agentos_cond_t   not_full;
+    agentrt_mutex_t  lock;
+    agentrt_cond_t   not_empty;
+    agentrt_cond_t   not_full;
     int              shutdown;
 };
 
 async_queue_t *async_queue_create(size_t capacity)
 {
-    async_queue_t *queue = (async_queue_t *) AGENTOS_CALLOC(1, sizeof(async_queue_t));
+    async_queue_t *queue = (async_queue_t *) AGENTRT_CALLOC(1, sizeof(async_queue_t));
     if (!queue)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate async queue");
+        AGENTRT_LOG_ERROR("Failed to allocate async queue");
         return NULL;
     }
 
@@ -36,24 +36,24 @@ async_queue_t *async_queue_create(size_t capacity)
     queue->total_dequeued = 0;
     queue->shutdown       = 0;
 
-    if (agentos_mutex_init(&queue->lock) != 0)
+    if (agentrt_mutex_init(&queue->lock) != 0)
     {
-        AGENTOS_FREE(queue);
+        AGENTRT_FREE(queue);
         return NULL;
     }
 
-    if (agentos_cond_init(&queue->not_empty) != 0)
+    if (agentrt_cond_init(&queue->not_empty) != 0)
     {
-        agentos_mutex_destroy(&queue->lock);
-        AGENTOS_FREE(queue);
+        agentrt_mutex_destroy(&queue->lock);
+        AGENTRT_FREE(queue);
         return NULL;
     }
 
-    if (agentos_cond_init(&queue->not_full) != 0)
+    if (agentrt_cond_init(&queue->not_full) != 0)
     {
-        agentos_cond_destroy(&queue->not_empty);
-        agentos_mutex_destroy(&queue->lock);
-        AGENTOS_FREE(queue);
+        agentrt_cond_destroy(&queue->not_empty);
+        agentrt_mutex_destroy(&queue->lock);
+        AGENTRT_FREE(queue);
         return NULL;
     }
 
@@ -67,66 +67,66 @@ void async_queue_destroy(async_queue_t *queue)
 
     queue->shutdown = 1;
 
-    agentos_cond_broadcast(&queue->not_empty);
-    agentos_cond_broadcast(&queue->not_full);
+    agentrt_cond_broadcast(&queue->not_empty);
+    agentrt_cond_broadcast(&queue->not_full);
 
-    agentos_mutex_lock(&queue->lock);
+    agentrt_mutex_lock(&queue->lock);
 
     write_request_t *request = queue->head;
     while (request)
     {
         write_request_t *next = request->next;
         if (request->id)
-            AGENTOS_FREE(request->id);
+            AGENTRT_FREE(request->id);
         if (request->data)
-            AGENTOS_FREE(request->data);
-        AGENTOS_FREE(request);
+            AGENTRT_FREE(request->data);
+        AGENTRT_FREE(request);
         request = next;
     }
 
-    agentos_mutex_unlock(&queue->lock);
+    agentrt_mutex_unlock(&queue->lock);
 
-    agentos_mutex_destroy(&queue->lock);
-    agentos_cond_destroy(&queue->not_empty);
-    agentos_cond_destroy(&queue->not_full);
+    agentrt_mutex_destroy(&queue->lock);
+    agentrt_cond_destroy(&queue->not_empty);
+    agentrt_cond_destroy(&queue->not_full);
 
-    AGENTOS_FREE(queue);
+    AGENTRT_FREE(queue);
 }
 
-agentos_error_t async_queue_enqueue(async_queue_t *queue, write_request_t *request, uint32_t timeout_ms)
+agentrt_error_t async_queue_enqueue(async_queue_t *queue, write_request_t *request, uint32_t timeout_ms)
 {
     if (!queue || !request)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(&queue->lock);
+    agentrt_mutex_lock(&queue->lock);
 
     while (queue->count >= queue->capacity && !queue->shutdown)
     {
         if (timeout_ms == 0)
         {
-            agentos_mutex_unlock(&queue->lock);
-            return AGENTOS_EBUSY;
+            agentrt_mutex_unlock(&queue->lock);
+            return AGENTRT_EBUSY;
         }
 
-        int wait_ret = agentos_cond_timedwait(&queue->not_full, &queue->lock, timeout_ms);
+        int wait_ret = agentrt_cond_timedwait(&queue->not_full, &queue->lock, timeout_ms);
 
         if (wait_ret != 0 && !queue->shutdown)
         {
-            agentos_mutex_unlock(&queue->lock);
-            return AGENTOS_ETIMEDOUT;
+            agentrt_mutex_unlock(&queue->lock);
+            return AGENTRT_ETIMEDOUT;
         }
 
         if (queue->shutdown)
         {
-            agentos_mutex_unlock(&queue->lock);
-            return AGENTOS_EUNKNOWN;
+            agentrt_mutex_unlock(&queue->lock);
+            return AGENTRT_EUNKNOWN;
         }
     }
 
     if (queue->shutdown)
     {
-        agentos_mutex_unlock(&queue->lock);
-        return AGENTOS_EUNKNOWN;
+        agentrt_mutex_unlock(&queue->lock);
+        return AGENTRT_EUNKNOWN;
     }
 
     request->next = NULL;
@@ -145,12 +145,12 @@ agentos_error_t async_queue_enqueue(async_queue_t *queue, write_request_t *reque
 
     if (queue->count == 1)
     {
-        agentos_cond_signal(&queue->not_empty);
+        agentrt_cond_signal(&queue->not_empty);
     }
 
-    agentos_mutex_unlock(&queue->lock);
+    agentrt_mutex_unlock(&queue->lock);
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 write_request_t *async_queue_dequeue(async_queue_t *queue, uint32_t timeout_ms)
@@ -158,34 +158,34 @@ write_request_t *async_queue_dequeue(async_queue_t *queue, uint32_t timeout_ms)
     if (!queue)
         return NULL;
 
-    agentos_mutex_lock(&queue->lock);
+    agentrt_mutex_lock(&queue->lock);
 
     while (queue->count == 0 && !queue->shutdown)
     {
         if (timeout_ms == 0)
         {
-            agentos_mutex_unlock(&queue->lock);
+            agentrt_mutex_unlock(&queue->lock);
             return NULL;
         }
 
-        int wait_ret = agentos_cond_timedwait(&queue->not_empty, &queue->lock, timeout_ms);
+        int wait_ret = agentrt_cond_timedwait(&queue->not_empty, &queue->lock, timeout_ms);
 
         if (wait_ret != 0 && !queue->shutdown)
         {
-            agentos_mutex_unlock(&queue->lock);
+            agentrt_mutex_unlock(&queue->lock);
             return NULL;
         }
 
         if (queue->shutdown)
         {
-            agentos_mutex_unlock(&queue->lock);
+            agentrt_mutex_unlock(&queue->lock);
             return NULL;
         }
     }
 
     if (queue->shutdown || queue->count == 0)
     {
-        agentos_mutex_unlock(&queue->lock);
+        agentrt_mutex_unlock(&queue->lock);
         return NULL;
     }
 
@@ -203,11 +203,11 @@ write_request_t *async_queue_dequeue(async_queue_t *queue, uint32_t timeout_ms)
 
         if (queue->count == queue->capacity - 1)
         {
-            agentos_cond_signal(&queue->not_full);
+            agentrt_cond_signal(&queue->not_full);
         }
     }
 
-    agentos_mutex_unlock(&queue->lock);
+    agentrt_mutex_unlock(&queue->lock);
 
     return request;
 }
@@ -217,9 +217,9 @@ size_t async_queue_get_count(async_queue_t *queue)
     if (!queue)
         return 0;
 
-    agentos_mutex_lock(&queue->lock);
+    agentrt_mutex_lock(&queue->lock);
     size_t count = queue->count;
-    agentos_mutex_unlock(&queue->lock);
+    agentrt_mutex_unlock(&queue->lock);
 
     return count;
 }

@@ -17,39 +17,39 @@
 #include <math.h>
 #include <string.h>
 
-agentos_unbinder_t *agentos_unbinder_create(agentos_binder_t *binder)
+agentrt_unbinder_t *agentrt_unbinder_create(agentrt_binder_t *binder)
 {
     if (!binder)
     {
-        AGENTOS_LOG_ERROR("agentos_unbinder_create: NULL binder parameter");
+        AGENTRT_LOG_ERROR("agentrt_unbinder_create: NULL binder parameter");
         return NULL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
         return NULL;
-    agentos_unbinder_t *unb = (agentos_unbinder_t *) AGENTOS_CALLOC(1, sizeof(agentos_unbinder_t));
+    agentrt_unbinder_t *unb = (agentrt_unbinder_t *) AGENTRT_CALLOC(1, sizeof(agentrt_unbinder_t));
     if (!unb)
     {
-        AGENTOS_LOG_ERROR("agentos_unbinder_create: failed to allocate unbinder");
+        AGENTRT_LOG_ERROR("agentrt_unbinder_create: failed to allocate unbinder");
         return NULL;
     }
     unb->binder = binder;
-    unb->lock   = agentos_mutex_create();
+    unb->lock   = agentrt_mutex_create();
     if (!unb->lock)
     {
-        AGENTOS_LOG_ERROR("agentos_unbinder_create: failed to create mutex");
-        AGENTOS_FREE(unb);
+        AGENTRT_LOG_ERROR("agentrt_unbinder_create: failed to create mutex");
+        AGENTRT_FREE(unb);
         return NULL;
     }
     return unb;
 }
 
-void agentos_unbinder_destroy(agentos_unbinder_t *unbinder)
+void agentrt_unbinder_destroy(agentrt_unbinder_t *unbinder)
 {
     if (!unbinder)
         return;
     if (unbinder->lock)
-        agentos_mutex_free(unbinder->lock);
-    AGENTOS_FREE(unbinder);
+        agentrt_mutex_free(unbinder->lock);
+    AGENTRT_FREE(unbinder);
 }
 
 /**
@@ -59,16 +59,16 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
 {
     if (mat)
     {
-        float *gk = (float *) agentos_malloc_array(dim, sizeof(float));
-        float *gu = (float *) agentos_malloc_array(dim, sizeof(float));
+        float *gk = (float *) agentrt_malloc_array(dim, sizeof(float));
+        float *gu = (float *) agentrt_malloc_array(dim, sizeof(float));
         if (!gk || !gu)
         {
-            AGENTOS_FREE(gk);
-            AGENTOS_FREE(gu);
-            AGENTOS_MEMSET(out, 0, dim * sizeof(float));
+            AGENTRT_FREE(gk);
+            AGENTRT_FREE(gu);
+            AGENTRT_MEMSET(out, 0, dim * sizeof(float));
             return;
         }
-        AGENTOS_MEMSET(gk, 0, dim * sizeof(float));
+        AGENTRT_MEMSET(gk, 0, dim * sizeof(float));
         for (size_t i = 0; i < dim; i++)
         {
             for (size_t j = 0; j < dim; j++)
@@ -91,8 +91,8 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
                 out[i] += mat[j * dim + i] * gu[j];
             }
         }
-        AGENTOS_FREE(gk);
-        AGENTOS_FREE(gu);
+        AGENTRT_FREE(gk);
+        AGENTRT_FREE(gu);
     }
     else
     {
@@ -140,7 +140,7 @@ static void unbind_complex_op(const float *bound, const float *known, float *out
     }
 }
 
-agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
+agentrt_error_t agentrt_unbinder_unbind(agentrt_unbinder_t *unbinder,
                                         const float        *bound_vector,
                                         const float        *known_vectors[],
                                         size_t              known_count,
@@ -150,37 +150,37 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
 
     if (!unbinder || !bound_vector || !known_vectors || known_count == 0 || !out_vectors || !out_count)
     {
-        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: NULL/empty parameter (unbinder=%p, bound_vector=%p, known_vectors=%p, known_count=%zu, out_vectors=%p, out_count=%p)",
+        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: NULL/empty parameter (unbinder=%p, bound_vector=%p, known_vectors=%p, known_count=%zu, out_vectors=%p, out_count=%p)",
                           (void*)unbinder, (void*)bound_vector, (void*)known_vectors, known_count, (void*)out_vectors, (void*)out_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
-    agentos_binder_t *binder      = unbinder->binder;
+    agentrt_binder_t *binder      = unbinder->binder;
     size_t            dim         = binder->dimension;
     int               use_complex = binder->use_complex;
     int               Q           = binder->q_repetitions > 0 ? binder->q_repetitions : 1;
 
     // 目前只支持已知一个向量的情况
     if (known_count != 1)
-        return AGENTOS_ENOTSUP;
+        return AGENTRT_ENOTSUP;
 
     float **results = NULL;
     SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
     if (!results)
     {
-        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: failed to allocate results array");
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: failed to allocate results array");
+        return AGENTRT_ENOMEM;
     }
 
     float *unknown = NULL;
     SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
     if (!unknown) {
-        AGENTOS_LOG_ERROR("agentos_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
-        AGENTOS_FREE(results);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
+        AGENTRT_FREE(results);
+        return AGENTRT_ENOMEM;
     }
 
-    agentos_mutex_lock(unbinder->lock);
+    agentrt_mutex_lock(unbinder->lock);
 
     if (use_complex)
     {
@@ -190,29 +190,29 @@ agentos_error_t agentos_unbinder_unbind(agentos_unbinder_t *unbinder,
     {
         if (Q == 1 && binder->bind_matrices)
         {
-            float *g_output = (float *) agentos_malloc_array(dim, sizeof(float));
+            float *g_output = (float *) agentrt_malloc_array(dim, sizeof(float));
             if (!g_output)
             {
-                AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
+                AGENTRT_MEMSET(unknown, 0, dim * sizeof(float));
             }
             else
             {
-                AGENTOS_MEMSET(g_output, 0, dim * sizeof(float));
+                AGENTRT_MEMSET(g_output, 0, dim * sizeof(float));
                 binder->bind_matrices(binder, known_vectors[0], g_output);
                 unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
-                AGENTOS_FREE(g_output);
+                AGENTRT_FREE(g_output);
             }
         }
         else
         {
-            AGENTOS_MEMSET(unknown, 0, dim * sizeof(float));
+            AGENTRT_MEMSET(unknown, 0, dim * sizeof(float));
         }
     }
 
-    agentos_mutex_unlock(unbinder->lock);
+    agentrt_mutex_unlock(unbinder->lock);
 
     results[0]   = unknown;
     *out_vectors = results;
     *out_count   = 1;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

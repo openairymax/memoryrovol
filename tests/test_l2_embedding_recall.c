@@ -75,24 +75,24 @@ static char *make_temp_dir(const char *prefix)
     return dir;
 }
 
-static agentos_layer2_feature_t *create_test_l2(void)
+static agentrt_layer2_feature_t *create_test_l2(void)
 {
     char *tmp_dir = make_temp_dir("mr_l2_recall");
     if (!tmp_dir)
         return NULL;
 
-    agentos_layer2_feature_config_t config = {
+    agentrt_layer2_feature_config_t config = {
         .index_path      = tmp_dir,
         .embedding_model = "default",
         .dimension       = 128,
-        .index_type      = AGENTOS_INDEX_FLAT,
+        .index_type      = AGENTRT_INDEX_FLAT,
         .hnsw_m          = 16,
         .ivf_nlist       = 10,
     };
-    agentos_layer2_feature_t *l2 = NULL;
-    agentos_error_t           rc = agentos_layer2_feature_create(&config, &l2);
+    agentrt_layer2_feature_t *l2 = NULL;
+    agentrt_error_t           rc = agentrt_layer2_feature_create(&config, &l2);
     free(tmp_dir);
-    if (rc != AGENTOS_SUCCESS || !l2)
+    if (rc != AGENTRT_SUCCESS || !l2)
         return NULL;
     return l2;
 }
@@ -132,7 +132,7 @@ static const char *category_cv[] = {
  */
 int test_l2_embedding_dimension(void)
 {
-    agentos_layer2_feature_t *l2 = create_test_l2();
+    agentrt_layer2_feature_t *l2 = create_test_l2();
     if (!l2)
     {
         TEST_PASS("l2_embedding_dimension (skipped: L2 not available)");
@@ -140,18 +140,18 @@ int test_l2_embedding_dimension(void)
     }
 
     /* 添加文档并验证向量维度 */
-    agentos_layer2_feature_add(l2, "doc1", "test document for dimension check");
+    agentrt_layer2_feature_add(l2, "doc1", "test document for dimension check");
 
     float *vector = NULL;
     size_t dim    = 0;
-    agentos_error_t err = agentos_layer2_feature_get_vector_by_id(l2, "doc1", &vector, &dim);
-    if (err == AGENTOS_SUCCESS && vector)
+    agentrt_error_t err = agentrt_layer2_feature_get_vector_by_id(l2, "doc1", &vector, &dim);
+    if (err == AGENTRT_SUCCESS && vector)
     {
         TEST_ASSERT(dim == 128, "Vector dimension should be 128");
         free(vector);
     }
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     TEST_PASS("l2_embedding_dimension");
     return 0;
 }
@@ -162,7 +162,7 @@ int test_l2_embedding_dimension(void)
  */
 int test_l2_semantic_similarity(void)
 {
-    agentos_layer2_feature_t *l2 = create_test_l2();
+    agentrt_layer2_feature_t *l2 = create_test_l2();
     if (!l2)
     {
         TEST_PASS("l2_semantic_similarity (skipped)");
@@ -172,17 +172,17 @@ int test_l2_semantic_similarity(void)
     /* 添加 ML 相关文档 */
     for (int i = 0; i < 5; i++)
     {
-        agentos_layer2_feature_add(l2, category_ml[i], category_ml[i]);
+        agentrt_layer2_feature_add(l2, category_ml[i], category_ml[i]);
     }
 
     /* 搜索 "machine learning" 应该返回 ML 相关结果 */
     char          **ids    = NULL;
     float          *scores = NULL;
     size_t          count  = 0;
-    agentos_error_t err    = agentos_layer2_feature_search(l2, "machine learning algorithm", 5,
+    agentrt_error_t err    = agentrt_layer2_feature_search(l2, "machine learning algorithm", 5,
                                                            &ids, &scores, &count);
 
-    if (err == AGENTOS_SUCCESS && count > 0)
+    if (err == AGENTRT_SUCCESS && count > 0)
     {
         TEST_ASSERT(scores[0] > 0.0f, "Top result should have positive score");
 
@@ -202,7 +202,7 @@ int test_l2_semantic_similarity(void)
     }
     free(scores);
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     TEST_PASS("l2_semantic_similarity");
     return 0;
 }
@@ -214,7 +214,7 @@ int test_l2_semantic_similarity(void)
  */
 int test_l2_embedding_recall(void)
 {
-    agentos_layer2_feature_t *l2 = create_test_l2();
+    agentrt_layer2_feature_t *l2 = create_test_l2();
     if (!l2)
     {
         TEST_PASS("l2_embedding_recall (skipped)");
@@ -232,7 +232,7 @@ int test_l2_embedding_recall(void)
         {
             char id[64];
             snprintf(id, sizeof(id), "%s%d", prefixes[c], i);
-            agentos_layer2_feature_add(l2, id, categories[c][i]);
+            agentrt_layer2_feature_add(l2, id, categories[c][i]);
         }
     }
 
@@ -252,10 +252,10 @@ int test_l2_embedding_recall(void)
         char          **ids    = NULL;
         float          *scores = NULL;
         size_t          count  = 0;
-        agentos_error_t err    = agentos_layer2_feature_search(l2, queries[q], 10,
+        agentrt_error_t err    = agentrt_layer2_feature_search(l2, queries[q], 10,
                                                                &ids, &scores, &count);
 
-        if (err == AGENTOS_SUCCESS && count > 0)
+        if (err == AGENTRT_SUCCESS && count > 0)
         {
             int relevant_in_top10 = 0;
             for (size_t i = 0; i < count; i++)
@@ -298,7 +298,7 @@ int test_l2_embedding_recall(void)
         }
     }
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     TEST_PASS("l2_embedding_recall");
     return 0;
 }
@@ -308,7 +308,7 @@ int test_l2_embedding_recall(void)
  */
 int test_l2_bm25_precision(void)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     TEST_ASSERT(idx != NULL, "BM25 index should be created");
 
     /* 添加文档，使用明确的词项 */
@@ -318,13 +318,13 @@ int test_l2_bm25_precision(void)
     const char *doc4_terms[] = {"computer", "vision", "image", "recognition", "detection"};
     const char *doc5_terms[] = {"reinforcement", "learning", "agent", "reward", "policy"};
 
-    agentos_bm25_index_add_doc(idx, "doc1", doc1_terms, 5);
-    agentos_bm25_index_add_doc(idx, "doc2", doc2_terms, 5);
-    agentos_bm25_index_add_doc(idx, "doc3", doc3_terms, 5);
-    agentos_bm25_index_add_doc(idx, "doc4", doc4_terms, 5);
-    agentos_bm25_index_add_doc(idx, "doc5", doc5_terms, 5);
+    agentrt_bm25_index_add_doc(idx, "doc1", doc1_terms, 5);
+    agentrt_bm25_index_add_doc(idx, "doc2", doc2_terms, 5);
+    agentrt_bm25_index_add_doc(idx, "doc3", doc3_terms, 5);
+    agentrt_bm25_index_add_doc(idx, "doc4", doc4_terms, 5);
+    agentrt_bm25_index_add_doc(idx, "doc5", doc5_terms, 5);
 
-    TEST_ASSERT(agentos_bm25_index_doc_count(idx) == 5, "Should have 5 documents");
+    TEST_ASSERT(agentrt_bm25_index_doc_count(idx) == 5, "Should have 5 documents");
 
     /* 查询 "learning" — 应该返回 doc1, doc2, doc5 */
     const char *query[]      = {"learning"};
@@ -332,7 +332,7 @@ int test_l2_bm25_precision(void)
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentos_bm25_index_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
+    int rc = agentrt_bm25_index_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
     TEST_ASSERT(rc == 0, "BM25 search should succeed");
     TEST_ASSERT(result_count >= 2, "Should find at least 2 docs containing 'learning'");
 
@@ -363,14 +363,14 @@ int test_l2_bm25_precision(void)
     double     *nm_scores  = NULL;
     size_t      nm_count   = 0;
 
-    rc = agentos_bm25_index_search(idx, no_match, 2, 10, &nm_ids, &nm_scores, &nm_count);
+    rc = agentrt_bm25_index_search(idx, no_match, 2, 10, &nm_ids, &nm_scores, &nm_count);
     TEST_ASSERT(rc == 0, "BM25 search for no-match should succeed");
     TEST_ASSERT(nm_count == 0, "No-match query should return 0 results");
 
     free(nm_ids);
     free(nm_scores);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
     TEST_PASS("l2_bm25_precision");
     return 0;
 }
@@ -380,7 +380,7 @@ int test_l2_bm25_precision(void)
  */
 int test_l2_bm25_multi_term(void)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     TEST_ASSERT(idx != NULL, "BM25 index should be created");
 
     const char *doc1[] = {"machine", "learning", "deep", "neural"};
@@ -388,10 +388,10 @@ int test_l2_bm25_multi_term(void)
     const char *doc3[] = {"deep", "reinforcement", "learning", "agent"};
     const char *doc4[] = {"natural", "language", "processing", "nlp"};
 
-    agentos_bm25_index_add_doc(idx, "doc1", doc1, 4);
-    agentos_bm25_index_add_doc(idx, "doc2", doc2, 4);
-    agentos_bm25_index_add_doc(idx, "doc3", doc3, 4);
-    agentos_bm25_index_add_doc(idx, "doc4", doc4, 4);
+    agentrt_bm25_index_add_doc(idx, "doc1", doc1, 4);
+    agentrt_bm25_index_add_doc(idx, "doc2", doc2, 4);
+    agentrt_bm25_index_add_doc(idx, "doc3", doc3, 4);
+    agentrt_bm25_index_add_doc(idx, "doc4", doc4, 4);
 
     /* 查询 "machine learning" — doc1和doc2应该匹配，doc1应该排名更高（同时匹配"machine"和"deep"） */
     const char *query[]      = {"machine", "learning"};
@@ -399,7 +399,7 @@ int test_l2_bm25_multi_term(void)
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentos_bm25_index_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
+    int rc = agentrt_bm25_index_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
     TEST_ASSERT(rc == 0, "Multi-term search should succeed");
 
     printf("  INFO: BM25 multi-term 'machine learning': %zu results\n", result_count);
@@ -412,7 +412,7 @@ int test_l2_bm25_multi_term(void)
     }
     free(scores);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
     TEST_PASS("l2_bm25_multi_term");
     return 0;
 }
@@ -422,7 +422,7 @@ int test_l2_bm25_multi_term(void)
 /**
  * T6: ACC-DT11 — 默认嵌入类型为 BM25+TF-IDF（非 hash）
  *
- * 验证 ensure_initialized 后默认后端为 AGENTOS_EMBEDDER_BM25_TFIDF。
+ * 验证 ensure_initialized 后默认后端为 AGENTRT_EMBEDDER_BM25_TFIDF。
  * 历史默认为 LOCAL（hash），P3.13 改为 BM25 以提供语义质量。
  */
 int test_embedder_bm25_default_type(void)
@@ -431,12 +431,12 @@ int test_embedder_bm25_default_type(void)
     float *emb   = NULL;
     size_t dim   = 0;
     int degraded = -1;
-    agentos_error_t rc = agentos_embedder_embed_ex("initialize default embedder", &emb, &dim, &degraded);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed_ex should succeed for default init");
+    agentrt_error_t rc = agentrt_embedder_embed_ex("initialize default embedder", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "embed_ex should succeed for default init");
     TEST_ASSERT(degraded == 0, "Default BM25 backend should not be degraded");
 
-    agentos_embedder_type_t t = agentos_embedder_get_type();
-    TEST_ASSERT(t == AGENTOS_EMBEDDER_BM25_TFIDF,
+    agentrt_embedder_type_t t = agentrt_embedder_get_type();
+    TEST_ASSERT(t == AGENTRT_EMBEDDER_BM25_TFIDF,
                 "Default embedder type must be BM25_TFIDF (ACC-DT11), got hash/other");
 
     if (emb)
@@ -454,13 +454,13 @@ int test_embedder_bm25_default_type(void)
 int test_embedder_bm25_l2_normalized(void)
 {
     /* 确保 BM25 类型（前面测试可能切换过类型）*/
-    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+    agentrt_embedder_set_type(AGENTRT_EMBEDDER_BM25_TFIDF);
 
     float *emb = NULL;
     size_t dim = 0;
-    agentos_error_t rc = agentos_embedder_embed_ex(
+    agentrt_error_t rc = agentrt_embedder_embed_ex(
         "machine learning neural network deep learning model training", &emb, &dim, NULL);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "BM25 embed should succeed");
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "BM25 embed should succeed");
     TEST_ASSERT(dim > 0, "BM25 embedding dimension must be > 0");
     TEST_ASSERT(emb != NULL, "BM25 embedding pointer must not be NULL");
 
@@ -494,7 +494,7 @@ int test_embedder_bm25_l2_normalized(void)
  */
 int test_embedder_bm25_semantic_similarity(void)
 {
-    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+    agentrt_embedder_set_type(AGENTRT_EMBEDDER_BM25_TFIDF);
 
     /* 三段文本：两段 ML 主题相近，一段 CV 主题不同 */
     const char *ml_a = "machine learning model training with neural networks";
@@ -503,14 +503,14 @@ int test_embedder_bm25_semantic_similarity(void)
 
     float *e_a = NULL, *e_b = NULL, *e_c = NULL;
     size_t dim_a = 0, dim_b = 0, dim_c = 0;
-    agentos_error_t rc;
+    agentrt_error_t rc;
 
-    rc = agentos_embedder_embed_ex(ml_a, &e_a, &dim_a, NULL);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed ml_a should succeed");
-    rc = agentos_embedder_embed_ex(ml_b, &e_b, &dim_b, NULL);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed ml_b should succeed");
-    rc = agentos_embedder_embed_ex(cv, &e_c, &dim_c, NULL);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "embed cv should succeed");
+    rc = agentrt_embedder_embed_ex(ml_a, &e_a, &dim_a, NULL);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "embed ml_a should succeed");
+    rc = agentrt_embedder_embed_ex(ml_b, &e_b, &dim_b, NULL);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "embed ml_b should succeed");
+    rc = agentrt_embedder_embed_ex(cv, &e_c, &dim_c, NULL);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "embed cv should succeed");
 
     TEST_ASSERT(dim_a == dim_b && dim_b == dim_c, "All embeddings must share dimension");
 
@@ -547,12 +547,12 @@ int test_embedder_bm25_semantic_similarity(void)
 int test_embedder_degraded_flag(void)
 {
     /* (a) BM25 正常路径：degraded 必须为 0 */
-    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+    agentrt_embedder_set_type(AGENTRT_EMBEDDER_BM25_TFIDF);
     float *emb = NULL;
     size_t dim = 0;
     int degraded = -1;
-    agentos_error_t rc = agentos_embedder_embed_ex("test bm25 normal path", &emb, &dim, &degraded);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "BM25 normal path should succeed");
+    agentrt_error_t rc = agentrt_embedder_embed_ex("test bm25 normal path", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "BM25 normal path should succeed");
     TEST_ASSERT(degraded == 0, "BM25 normal path must set degraded=0 (ACC-DT14)");
     if (emb)
     {
@@ -562,20 +562,20 @@ int test_embedder_degraded_flag(void)
 
     /* (b) 主后端失败 → hash 降级：degraded 必须为 1
      * 使用 OPENAI 后端 + base_url=127.0.0.1:1（连接被拒绝，无网络依赖、无超时）*/
-    agentos_embedder_config_t cfg;
+    agentrt_embedder_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
-    cfg.type             = AGENTOS_EMBEDDER_OPENAI;
+    cfg.type             = AGENTRT_EMBEDDER_OPENAI;
     cfg.api_key          = "dummy-key";
     cfg.base_url         = "http://127.0.0.1:1"; /* 端口 1 通常拒绝连接，毫秒级失败 */
     cfg.dimension        = 384;
     cfg.enable_fallback  = 1; /* 必须启用降级才会回退到 hash */
     cfg.timeout_sec      = 5.0f;
-    rc = agentos_embedder_init_ex(&cfg);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "init_ex with OPENAI + invalid URL should succeed");
+    rc = agentrt_embedder_init_ex(&cfg);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "init_ex with OPENAI + invalid URL should succeed");
 
     degraded = -1;
-    rc = agentos_embedder_embed_ex("trigger fallback via connection refused", &emb, &dim, &degraded);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "Fallback path should still return success (hash result)");
+    rc = agentrt_embedder_embed_ex("trigger fallback via connection refused", &emb, &dim, &degraded);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "Fallback path should still return success (hash result)");
     TEST_ASSERT(degraded == 1, "Hash fallback must set degraded=1 (ACC-DT14)");
     if (emb)
     {
@@ -584,7 +584,7 @@ int test_embedder_degraded_flag(void)
     }
 
     /* 恢复默认 BM25 后端，避免污染后续测试 */
-    agentos_embedder_set_type(AGENTOS_EMBEDDER_BM25_TFIDF);
+    agentrt_embedder_set_type(AGENTRT_EMBEDDER_BM25_TFIDF);
 
     TEST_PASS("embedder_degraded_flag (ACC-DT14)");
     return 0;

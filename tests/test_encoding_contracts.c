@@ -64,7 +64,7 @@ static int g_tests_failed = 0;
  */
 int test_contract_l1_to_l2_event_integrity(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     if (!handle)
     {
         TEST_PASS("contract_l1_to_l2_event_integrity (skipped: system not available)");
@@ -77,36 +77,36 @@ int test_contract_l1_to_l2_event_integrity(void)
     {
         char buf[128];
         snprintf(buf, sizeof(buf), "Contract test record %d for L1->L2 event integrity check", i);
-        agentos_memoryrov_add_memory(handle, buf, strlen(buf));
+        agentrt_memoryrov_add_memory(handle, buf, strlen(buf));
     }
 
     /* 刷新 L1 缓冲区 */
-    agentos_layer1_raw_flush(handle->l1_raw, 5000);
+    agentrt_layer1_raw_flush(handle->l1_raw, 5000);
 
     /* 验证 L1 中的记录数 */
     char          **l1_ids   = NULL;
     size_t          l1_count = 0;
-    agentos_error_t err = agentos_layer1_raw_list_ids(handle->l1_raw, &l1_ids, &l1_count);
-    if (err == AGENTOS_SUCCESS)
+    agentrt_error_t err = agentrt_layer1_raw_list_ids(handle->l1_raw, &l1_ids, &l1_count);
+    if (err == AGENTRT_SUCCESS)
     {
         printf("  INFO: L1 record count: %zu (expected >= %d)\n", l1_count, record_count);
         TEST_ASSERT(l1_count >= (size_t)record_count,
                     "L1 should contain all written records");
         if (l1_ids)
-            agentos_free_string_array(l1_ids, l1_count);
+            agentrt_free_string_array(l1_ids, l1_count);
     }
 
     /* 验证 L2 中的索引数 */
     size_t l2_count = 0;
-    err = agentos_layer2_feature_stats(handle->l2_feature, &l2_count);
-    if (err == AGENTOS_SUCCESS)
+    err = agentrt_layer2_feature_stats(handle->l2_feature, &l2_count);
+    if (err == AGENTRT_SUCCESS)
     {
         printf("  INFO: L2 indexed count: %zu (expected >= %d)\n", l2_count, record_count);
         TEST_ASSERT(l2_count >= (size_t)record_count,
                     "L2 should have indexed all L1 records (no event loss)");
     }
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("contract_l1_to_l2_event_integrity");
     return 0;
 }
@@ -119,32 +119,32 @@ int test_contract_l1_to_l2_event_integrity(void)
  */
 int test_contract_l3_entity_dedup(void)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
     {
         TEST_PASS("contract_l3_entity_dedup (skipped)");
         return 0;
     }
 
     /* 首次添加实体 */
-    rc = agentos_knowledge_graph_add_entity(kg, "entity_unique");
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "First entity add should succeed");
+    rc = agentrt_knowledge_graph_add_entity(kg, "entity_unique");
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "First entity add should succeed");
 
     /* 重复添加同一实体 */
-    rc = agentos_knowledge_graph_add_entity(kg, "entity_unique");
+    rc = agentrt_knowledge_graph_add_entity(kg, "entity_unique");
     /* 重复添加可能成功（幂等）或失败，但不应该导致崩溃 */
     printf("  INFO: Duplicate entity add result: %d\n", rc);
 
     /* 验证实体数量 */
     size_t entity_count = 0, relation_count = 0;
-    agentos_knowledge_graph_stats(kg, &entity_count, &relation_count);
+    agentrt_knowledge_graph_stats(kg, &entity_count, &relation_count);
     printf("  INFO: Entity count after duplicate add: %zu\n", entity_count);
 
     /* 实体数量不应超过实际添加的唯一实体数 */
     TEST_ASSERT(entity_count <= 2, "Entity count should not exceed unique entities");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("contract_l3_entity_dedup");
     return 0;
 }
@@ -155,34 +155,34 @@ int test_contract_l3_entity_dedup(void)
  */
 int test_contract_l3_edge_weight_constraint(void)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
     {
         TEST_PASS("contract_l3_edge_weight_constraint (skipped)");
         return 0;
     }
 
-    agentos_knowledge_graph_add_entity(kg, "A");
-    agentos_knowledge_graph_add_entity(kg, "B");
+    agentrt_knowledge_graph_add_entity(kg, "A");
+    agentrt_knowledge_graph_add_entity(kg, "B");
 
     /* 边界值: 0.0 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.0f);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "Weight 0.0 should be valid");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 0.0f);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "Weight 0.0 should be valid");
 
     /* 边界值: 1.0 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 1.0f);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "Weight 1.0 should be valid");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 1.0f);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "Weight 1.0 should be valid");
 
     /* 越界值: -0.1 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, -0.1f);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "Negative weight should be rejected");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, -0.1f);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "Negative weight should be rejected");
 
     /* 越界值: 1.5 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 1.5f);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "Weight > 1.0 should be rejected");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 1.5f);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "Weight > 1.0 should be rejected");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("contract_l3_edge_weight_constraint");
     return 0;
 }
@@ -193,21 +193,21 @@ int test_contract_l3_edge_weight_constraint(void)
  */
 int test_contract_l3_no_self_loop(void)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
     {
         TEST_PASS("contract_l3_no_self_loop (skipped)");
         return 0;
     }
 
-    agentos_knowledge_graph_add_entity(kg, "X");
+    agentrt_knowledge_graph_add_entity(kg, "X");
 
     /* 自环应被拒绝 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "X", "X", AGENTOS_RELATION_CAUSES, 0.5f);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "Self-loop should be rejected");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "X", "X", AGENTRT_RELATION_CAUSES, 0.5f);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "Self-loop should be rejected");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("contract_l3_no_self_loop");
     return 0;
 }
@@ -218,33 +218,33 @@ int test_contract_l3_no_self_loop(void)
  */
 int test_contract_l3_edge_dedup(void)
 {
-    agentos_knowledge_graph_t *kg = NULL;
-    agentos_error_t            rc = agentos_knowledge_graph_create(&kg);
-    if (rc != AGENTOS_SUCCESS || !kg)
+    agentrt_knowledge_graph_t *kg = NULL;
+    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
+    if (rc != AGENTRT_SUCCESS || !kg)
     {
         TEST_PASS("contract_l3_edge_dedup (skipped)");
         return 0;
     }
 
-    agentos_knowledge_graph_add_entity(kg, "A");
-    agentos_knowledge_graph_add_entity(kg, "B");
+    agentrt_knowledge_graph_add_entity(kg, "A");
+    agentrt_knowledge_graph_add_entity(kg, "B");
 
     /* 首次添加同类型边 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "First edge of type should be valid");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 0.5f);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "First edge of type should be valid");
 
     /* 实际添加边 */
-    agentos_knowledge_graph_add_relation(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.5f);
+    agentrt_knowledge_graph_add_relation(kg, "A", "B", AGENTRT_RELATION_CAUSES, 0.5f);
 
     /* 重复验证同类型边 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_CAUSES, 0.8f);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "Duplicate edge of same type should be rejected");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 0.8f);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "Duplicate edge of same type should be rejected");
 
     /* 不同类型边应通过 */
-    rc = agentos_knowledge_graph_validate_edge(kg, "A", "B", AGENTOS_RELATION_SIMILAR_TO, 0.5f);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "Different type edge should be valid");
+    rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_SIMILAR_TO, 0.5f);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "Different type edge should be valid");
 
-    agentos_knowledge_graph_destroy(kg);
+    agentrt_knowledge_graph_destroy(kg);
     TEST_PASS("contract_l3_edge_dedup");
     return 0;
 }
@@ -257,9 +257,9 @@ int test_contract_l3_edge_dedup(void)
  */
 int test_contract_l4_distance_matrix_dimension(void)
 {
-    agentos_persistence_calculator_t *calc = NULL;
-    agentos_error_t                   rc = agentos_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTOS_SUCCESS || !calc)
+    agentrt_persistence_calculator_t *calc = NULL;
+    agentrt_error_t                   rc = agentrt_persistence_calculator_create(NULL, &calc);
+    if (rc != AGENTRT_SUCCESS || !calc)
     {
         TEST_PASS("contract_l4_distance_matrix_dimension (skipped)");
         return 0;
@@ -272,16 +272,16 @@ int test_contract_l4_distance_matrix_dimension(void)
         0.8f, 0.5f, 0.0f
     };
 
-    agentos_persistence_feature_t **features = NULL;
+    agentrt_persistence_feature_t **features = NULL;
     size_t                          feature_count = 0;
 
-    rc = agentos_persistence_calculator_compute(calc, dist_matrix, 3, &features, &feature_count);
+    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, 3, &features, &feature_count);
 
     printf("  INFO: Persistence computation for 3x3 matrix: rc=%d, features=%zu\n",
            rc, feature_count);
 
     /* 验证返回的特征数量合理 */
-    if (rc == AGENTOS_SUCCESS)
+    if (rc == AGENTRT_SUCCESS)
     {
         TEST_ASSERT(feature_count <= 3, "Feature count should not exceed point count");
     }
@@ -289,11 +289,11 @@ int test_contract_l4_distance_matrix_dimension(void)
     if (features)
     {
         for (size_t i = 0; i < feature_count; i++)
-            AGENTOS_FREE(features[i]);
-        AGENTOS_FREE(features);
+            AGENTRT_FREE(features[i]);
+        AGENTRT_FREE(features);
     }
 
-    agentos_persistence_calculator_destroy(calc);
+    agentrt_persistence_calculator_destroy(calc);
     TEST_PASS("contract_l4_distance_matrix_dimension");
     return 0;
 }
@@ -304,9 +304,9 @@ int test_contract_l4_distance_matrix_dimension(void)
  */
 int test_contract_l4_symmetric_matrix(void)
 {
-    agentos_persistence_calculator_t *calc = NULL;
-    agentos_error_t                   rc = agentos_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTOS_SUCCESS || !calc)
+    agentrt_persistence_calculator_t *calc = NULL;
+    agentrt_error_t                   rc = agentrt_persistence_calculator_create(NULL, &calc);
+    if (rc != AGENTRT_SUCCESS || !calc)
     {
         TEST_PASS("contract_l4_symmetric_matrix (skipped)");
         return 0;
@@ -320,10 +320,10 @@ int test_contract_l4_symmetric_matrix(void)
         0.9f, 0.7f, 0.3f, 0.0f
     };
 
-    agentos_persistence_feature_t **features = NULL;
+    agentrt_persistence_feature_t **features = NULL;
     size_t                          feature_count = 0;
 
-    rc = agentos_persistence_calculator_compute(calc, dist_matrix, 4, &features, &feature_count);
+    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, 4, &features, &feature_count);
 
     printf("  INFO: Persistence for 4x4 symmetric matrix: rc=%d, features=%zu\n",
            rc, feature_count);
@@ -336,12 +336,12 @@ int test_contract_l4_symmetric_matrix(void)
                    i, features[i]->dimension,
                    features[i]->birth, features[i]->death,
                    features[i]->persistence);
-            AGENTOS_FREE(features[i]);
+            AGENTRT_FREE(features[i]);
         }
-        AGENTOS_FREE(features);
+        AGENTRT_FREE(features);
     }
 
-    agentos_persistence_calculator_destroy(calc);
+    agentrt_persistence_calculator_destroy(calc);
     TEST_PASS("contract_l4_symmetric_matrix");
     return 0;
 }
@@ -354,9 +354,9 @@ int test_contract_l4_symmetric_matrix(void)
  */
 int test_contract_l1_write_atomicity(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 1024, 2, &l1);
-    if (err != AGENTOS_SUCCESS || !l1)
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 1024, 2, &l1);
+    if (err != AGENTRT_SUCCESS || !l1)
     {
         TEST_PASS("contract_l1_write_atomicity (skipped)");
         return 0;
@@ -365,35 +365,35 @@ int test_contract_l1_write_atomicity(void)
     const char *id   = "atomic_test";
     const char *data = "Atomic write test data - should be complete or not exist";
 
-    err = agentos_layer1_raw_write(l1, id, data, strlen(data));
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "Write should succeed");
+    err = agentrt_layer1_raw_write(l1, id, data, strlen(data));
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "Write should succeed");
 
     /* 验证写入后立即可读 */
     void  *out_data = NULL;
     size_t out_len  = 0;
-    err = agentos_layer1_raw_read(l1, id, &out_data, &out_len);
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "Immediate read should succeed");
+    err = agentrt_layer1_raw_read(l1, id, &out_data, &out_len);
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "Immediate read should succeed");
     TEST_ASSERT(out_data != NULL && out_len == strlen(data),
                 "Read data should be complete");
     if (out_data)
     {
         TEST_ASSERT(memcmp(out_data, data, strlen(data)) == 0,
                     "Data content should be identical");
-        AGENTOS_FREE(out_data);
+        AGENTRT_FREE(out_data);
     }
 
     /* 删除后不应可读 */
-    agentos_layer1_raw_delete(l1, id);
+    agentrt_layer1_raw_delete(l1, id);
     out_data = NULL;
     out_len  = 0;
-    err = agentos_layer1_raw_read(l1, id, &out_data, &out_len);
-    TEST_ASSERT(err != AGENTOS_SUCCESS || out_data == NULL,
+    err = agentrt_layer1_raw_read(l1, id, &out_data, &out_len);
+    TEST_ASSERT(err != AGENTRT_SUCCESS || out_data == NULL,
                 "Deleted record should not be readable");
 
     if (out_data)
-        AGENTOS_FREE(out_data);
+        AGENTRT_FREE(out_data);
 
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("contract_l1_write_atomicity");
     return 0;
 }
@@ -421,19 +421,19 @@ int test_contract_l2_vector_dimension(void)
         return 0;
     }
 
-    agentos_layer2_feature_config_t config = {
+    agentrt_layer2_feature_config_t config = {
         .index_path      = tmp_path,
         .embedding_model = "default",
         .dimension       = 256,
-        .index_type      = AGENTOS_INDEX_FLAT,
+        .index_type      = AGENTRT_INDEX_FLAT,
         .hnsw_m          = 16,
         .ivf_nlist       = 10,
     };
 
-    agentos_layer2_feature_t *l2 = NULL;
-    agentos_error_t           rc = agentos_layer2_feature_create(&config, &l2);
+    agentrt_layer2_feature_t *l2 = NULL;
+    agentrt_error_t           rc = agentrt_layer2_feature_create(&config, &l2);
 
-    if (rc != AGENTOS_SUCCESS || !l2)
+    if (rc != AGENTRT_SUCCESS || !l2)
     {
         rmdir(tmp_path);
         TEST_PASS("contract_l2_vector_dimension (skipped: L2 not available)");
@@ -441,21 +441,21 @@ int test_contract_l2_vector_dimension(void)
     }
 
     /* 添加文档 */
-    agentos_layer2_feature_add(l2, "vec_check", "Vector dimension contract test");
+    agentrt_layer2_feature_add(l2, "vec_check", "Vector dimension contract test");
 
     /* 获取向量并验证维度 */
     float *vector = NULL;
     size_t dim    = 0;
-    rc = agentos_layer2_feature_get_vector_by_id(l2, "vec_check", &vector, &dim);
+    rc = agentrt_layer2_feature_get_vector_by_id(l2, "vec_check", &vector, &dim);
 
-    if (rc == AGENTOS_SUCCESS && vector)
+    if (rc == AGENTRT_SUCCESS && vector)
     {
         printf("  INFO: L2 vector dimension: %zu (expected 256)\n", dim);
         TEST_ASSERT(dim == 256, "Vector dimension should match configuration (256)");
-        AGENTOS_FREE(vector);
+        AGENTRT_FREE(vector);
     }
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     rmdir(tmp_path);
     TEST_PASS("contract_l2_vector_dimension");
     return 0;
@@ -469,7 +469,7 @@ int test_contract_l2_vector_dimension(void)
  */
 int test_contract_end_to_end(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     if (!handle)
     {
         TEST_PASS("contract_end_to_end (skipped)");
@@ -478,42 +478,42 @@ int test_contract_end_to_end(void)
 
     /* 1. 写入记录 (L1 WAL 原子性) */
     const char *content = "End-to-end contract verification: L1 write, L2 index, L3 graph, L4 mining";
-    agentos_error_t err = agentos_memoryrov_add_memory(handle, content, strlen(content));
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "E2E write should succeed");
+    agentrt_error_t err = agentrt_memoryrov_add_memory(handle, content, strlen(content));
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "E2E write should succeed");
 
     /* 2. 验证 L2 可检索 (L1→L2 事件完整性) */
-    agentos_memory_t *results = NULL;
+    agentrt_memory_t *results = NULL;
     size_t            count   = 0;
-    err = agentos_memoryrov_retrieve(handle, "contract verification", 5, &results, &count);
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "E2E retrieve should succeed");
+    err = agentrt_memoryrov_retrieve(handle, "contract verification", 5, &results, &count);
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "E2E retrieve should succeed");
     TEST_ASSERT(count > 0, "E2E should find written record");
 
     if (results)
     {
         for (size_t i = 0; i < count; i++)
         {
-            AGENTOS_FREE(results[i].record_id);
-            AGENTOS_FREE(results[i].data);
-            AGENTOS_FREE(results[i].metadata);
+            AGENTRT_FREE(results[i].record_id);
+            AGENTRT_FREE(results[i].data);
+            AGENTRT_FREE(results[i].metadata);
         }
-        AGENTOS_FREE(results);
+        AGENTRT_FREE(results);
     }
 
     /* 3. 触发 evolve (L3 图谱构建 + L4 模式挖掘) */
-    err = agentos_memoryrov_evolve(handle, 1);
+    err = agentrt_memoryrov_evolve(handle, 1);
     (void)err;
 
     /* 4. 验证系统统计包含四层信息 */
     char *stats = NULL;
-    err = agentos_memoryrov_stats(handle, &stats);
-    if (err == AGENTOS_SUCCESS && stats)
+    err = agentrt_memoryrov_stats(handle, &stats);
+    if (err == AGENTRT_SUCCESS && stats)
     {
         TEST_ASSERT(strstr(stats, "l1_raw") != NULL, "Stats should contain l1_raw");
         TEST_ASSERT(strstr(stats, "l2_feature") != NULL, "Stats should contain l2_feature");
-        AGENTOS_FREE(stats);
+        AGENTRT_FREE(stats);
     }
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("contract_end_to_end");
     return 0;
 }

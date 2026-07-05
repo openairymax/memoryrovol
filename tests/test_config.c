@@ -47,20 +47,20 @@ static int g_tests_failed = 0;
 
 int test_config_default_returns_valid(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should return SUCCESS");
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_default(&cfg);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "config_default should return SUCCESS");
     TEST_ASSERT(cfg != NULL, "config_default should allocate config");
     TEST_PASS("config_default_returns_valid");
-    agentos_memoryrov_config_free(cfg);
+    agentrt_memoryrov_config_free(cfg);
     return 0;
 }
 
 int test_config_default_values(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_default(&cfg);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "config_default should succeed");
     TEST_ASSERT(cfg != NULL, "config should not be NULL");
 
     TEST_ASSERT(cfg->embedding_dim > 0, "embedding_dim should be positive");
@@ -74,30 +74,30 @@ int test_config_default_values(void)
     TEST_ASSERT(cfg->retrieval_threshold >= 0.0, "retrieval_threshold should be >= 0");
 
     TEST_PASS("config_default_values");
-    agentos_memoryrov_config_free(cfg);
+    agentrt_memoryrov_config_free(cfg);
     return 0;
 }
 
 int test_config_default_null_output(void)
 {
-    agentos_error_t rc = agentos_memoryrov_config_default(NULL);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_default with NULL should fail");
+    agentrt_error_t rc = agentrt_memoryrov_config_default(NULL);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "config_default with NULL should fail");
     TEST_PASS("config_default_null_output");
     return 0;
 }
 
 int test_config_free_null_safe(void)
 {
-    agentos_memoryrov_config_free(NULL);
+    agentrt_memoryrov_config_free(NULL);
     TEST_PASS("config_free_null_safe");
     return 0;
 }
 
 int test_config_load_nonexistent(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_load("/nonexistent/path/config.json", &cfg);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with nonexistent file should fail");
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_load("/nonexistent/path/config.json", &cfg);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "config_load with nonexistent file should fail");
     TEST_ASSERT(cfg == NULL, "config should remain NULL on failure");
     TEST_PASS("config_load_nonexistent");
     return 0;
@@ -105,17 +105,17 @@ int test_config_load_nonexistent(void)
 
 int test_config_load_null_path(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_load(NULL, &cfg);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with NULL path should fail");
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_load(NULL, &cfg);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "config_load with NULL path should fail");
     TEST_PASS("config_load_null_path");
     return 0;
 }
 
 int test_config_load_null_output(void)
 {
-    agentos_error_t rc = agentos_memoryrov_config_load("some_path.json", NULL);
-    TEST_ASSERT(rc != AGENTOS_SUCCESS, "config_load with NULL output should fail");
+    agentrt_error_t rc = agentrt_memoryrov_config_load("some_path.json", NULL);
+    TEST_ASSERT(rc != AGENTRT_SUCCESS, "config_load with NULL output should fail");
     TEST_PASS("config_load_null_output");
     return 0;
 }
@@ -165,19 +165,19 @@ int test_config_load_valid_json(void)
     fprintf(f, "}\n");
     fclose(f);
 
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_load(tmp_path, &cfg);
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_load(tmp_path, &cfg);
 
-    if (rc == AGENTOS_SUCCESS && cfg != NULL)
+    if (rc == AGENTRT_SUCCESS && cfg != NULL)
     {
-#ifdef AGENTOS_HAS_CJSON
+#ifdef AGENTRT_HAS_CJSON
         TEST_ASSERT(cfg->embedding_dim == 1024, "embedding_dim should be 1024");
         TEST_ASSERT(cfg->index_type == 2, "index_type should be 2");
         TEST_ASSERT(cfg->hnsw_m == 32, "hnsw_m should be 32");
 #else
         TEST_ASSERT(cfg->embedding_dim >= 1, "embedding_dim should be positive");
 #endif
-        agentos_memoryrov_config_free(cfg);
+        agentrt_memoryrov_config_free(cfg);
     }
 
     remove(tmp_path);
@@ -188,21 +188,21 @@ int test_config_load_valid_json(void)
 
 int test_config_double_free_safe(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
-    agentos_memoryrov_config_free(cfg);
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_default(&cfg);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "config_default should succeed");
+    agentrt_memoryrov_config_free(cfg);
     cfg = NULL;
-    agentos_memoryrov_config_free(cfg);
+    agentrt_memoryrov_config_free(cfg);
     TEST_PASS("config_double_free_safe");
     return 0;
 }
 
 int test_config_default_paths_set(void)
 {
-    agentos_memoryrov_config_t *cfg = NULL;
-    agentos_error_t             rc  = agentos_memoryrov_config_default(&cfg);
-    TEST_ASSERT(rc == AGENTOS_SUCCESS, "config_default should succeed");
+    agentrt_memoryrov_config_t *cfg = NULL;
+    agentrt_error_t             rc  = agentrt_memoryrov_config_default(&cfg);
+    TEST_ASSERT(rc == AGENTRT_SUCCESS, "config_default should succeed");
     TEST_ASSERT(cfg != NULL, "config should not be NULL");
 
     if (cfg->raw_storage_path)
@@ -215,7 +215,7 @@ int test_config_default_paths_set(void)
     }
 
     TEST_PASS("config_default_paths_set");
-    agentos_memoryrov_config_free(cfg);
+    agentrt_memoryrov_config_free(cfg);
     return 0;
 }
 

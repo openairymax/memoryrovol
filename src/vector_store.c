@@ -21,13 +21,13 @@
 #include <stdio.h>
 #include <string.h>
 
-/* SQLite 集成（SQLite3 已通过CMake检测并定义 AGENTOS_HAS_SQLITE3=1） */
+/* SQLite 集成（SQLite3 已通过CMake检测并定义 AGENTRT_HAS_SQLITE3=1） */
 #include <sqlite3.h>
 
 /**
  * @brief 向量存储内部结构
  */
-struct agentos_vector_store
+struct agentrt_vector_store
 {
     sqlite3 *db;           /**< SQLite 数据库连接 */
     char     db_path[512]; /**< 数据库路径 */
@@ -38,7 +38,7 @@ struct agentos_vector_store
 /**
  * @brief 初始化数据库表结构
  */
-static agentos_error_t vector_store_init_schema(agentos_vector_store_t *store)
+static agentrt_error_t vector_store_init_schema(agentrt_vector_store_t *store)
 {
     const char *sql = "CREATE TABLE IF NOT EXISTS vectors ("
                       "  id TEXT PRIMARY KEY,"
@@ -54,41 +54,41 @@ static agentos_error_t vector_store_init_schema(agentos_vector_store_t *store)
 
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to create vector store schema: %s", err_msg);
+        AGENTRT_LOG_ERROR("Failed to create vector store schema: %s", err_msg);
         sqlite3_free(err_msg);
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
     sqlite3_free(err_msg); /* 成功时也需要释放，sqlite3_free(NULL)是安全的 */
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 创建向量存储
  */
-agentos_error_t agentos_vector_store_create(const agentos_vector_store_config_t *config,
-                                            agentos_vector_store_t             **out_store)
+agentrt_error_t agentrt_vector_store_create(const agentrt_vector_store_config_t *config,
+                                            agentrt_vector_store_t             **out_store)
 {
     if (!config || !config->db_path || !out_store)
     {
-        AGENTOS_LOG_ERROR("Invalid parameters to vector_store_create");
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("Invalid parameters to vector_store_create");
+        return AGENTRT_EINVAL;
     }
 
     if (config->dimension == 0 || config->dimension > 4096)
     {
-        AGENTOS_LOG_ERROR("Invalid dimension: %zu", config->dimension);
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("Invalid dimension: %zu", config->dimension);
+        return AGENTRT_EINVAL;
     }
 
-    agentos_vector_store_t *store = (agentos_vector_store_t *) AGENTOS_CALLOC(1, sizeof(agentos_vector_store_t));
+    agentrt_vector_store_t *store = (agentrt_vector_store_t *) AGENTRT_CALLOC(1, sizeof(agentrt_vector_store_t));
     if (!store)
     {
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
     }
 
     /* 复制配置 */
-    AGENTOS_STRNCPY_TERM(store->db_path, config->db_path, sizeof(store->db_path));
+    AGENTRT_STRNCPY_TERM(store->db_path, config->db_path, sizeof(store->db_path));
     store->db_path[sizeof(store->db_path) - 1] = '\0';
     store->dimension                           = config->dimension;
 
@@ -96,32 +96,32 @@ agentos_error_t agentos_vector_store_create(const agentos_vector_store_config_t 
     int rc = sqlite3_open(config->db_path, &store->db);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to open SQLite database: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to open SQLite database: %s", sqlite3_errmsg(store->db));
         sqlite3_close(store->db);
-        AGENTOS_FREE(store);
-        return AGENTOS_EUNKNOWN;
+        AGENTRT_FREE(store);
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 初始化表结构 */
-    agentos_error_t err = vector_store_init_schema(store);
-    if (err != AGENTOS_SUCCESS)
+    agentrt_error_t err = vector_store_init_schema(store);
+    if (err != AGENTRT_SUCCESS)
     {
         sqlite3_close(store->db);
-        AGENTOS_FREE(store);
+        AGENTRT_FREE(store);
         return err;
     }
 
     store->initialized = 1;
     *out_store         = store;
 
-    AGENTOS_LOG_INFO("Vector store created at %s", config->db_path);
-    return AGENTOS_SUCCESS;
+    AGENTRT_LOG_INFO("Vector store created at %s", config->db_path);
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 销毁向量存储
  */
-void agentos_vector_store_destroy(agentos_vector_store_t *store)
+void agentrt_vector_store_destroy(agentrt_vector_store_t *store)
 {
     if (!store)
         return;
@@ -131,31 +131,31 @@ void agentos_vector_store_destroy(agentos_vector_store_t *store)
         sqlite3_close(store->db);
     }
 
-    AGENTOS_FREE(store);
+    AGENTRT_FREE(store);
 }
 
 /**
  * @brief 存储向量
  */
-agentos_error_t agentos_vector_store_put(agentos_vector_store_t *store,
+agentrt_error_t agentrt_vector_store_put(agentrt_vector_store_t *store,
                                          const char             *record_id,
                                          const float            *vector,
                                          size_t                  dim)
 {
     if (!store || !record_id || !vector)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     if (dim != store->dimension)
     {
-        AGENTOS_LOG_ERROR("Dimension mismatch: expected %zu, got %zu", store->dimension, dim);
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("Dimension mismatch: expected %zu, got %zu", store->dimension, dim);
+        return AGENTRT_EINVAL;
     }
 
     /* 准备 SQL 语句 */
@@ -166,9 +166,9 @@ agentos_error_t agentos_vector_store_put(agentos_vector_store_t *store,
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -180,31 +180,31 @@ agentos_error_t agentos_vector_store_put(agentos_vector_store_t *store,
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE)
     {
-        AGENTOS_LOG_ERROR("Failed to insert vector: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to insert vector: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt);
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     sqlite3_finalize(stmt);
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 获取向量
  */
-agentos_error_t agentos_vector_store_get(agentos_vector_store_t *store,
+agentrt_error_t agentrt_vector_store_get(agentrt_vector_store_t *store,
                                          const char             *record_id,
                                          float                 **out_vector,
                                          size_t                 *out_dim)
 {
     if (!store || !record_id || !out_vector || !out_dim)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -214,9 +214,9 @@ agentos_error_t agentos_vector_store_get(agentos_vector_store_t *store,
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -236,43 +236,43 @@ agentos_error_t agentos_vector_store_get(agentos_vector_store_t *store,
             size_t expected_bytes = (size_t) dim * sizeof(float);
             if (blob_bytes < 0 || (size_t) blob_bytes != expected_bytes)
             {
-                AGENTOS_LOG_ERROR(
+                AGENTRT_LOG_ERROR(
                     "BLOB size mismatch: expected %zu bytes, got %d bytes for dim=%d", expected_bytes, blob_bytes, dim);
                 sqlite3_finalize(stmt);
-                return AGENTOS_EINVAL;
+                return AGENTRT_EINVAL;
             }
-            *out_vector = (float *) AGENTOS_MALLOC(expected_bytes);
+            *out_vector = (float *) AGENTRT_MALLOC(expected_bytes);
             if (!*out_vector)
             {
                 sqlite3_finalize(stmt);
-                return AGENTOS_ENOMEM;
+                return AGENTRT_ENOMEM;
             }
 
-            AGENTOS_MEMCPY_SAFE(*out_vector, blob, expected_bytes, expected_bytes);
+            AGENTRT_MEMCPY_SAFE(*out_vector, blob, expected_bytes, expected_bytes);
             *out_dim = (size_t) dim;
 
             sqlite3_finalize(stmt);
-            return AGENTOS_SUCCESS;
+            return AGENTRT_SUCCESS;
         }
     }
 
     sqlite3_finalize(stmt);
-    return AGENTOS_ENOENT; /* 未找到 */
+    return AGENTRT_ENOENT; /* 未找到 */
 }
 
 /**
  * @brief 删除向量
  */
-agentos_error_t agentos_vector_store_delete(agentos_vector_store_t *store, const char *record_id)
+agentrt_error_t agentrt_vector_store_delete(agentrt_vector_store_t *store, const char *record_id)
 {
     if (!store || !record_id)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -282,9 +282,9 @@ agentos_error_t agentos_vector_store_delete(agentos_vector_store_t *store, const
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -296,25 +296,25 @@ agentos_error_t agentos_vector_store_delete(agentos_vector_store_t *store, const
 
     if (rc == SQLITE_DONE)
     {
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
-    return AGENTOS_EUNKNOWN;
+    return AGENTRT_EUNKNOWN;
 }
 
 /**
  * @brief 检查向量是否存在
  */
-agentos_error_t agentos_vector_store_exists(agentos_vector_store_t *store, const char *record_id, int *out_exists)
+agentrt_error_t agentrt_vector_store_exists(agentrt_vector_store_t *store, const char *record_id, int *out_exists)
 {
     if (!store || !record_id || !out_exists)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -324,9 +324,9 @@ agentos_error_t agentos_vector_store_exists(agentos_vector_store_t *store, const
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -337,22 +337,22 @@ agentos_error_t agentos_vector_store_exists(agentos_vector_store_t *store, const
     *out_exists = (rc == SQLITE_ROW) ? 1 : 0;
 
     sqlite3_finalize(stmt);
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 获取所有向量 ID
  */
-agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, char ***out_ids, size_t *out_count)
+agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, char ***out_ids, size_t *out_count)
 {
     if (!store || !out_ids || !out_count)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -362,9 +362,9 @@ agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, cha
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
 
     /* 计算结果数量 */
@@ -379,13 +379,13 @@ agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, cha
         sqlite3_finalize(stmt);
         *out_ids   = NULL;
         *out_count = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     /* 分配数组 */
     char **ids = NULL;
     SAFE_MALLOC_ARRAY(ids, count, sizeof(char *));
-    AGENTOS_MEMSET(ids, 0, count * sizeof(char *));
+    AGENTRT_MEMSET(ids, 0, count * sizeof(char *));
 
     /* 重置语句并重新执行 */
     sqlite3_reset(stmt);
@@ -393,14 +393,14 @@ agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, cha
     while (sqlite3_step(stmt) == SQLITE_ROW && i < count)
     {
         const char *id = (const char *) sqlite3_column_text(stmt, 0);
-        ids[i]         = id ? AGENTOS_STRDUP(id) : NULL;
+        ids[i]         = id ? AGENTRT_STRDUP(id) : NULL;
         if (!ids[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTOS_FREE(ids[j]);
-            AGENTOS_FREE(ids);
+                AGENTRT_FREE(ids[j]);
+            AGENTRT_FREE(ids);
             sqlite3_finalize(stmt);
-            return AGENTOS_ENOMEM;
+            return AGENTRT_ENOMEM;
         }
         i++;
     }
@@ -410,22 +410,22 @@ agentos_error_t agentos_vector_store_list_ids(agentos_vector_store_t *store, cha
     *out_ids   = ids;
     *out_count = i;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 清空所有向量
  */
-agentos_error_t agentos_vector_store_clear(agentos_vector_store_t *store)
+agentrt_error_t agentrt_vector_store_clear(agentrt_vector_store_t *store)
 {
     if (!store)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTOS_ENOTINIT;
+        return AGENTRT_ENOTINIT;
     }
 
     const char *sql     = "DELETE FROM vectors";
@@ -434,11 +434,11 @@ agentos_error_t agentos_vector_store_clear(agentos_vector_store_t *store)
     int rc = sqlite3_exec(store->db, sql, NULL, NULL, &err_msg);
     if (rc != SQLITE_OK)
     {
-        AGENTOS_LOG_ERROR("Failed to clear vectors: %s", err_msg);
+        AGENTRT_LOG_ERROR("Failed to clear vectors: %s", err_msg);
         sqlite3_free(err_msg);
-        return AGENTOS_EUNKNOWN;
+        return AGENTRT_EUNKNOWN;
     }
     sqlite3_free(err_msg); /* 成功时也需要释放，sqlite3_free(NULL)是安全的 */
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

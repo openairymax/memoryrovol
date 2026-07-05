@@ -1,7 +1,7 @@
 #ifndef GARBAGE_COLLECTOR_H
 #define GARBAGE_COLLECTOR_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "memory_compat.h"
 
 #include <stdbool.h>

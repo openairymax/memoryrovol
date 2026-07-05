@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
-#include "agentos.h"
+#include "agentrt.h"
 #include "forgetting_internal.h"
 
 #include <stdio.h>
@@ -51,41 +51,41 @@ static int ensure_archive_dir(const char *path)
     {
 #ifdef _WIN32
         if (mkdir(path) != 0)
-            return AGENTOS_EINVAL;
+            return AGENTRT_EINVAL;
 #else
         if (mkdir(path, 0755) != 0)
-            return AGENTOS_EINVAL;
+            return AGENTRT_EINVAL;
 #endif
     }
     return 0;
 }
 
-agentos_error_t agentos_forgetting_archive(agentos_forgetting_engine_t *engine, const char **record_ids, size_t count)
+agentrt_error_t agentrt_forgetting_archive(agentrt_forgetting_engine_t *engine, const char **record_ids, size_t count)
 {
 
     if (!engine || !record_ids || count == 0)
-        return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING))
-        return AGENTOS_ELICENSE;
+        return AGENTRT_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
+        return AGENTRT_ELICENSE;
 
     const char *archive_path = engine->manager.archive_path;
     if (!archive_path)
     {
-        AGENTOS_LOG_ERROR("Archive path not configured");
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("Archive path not configured");
+        return AGENTRT_EINVAL;
     }
 
     if (ensure_archive_dir(archive_path) != 0)
     {
-        AGENTOS_LOG_ERROR("Failed to create archive directory %s", archive_path);
-        return AGENTOS_EIO;
+        AGENTRT_LOG_ERROR("Failed to create archive directory %s", archive_path);
+        return AGENTRT_EIO;
     }
 
     for (size_t i = 0; i < count; i++)
     {
         // 检查权重是否低于阈�?
         float weight = 1.0f;
-        if (agentos_forgetting_get_weight(engine, record_ids[i], &weight) != AGENTOS_SUCCESS)
+        if (agentrt_forgetting_get_weight(engine, record_ids[i], &weight) != AGENTRT_SUCCESS)
         {
             continue;
         }
@@ -95,17 +95,17 @@ agentos_error_t agentos_forgetting_archive(agentos_forgetting_engine_t *engine, 
         // 读取原始数据
         void           *data = NULL;
         size_t          len  = 0;
-        agentos_error_t err  = agentos_layer1_raw_read(engine->layer1, record_ids[i], &data, &len);
-        if (err != AGENTOS_SUCCESS)
+        agentrt_error_t err  = agentrt_layer1_raw_read(engine->layer1, record_ids[i], &data, &len);
+        if (err != AGENTRT_SUCCESS)
         {
-            AGENTOS_LOG_WARN("Failed to read L1 record %s", record_ids[i]);
+            AGENTRT_LOG_WARN("Failed to read L1 record %s", record_ids[i]);
             continue;
         }
 
         if (!is_path_component_safe(record_ids[i]))
         {
-            AGENTOS_LOG_WARN("Unsafe record ID rejected: %s", record_ids[i]);
-            AGENTOS_FREE(data);
+            AGENTRT_LOG_WARN("Unsafe record ID rejected: %s", record_ids[i]);
+            AGENTRT_FREE(data);
             continue;
         }
 
@@ -115,28 +115,28 @@ agentos_error_t agentos_forgetting_archive(agentos_forgetting_engine_t *engine, 
         FILE *f = fopen(archive_file, "wb");
         if (!f)
         {
-            AGENTOS_FREE(data);
-            AGENTOS_LOG_WARN("Failed to create archive file %s", archive_file);
+            AGENTRT_FREE(data);
+            AGENTRT_LOG_WARN("Failed to create archive file %s", archive_file);
             continue;
         }
         size_t written = fwrite(data, 1, len, f);
         fclose(f);
-        AGENTOS_FREE(data);
+        AGENTRT_FREE(data);
         if (written != len)
         {
-            AGENTOS_LOG_WARN("Incomplete write to archive file %s, skipping deletion", archive_file);
+            AGENTRT_LOG_WARN("Incomplete write to archive file %s, skipping deletion", archive_file);
             continue;
         }
 
         // 删除 L2 向量
-        agentos_layer2_feature_remove(engine->layer2, record_ids[i]);
+        agentrt_layer2_feature_remove(engine->layer2, record_ids[i]);
 
         // === C3 配套: 归档后物理清除 L1 记录（数据已安全写入归档文件，可释放磁盘空间）===
-        if (agentos_layer1_raw_purge(engine->layer1, record_ids[i]) != AGENTOS_SUCCESS)
+        if (agentrt_layer1_raw_purge(engine->layer1, record_ids[i]) != AGENTRT_SUCCESS)
         {
-            AGENTOS_LOG_WARN("Failed to purge L1 record %s after archiving", record_ids[i]);
+            AGENTRT_LOG_WARN("Failed to purge L1 record %s after archiving", record_ids[i]);
         }
     }
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
-#include "agentos.h"
+#include "agentrt.h"
 #include "forgetting_internal.h"
 
 #include <stdio.h>
@@ -36,24 +36,24 @@ static int is_path_component_safe(const char *id)
     return 1;
 }
 
-agentos_error_t agentos_forgetting_revive(agentos_forgetting_engine_t *engine,
+agentrt_error_t agentrt_forgetting_revive(agentrt_forgetting_engine_t *engine,
                                           const char                  *record_id,
                                           void                       **out_data,
                                           size_t                      *out_len)
 {
 
     if (!engine || !record_id || !out_data || !out_len)
-        return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING))
-        return AGENTOS_ELICENSE;
+        return AGENTRT_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
+        return AGENTRT_ELICENSE;
     if (!is_path_component_safe(record_id))
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     const char *archive_path = engine->manager.archive_path;
     if (!archive_path)
     {
-        AGENTOS_LOG_ERROR("Archive path not configured");
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("Archive path not configured");
+        return AGENTRT_EINVAL;
     }
 
     char archive_file[512];
@@ -61,7 +61,7 @@ agentos_error_t agentos_forgetting_revive(agentos_forgetting_engine_t *engine,
 
     FILE *f = fopen(archive_file, "rb");
     if (!f)
-        return AGENTOS_ENOENT;
+        return AGENTRT_ENOENT;
 
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
@@ -69,39 +69,39 @@ agentos_error_t agentos_forgetting_revive(agentos_forgetting_engine_t *engine,
     if (size < 0)
     {
         fclose(f);
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
     }
 
-    void *data = AGENTOS_MALLOC(size);
+    void *data = AGENTRT_MALLOC(size);
     if (!data)
     {
         fclose(f);
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
     }
 
     size_t read = fread(data, 1, size, f);
     fclose(f);
     if (read != (size_t) size)
     {
-        AGENTOS_FREE(data);
-        return AGENTOS_EIO;
+        AGENTRT_FREE(data);
+        return AGENTRT_EIO;
     }
 
     // 重新写入 L1
-    agentos_error_t err = agentos_layer1_raw_write(engine->layer1, record_id, data, (size_t) size);
-    if (err != AGENTOS_SUCCESS)
+    agentrt_error_t err = agentrt_layer1_raw_write(engine->layer1, record_id, data, (size_t) size);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_FREE(data);
+        AGENTRT_FREE(data);
         return err;
     }
 
     // 删除归档文件
     if (remove(archive_file) != 0)
     {
-        AGENTOS_LOG_WARN("Failed to remove archive file: %s", archive_file);
+        AGENTRT_LOG_WARN("Failed to remove archive file: %s", archive_file);
     }
 
     *out_data = data;
     *out_len  = size;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

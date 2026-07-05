@@ -12,7 +12,7 @@
 
 #include "frag_monitor.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "logger.h"
 
 #include <math.h>
@@ -31,7 +31,7 @@ frag_monitor_t *frag_monitor_create(memory_pool_t *pool)
     if (!pool)
         return NULL;
 
-    frag_monitor_t *monitor = (frag_monitor_t *) AGENTOS_CALLOC(1, sizeof(frag_monitor_t));
+    frag_monitor_t *monitor = (frag_monitor_t *) AGENTRT_CALLOC(1, sizeof(frag_monitor_t));
     if (!monitor)
         return NULL;
 
@@ -48,13 +48,13 @@ void frag_monitor_destroy(frag_monitor_t *monitor)
 {
     if (!monitor)
         return;
-    AGENTOS_FREE(monitor);
+    AGENTRT_FREE(monitor);
 }
 
 int frag_monitor_check(frag_monitor_t *monitor)
 {
     if (!monitor || !monitor->pool)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (!monitor->enabled)
         return 0;
 
@@ -100,7 +100,7 @@ int frag_monitor_check(frag_monitor_t *monitor)
     if (frag_ratio >= monitor->critical_threshold)
     {
         monitor->critical_count++;
-        AGENTOS_LOG_ERROR("FRAG CRITICAL: pool=%s frag_ratio=%.3f util=%.3f "
+        AGENTRT_LOG_ERROR("FRAG CRITICAL: pool=%s frag_ratio=%.3f util=%.3f "
                           "trend=%.4f/h alerts=%llu criticals=%llu",
                           pool_name,
                           frag_ratio,
@@ -112,7 +112,7 @@ int frag_monitor_check(frag_monitor_t *monitor)
     else if (frag_ratio >= monitor->warn_threshold)
     {
         monitor->alert_count++;
-        AGENTOS_LOG_WARN("FRAG WARNING: pool=%s frag_ratio=%.3f util=%.3f "
+        AGENTRT_LOG_WARN("FRAG WARNING: pool=%s frag_ratio=%.3f util=%.3f "
                          "trend=%.4f/h alerts=%llu",
                          pool_name,
                          frag_ratio,
@@ -135,13 +135,13 @@ const frag_monitor_stats_t *frag_monitor_get_stats(const frag_monitor_t *monitor
 int frag_monitor_set_thresholds(frag_monitor_t *monitor, double warn_threshold, double critical_threshold)
 {
     if (!monitor)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (warn_threshold < 0.0 || warn_threshold > 1.0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (critical_threshold < 0.0 || critical_threshold > 1.0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (warn_threshold >= critical_threshold)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     monitor->warn_threshold     = warn_threshold;
     monitor->critical_threshold = critical_threshold;
@@ -151,9 +151,9 @@ int frag_monitor_set_thresholds(frag_monitor_t *monitor, double warn_threshold, 
 int frag_monitor_set_check_interval(frag_monitor_t *monitor, uint64_t interval_sec)
 {
     if (!monitor)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (interval_sec < 1)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     monitor->check_interval_sec = interval_sec;
     return 0;
 }
@@ -162,7 +162,7 @@ void frag_monitor_reset_stats(frag_monitor_t *monitor)
 {
     if (!monitor)
         return;
-    AGENTOS_MEMSET(&monitor->stats, 0, sizeof(frag_monitor_stats_t));
+    AGENTRT_MEMSET(&monitor->stats, 0, sizeof(frag_monitor_stats_t));
     monitor->alert_count    = 0;
     monitor->critical_count = 0;
 }

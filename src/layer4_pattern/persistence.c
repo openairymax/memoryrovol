@@ -44,16 +44,16 @@ void collector_add(feature_collector_t *col, int dim, double birth, double death
     if (col->count >= col->capacity)
     {
         size_t                          new_cap      = col->capacity == 0 ? 16 : col->capacity * 2;
-        agentos_persistence_feature_t **new_features = (agentos_persistence_feature_t **) AGENTOS_REALLOC(
-            col->features, new_cap * sizeof(agentos_persistence_feature_t *));
+        agentrt_persistence_feature_t **new_features = (agentrt_persistence_feature_t **) AGENTRT_REALLOC(
+            col->features, new_cap * sizeof(agentrt_persistence_feature_t *));
         if (!new_features)
             return;
         col->features = new_features;
         col->capacity = new_cap;
     }
 
-    agentos_persistence_feature_t *feat =
-        (agentos_persistence_feature_t *) AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
+    agentrt_persistence_feature_t *feat =
+        (agentrt_persistence_feature_t *) AGENTRT_CALLOC(1, sizeof(agentrt_persistence_feature_t));
     if (!feat)
         return;
 
@@ -66,42 +66,42 @@ void collector_add(feature_collector_t *col, int dim, double birth, double death
     col->count++;
 }
 
-agentos_error_t agentos_persistence_calculator_create(const void *manager, agentos_persistence_calculator_t **out_calc)
+agentrt_error_t agentrt_persistence_calculator_create(const void *manager, agentrt_persistence_calculator_t **out_calc)
 {
     (void)manager;
 
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
-        return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
+        return AGENTRT_ELICENSE;
     if (!out_calc)
-        return AGENTOS_EINVAL;
-    agentos_persistence_calculator_t *calc =
-        (agentos_persistence_calculator_t *) AGENTOS_CALLOC(1, sizeof(agentos_persistence_calculator_t));
+        return AGENTRT_EINVAL;
+    agentrt_persistence_calculator_t *calc =
+        (agentrt_persistence_calculator_t *) AGENTRT_CALLOC(1, sizeof(agentrt_persistence_calculator_t));
     if (!calc)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     calc->noise_factor = 3.0;
     calc->max_dim      = 2;
-    calc->lock         = agentos_mutex_create();
+    calc->lock         = agentrt_mutex_create();
     if (!calc->lock)
     {
-        AGENTOS_FREE(calc);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(calc);
+        return AGENTRT_ENOMEM;
     }
 
     *out_calc = calc;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc)
+void agentrt_persistence_calculator_destroy(agentrt_persistence_calculator_t *calc)
 {
     if (!calc)
         return;
     if (calc->lock)
-        agentos_mutex_free(calc->lock);
-    AGENTOS_FREE(calc);
+        agentrt_mutex_free(calc->lock);
+    AGENTRT_FREE(calc);
 }
 
-double agentos_persistence_noise_threshold(agentos_persistence_calculator_t *calc,
+double agentrt_persistence_noise_threshold(agentrt_persistence_calculator_t *calc,
                                            const float *distances,
                                            size_t count);
 
@@ -126,7 +126,7 @@ static int uf_find(uf_node_t *uf, int x)
 }
 
 static void uf_union(uf_node_t *uf, int a, int b, float merge_dist,
-                     agentos_persistence_feature_t ***out_features,
+                     agentrt_persistence_feature_t ***out_features,
                      size_t *out_count, size_t *capacity)
 {
     int ra = uf_find(uf, a);
@@ -148,17 +148,17 @@ static void uf_union(uf_node_t *uf, int a, int b, float merge_dist,
     if (*out_count >= *capacity)
     {
         size_t new_cap = (*capacity == 0) ? 16 : (*capacity) * 2;
-        agentos_persistence_feature_t **new_features =
-            (agentos_persistence_feature_t **)AGENTOS_REALLOC(
-                *out_features, new_cap * sizeof(agentos_persistence_feature_t *));
+        agentrt_persistence_feature_t **new_features =
+            (agentrt_persistence_feature_t **)AGENTRT_REALLOC(
+                *out_features, new_cap * sizeof(agentrt_persistence_feature_t *));
         if (!new_features)
             return;
         *out_features = new_features;
         *capacity     = new_cap;
     }
 
-    agentos_persistence_feature_t *feat =
-        (agentos_persistence_feature_t *)AGENTOS_CALLOC(1, sizeof(agentos_persistence_feature_t));
+    agentrt_persistence_feature_t *feat =
+        (agentrt_persistence_feature_t *)AGENTRT_CALLOC(1, sizeof(agentrt_persistence_feature_t));
     if (!feat)
         return;
 
@@ -189,21 +189,21 @@ static int edge_compare(const void *a, const void *b)
     return 0;
 }
 
-agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calculator_t *calc,
+agentrt_error_t agentrt_persistence_calculator_compute(agentrt_persistence_calculator_t *calc,
                                                        const float                     *distance_matrix,
                                                        size_t                           count,
-                                                       agentos_persistence_feature_t  ***out_features,
+                                                       agentrt_persistence_feature_t  ***out_features,
                                                        size_t                           *out_count)
 {
     if (!calc || !distance_matrix || count < 2 || !out_features || !out_count)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     size_t num_edges = (count * (count - 1)) / 2;
     if (num_edges == 0)
     {
         *out_features = NULL;
         *out_count    = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     edge_t *edges = NULL;
@@ -233,7 +233,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         uf[i].birth_distance = 0.0f;
     }
 
-    agentos_persistence_feature_t **features = NULL;
+    agentrt_persistence_feature_t **features = NULL;
     size_t                          feat_count  = 0;
     size_t                          feat_capacity = 0;
 
@@ -243,7 +243,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
      * 由于 edges 已按 dist 升序排列，Q1, Q3 可直接索引获取。
      * 消除了原先的 O(n) 内存分配和 O(n) 均值/std 扫描。 */
 
-    AGENTOS_LOG_INFO("Persistence compute: %zu points, %zu edges, noise_factor=%.2f",
+    AGENTRT_LOG_INFO("Persistence compute: %zu points, %zu edges, noise_factor=%.2f",
                      count, num_edges, (double)calc->noise_factor);
 
     double noise;
@@ -271,7 +271,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         if (noise < 0.01)
             noise = 0.1; /* 绝对下界 */
 
-        AGENTOS_LOG_INFO("Persistence IQR stats: Q1=%.6f, Q3=%.6f, IQR=%.6f, noise_threshold=%.6f "
+        AGENTRT_LOG_INFO("Persistence IQR stats: Q1=%.6f, Q3=%.6f, IQR=%.6f, noise_threshold=%.6f "
                          "(min_dist=%.6f, max_dist=%.6f)",
                          q1, q3, iqr, noise,
                          (double)edges[0].dist,
@@ -280,7 +280,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         /* 预估: 有多少边在噪声阈值内 */
         for (size_t k = 0; k < num_edges && (double)edges[k].dist <= noise; k++)
             est_edges++;
-        AGENTOS_LOG_INFO("Persistence filtering: ~%zu/%zu edges (%.1f%%) within noise threshold",
+        AGENTRT_LOG_INFO("Persistence filtering: ~%zu/%zu edges (%.1f%%) within noise threshold",
                          est_edges, num_edges,
                          num_edges > 0 ? 100.0 * (double)est_edges / (double)num_edges : 0.0);
     }
@@ -313,7 +313,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
          * noise = Q3 + noise_factor * IQR 已在上面计算完成。 */
         if ((double)merge_dist > noise)
         {
-            AGENTOS_LOG_INFO("Persistence loop break: merge_dist=%.6f > noise=%.6f, "
+            AGENTRT_LOG_INFO("Persistence loop break: merge_dist=%.6f > noise=%.6f, "
                              "edges_processed=%zu, merges=%zu, features=%zu",
                              (double)merge_dist, noise,
                              edges_processed, merges_performed, feat_count);
@@ -331,7 +331,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         /* 前5条边输出详细合并日志 */
         if (k < verbose_count)
         {
-            AGENTOS_LOG_DEBUG("Persistence merge[%zu]: i=%d j=%d dist=%.6f "
+            AGENTRT_LOG_DEBUG("Persistence merge[%zu]: i=%d j=%d dist=%.6f "
                               "(noise=%.6f, residual=%.6f), "
                               "features: %zu -> %zu (%s)",
                               k, edges[k].i, edges[k].j, (double)merge_dist,
@@ -346,7 +346,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
             if (edges_processed >= edge_milestones[m] &&
                 edges_processed - 1 < edge_milestones[m])
             {
-                AGENTOS_LOG_INFO("Persistence progress %zu%%: edge %zu/%zu (dist=%.6f), "
+                AGENTRT_LOG_INFO("Persistence progress %zu%%: edge %zu/%zu (dist=%.6f), "
                                  "features=%zu, merges=%zu, merge_rate=%.1f%%",
                                  (size_t)(25 * (m + 1)), edges_processed, est_edges,
                                  (double)merge_dist, feat_count, merges_performed,
@@ -360,7 +360,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         /* 每 1000 条边报告一次 (避免日志爆炸) */
         if (edges_processed % 1000 == 0 && k >= verbose_count)
         {
-            AGENTOS_LOG_DEBUG("Persistence intermediate: edge=%zu, dist=%.6f, "
+            AGENTRT_LOG_DEBUG("Persistence intermediate: edge=%zu, dist=%.6f, "
                               "features=%zu, merges=%zu",
                               edges_processed, (double)merge_dist,
                               feat_count, merges_performed);
@@ -378,7 +378,7 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
         }
         double mean_pers = feat_count > 0 ? sum_pers / (double)feat_count : 0.0;
 
-        AGENTOS_LOG_INFO("Persistence summary: %zu features generated from %zu edges (%zu merges), "
+        AGENTRT_LOG_INFO("Persistence summary: %zu features generated from %zu edges (%zu merges), "
                          "merge_rate=%.1f%%, max_death=%.6f, mean_pers=%.6f",
                          feat_count, edges_processed, merges_performed,
                          edges_processed > 0
@@ -387,44 +387,44 @@ agentos_error_t agentos_persistence_calculator_compute(agentos_persistence_calcu
                          max_death, mean_pers);
     }
 
-    AGENTOS_FREE(edges);
-    AGENTOS_FREE(uf);
+    AGENTRT_FREE(edges);
+    AGENTRT_FREE(uf);
 
     *out_features = features;
     *out_count    = feat_count;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_persistence_features_free(agentos_persistence_feature_t **features, size_t count)
+void agentrt_persistence_features_free(agentrt_persistence_feature_t **features, size_t count)
 {
 
     if (!features)
         return;
     for (size_t i = 0; i < count; i++)
-        AGENTOS_FREE(features[i]);
-    AGENTOS_FREE(features);
+        AGENTRT_FREE(features[i]);
+    AGENTRT_FREE(features);
 }
 
-agentos_error_t agentos_persistence_set_noise_factor(agentos_persistence_calculator_t *calc, double noise_factor)
+agentrt_error_t agentrt_persistence_set_noise_factor(agentrt_persistence_calculator_t *calc, double noise_factor)
 {
     if (!calc)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (noise_factor < 0.1 || noise_factor > 10.0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     calc->noise_factor = noise_factor;
-    AGENTOS_LOG_INFO("Persistence noise_factor updated: %.2f", noise_factor);
-    return AGENTOS_SUCCESS;
+    AGENTRT_LOG_INFO("Persistence noise_factor updated: %.2f", noise_factor);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_persistence_get_noise_factor(agentos_persistence_calculator_t *calc, double *out_noise_factor)
+agentrt_error_t agentrt_persistence_get_noise_factor(agentrt_persistence_calculator_t *calc, double *out_noise_factor)
 {
     if (!calc || !out_noise_factor)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     *out_noise_factor = calc->noise_factor;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-double agentos_persistence_noise_threshold(agentos_persistence_calculator_t *calc, const float *distances, size_t count)
+double agentrt_persistence_noise_threshold(agentrt_persistence_calculator_t *calc, const float *distances, size_t count)
 {
 
     if (!calc || !distances || count == 0)
@@ -460,27 +460,27 @@ double agentos_persistence_noise_threshold(agentos_persistence_calculator_t *cal
  *
  * 参考论文:
  * - "Statistical Topological Data Analysis" (Fasy et al., 2014) */
-agentos_error_t agentos_persistence_score_features(
-    agentos_persistence_calculator_t     *calc,
-    const agentos_persistence_feature_t **features,
+agentrt_error_t agentrt_persistence_score_features(
+    agentrt_persistence_calculator_t     *calc,
+    const agentrt_persistence_feature_t **features,
     size_t                                count,
     double                                noise_threshold,
     float                               **out_quality_scores,
     size_t                               *out_count)
 {
     if (!calc || !features || !out_quality_scores || !out_count)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     if (count == 0 || noise_threshold < 1e-8)
     {
         *out_quality_scores = NULL;
         *out_count         = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
-    float *scores = (float *)AGENTOS_MALLOC(count * sizeof(float));
+    float *scores = (float *)AGENTRT_MALLOC(count * sizeof(float));
     if (!scores)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     size_t valid_count = 0;
     for (size_t i = 0; i < count; i++)
@@ -505,7 +505,7 @@ agentos_error_t agentos_persistence_score_features(
         valid_count++;
     }
 
-    AGENTOS_LOG_INFO("Persistence feature scoring: %zu/%zu features scored, "
+    AGENTRT_LOG_INFO("Persistence feature scoring: %zu/%zu features scored, "
                      "noise_threshold=%.6f, "
                      "quality range [%.4f, %.4f]",
                      valid_count, count, noise_threshold,
@@ -513,7 +513,7 @@ agentos_error_t agentos_persistence_score_features(
 
     *out_quality_scores = scores;
     *out_count         = count;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /* === O19: 持久特征显著性排序 ===
@@ -538,34 +538,34 @@ static int cmp_ranked_desc(const void *a, const void *b)
     return 0;
 }
 
-agentos_error_t agentos_persistence_rank_features(
-    const agentos_persistence_feature_t **features,
+agentrt_error_t agentrt_persistence_rank_features(
+    const agentrt_persistence_feature_t **features,
     const float                          *quality_scores,
     size_t                                 count,
     float                                  min_quality,
     uint32_t                               top_k,
-    agentos_persistence_feature_t      ***out_ranked,
+    agentrt_persistence_feature_t      ***out_ranked,
     float                               **out_ranked_scores,
     size_t                               *out_ranked_count)
 {
     if (!features || !quality_scores || !out_ranked || !out_ranked_scores || !out_ranked_count)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     if (count == 0)
     {
         *out_ranked       = NULL;
         *out_ranked_scores = NULL;
         *out_ranked_count  = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     if (min_quality <= 0.0f) min_quality = 0.5f;
     if (top_k == 0) top_k = (uint32_t)count;
 
     /* 构建排序条目 */
-    ranked_feature_t *ranked = (ranked_feature_t *)AGENTOS_MALLOC(count * sizeof(ranked_feature_t));
+    ranked_feature_t *ranked = (ranked_feature_t *)AGENTRT_MALLOC(count * sizeof(ranked_feature_t));
     if (!ranked)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     size_t filtered = 0;
     for (size_t i = 0; i < count; i++)
@@ -584,28 +584,28 @@ agentos_error_t agentos_persistence_rank_features(
     /* 截取 top_k */
     size_t result_count = (filtered < (size_t)top_k) ? filtered : (size_t)top_k;
 
-    agentos_persistence_feature_t **result_feats =
-        (agentos_persistence_feature_t **)AGENTOS_CALLOC(result_count, sizeof(agentos_persistence_feature_t *));
-    float *result_scores = (float *)AGENTOS_MALLOC(result_count * sizeof(float));
+    agentrt_persistence_feature_t **result_feats =
+        (agentrt_persistence_feature_t **)AGENTRT_CALLOC(result_count, sizeof(agentrt_persistence_feature_t *));
+    float *result_scores = (float *)AGENTRT_MALLOC(result_count * sizeof(float));
 
     if (!result_feats || !result_scores)
     {
-        AGENTOS_FREE(ranked); AGENTOS_FREE(result_feats); AGENTOS_FREE(result_scores);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(ranked); AGENTRT_FREE(result_feats); AGENTRT_FREE(result_scores);
+        return AGENTRT_ENOMEM;
     }
 
     for (size_t i = 0; i < result_count; i++)
     {
-        result_feats[i]    = (agentos_persistence_feature_t *)features[ranked[i].index];
+        result_feats[i]    = (agentrt_persistence_feature_t *)features[ranked[i].index];
         result_scores[i]   = ranked[i].score;
     }
-    AGENTOS_FREE(ranked);
+    AGENTRT_FREE(ranked);
 
     *out_ranked        = result_feats;
     *out_ranked_scores = result_scores;
     *out_ranked_count  = result_count;
 
-    AGENTOS_LOG_INFO("Persistence ranking: %zu -> %zu features (min_q=%.2f, top_k=%u)",
+    AGENTRT_LOG_INFO("Persistence ranking: %zu -> %zu features (min_q=%.2f, top_k=%u)",
                      count, result_count, (double)min_quality, top_k);
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

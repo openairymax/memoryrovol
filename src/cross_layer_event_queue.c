@@ -49,7 +49,7 @@ static struct {
     size_t          subscriber_count;
     int             next_subscription_id;
     uint64_t        sequence_counter;
-    agentos_mutex_t *lock;  /* 互斥锁 - 保护队列操作 */
+    agentrt_mutex_t *lock;  /* 互斥锁 - 保护队列操作 */
 } g_event_queue = {0};
 
 /* ==========================================================================
@@ -59,19 +59,19 @@ static struct {
 int cross_layer_event_init(size_t max_queue_size)
 {
     if (g_event_queue.initialized)
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
 
-    AGENTOS_MEMSET(&g_event_queue, 0, sizeof(g_event_queue));
+    AGENTRT_MEMSET(&g_event_queue, 0, sizeof(g_event_queue));
     g_event_queue.max_size = max_queue_size > 0 ? max_queue_size : MAX_EVENTS;
     g_event_queue.next_subscription_id = 1;
 
-    g_event_queue.lock = agentos_mutex_create();
+    g_event_queue.lock = agentrt_mutex_create();
     if (!g_event_queue.lock)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     g_event_queue.initialized = true;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 void cross_layer_event_cleanup(void)
@@ -88,18 +88,18 @@ void cross_layer_event_cleanup(void)
         {
             if (node->event->payload && node->event->payload_free_fn)
                 node->event->payload_free_fn(node->event->payload);
-            AGENTOS_FREE(node->event);
+            AGENTRT_FREE(node->event);
         }
-        AGENTOS_FREE(node);
+        AGENTRT_FREE(node);
         node = next;
     }
 
-    agentos_mutex_t *saved_lock = g_event_queue.lock;
-    AGENTOS_MEMSET(&g_event_queue, 0, sizeof(g_event_queue));
+    agentrt_mutex_t *saved_lock = g_event_queue.lock;
+    AGENTRT_MEMSET(&g_event_queue, 0, sizeof(g_event_queue));
 
     if (saved_lock)
     {
-        agentos_mutex_free(saved_lock);
+        agentrt_mutex_free(saved_lock);
     }
 }
 
@@ -110,7 +110,7 @@ cross_layer_event_t *cross_layer_event_create(cross_layer_event_type_t type,
                                               size_t payload_size,
                                               void (*payload_free_fn)(void *))
 {
-    cross_layer_event_t *event = (cross_layer_event_t *)AGENTOS_CALLOC(1, sizeof(cross_layer_event_t));
+    cross_layer_event_t *event = (cross_layer_event_t *)AGENTRT_CALLOC(1, sizeof(cross_layer_event_t));
     if (!event)
         return NULL;
 
@@ -123,7 +123,7 @@ cross_layer_event_t *cross_layer_event_create(cross_layer_event_type_t type,
 
     if (record_id)
     {
-        AGENTOS_STRNCPY_TERM(event->record_id, record_id, sizeof(event->record_id));
+        AGENTRT_STRNCPY_TERM(event->record_id, record_id, sizeof(event->record_id));
     }
 
     return event;
@@ -137,15 +137,15 @@ void cross_layer_event_destroy(cross_layer_event_t *event)
     if (event->payload && event->payload_free_fn)
         event->payload_free_fn(event->payload);
 
-    AGENTOS_FREE(event);
+    AGENTRT_FREE(event);
 }
 
 int event_queue_push(cross_layer_event_t *event)
 {
     if (!g_event_queue.initialized || !event)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(g_event_queue.lock);
+    agentrt_mutex_lock(g_event_queue.lock);
 
     if (g_event_queue.count >= g_event_queue.max_size)
     {
@@ -158,16 +158,16 @@ int event_queue_push(cross_layer_event_t *event)
                 g_event_queue.tail = NULL;
             if (old->event)
                 cross_layer_event_destroy(old->event);
-            AGENTOS_FREE(old);
+            AGENTRT_FREE(old);
             g_event_queue.count--;
         }
     }
 
-    event_node_t *node = (event_node_t *)AGENTOS_CALLOC(1, sizeof(event_node_t));
+    event_node_t *node = (event_node_t *)AGENTRT_CALLOC(1, sizeof(event_node_t));
     if (!node)
     {
-        agentos_mutex_unlock(g_event_queue.lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(g_event_queue.lock);
+        return AGENTRT_ENOMEM;
     }
 
     event->sequence_id = ++g_event_queue.sequence_counter;
@@ -185,8 +185,8 @@ int event_queue_push(cross_layer_event_t *event)
     }
     g_event_queue.count++;
 
-    agentos_mutex_unlock(g_event_queue.lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(g_event_queue.lock);
+    return AGENTRT_SUCCESS;
 }
 
 int event_queue_subscribe(cross_layer_event_type_t event_type,
@@ -194,14 +194,14 @@ int event_queue_subscribe(cross_layer_event_type_t event_type,
                           void *user_data)
 {
     if (!g_event_queue.initialized || !callback)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(g_event_queue.lock);
+    agentrt_mutex_lock(g_event_queue.lock);
 
     if (g_event_queue.subscriber_count >= MAX_SUBSCRIBERS)
     {
-        agentos_mutex_unlock(g_event_queue.lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(g_event_queue.lock);
+        return AGENTRT_ENOMEM;
     }
 
     size_t idx = g_event_queue.subscriber_count++;
@@ -212,39 +212,39 @@ int event_queue_subscribe(cross_layer_event_type_t event_type,
     g_event_queue.subscribers[idx].active          = true;
 
     int sub_id = g_event_queue.subscribers[idx].subscription_id;
-    agentos_mutex_unlock(g_event_queue.lock);
+    agentrt_mutex_unlock(g_event_queue.lock);
     return sub_id;
 }
 
 int event_queue_unsubscribe(int subscription_id)
 {
     if (!g_event_queue.initialized)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(g_event_queue.lock);
+    agentrt_mutex_lock(g_event_queue.lock);
 
     for (size_t i = 0; i < g_event_queue.subscriber_count; i++)
     {
         if (g_event_queue.subscribers[i].subscription_id == subscription_id)
         {
             g_event_queue.subscribers[i].active = false;
-            agentos_mutex_unlock(g_event_queue.lock);
-            return AGENTOS_SUCCESS;
+            agentrt_mutex_unlock(g_event_queue.lock);
+            return AGENTRT_SUCCESS;
         }
     }
 
-    agentos_mutex_unlock(g_event_queue.lock);
-    return AGENTOS_EINVAL;
+    agentrt_mutex_unlock(g_event_queue.lock);
+    return AGENTRT_EINVAL;
 }
 
 int event_queue_process(int max_events)
 {
     if (!g_event_queue.initialized)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     int processed = 0;
 
-    agentos_mutex_lock(g_event_queue.lock);
+    agentrt_mutex_lock(g_event_queue.lock);
 
     while (g_event_queue.head && (max_events == 0 || processed < max_events))
     {
@@ -268,10 +268,10 @@ int event_queue_process(int max_events)
             }
             cross_layer_event_destroy(node->event);
         }
-        AGENTOS_FREE(node);
+        AGENTRT_FREE(node);
         processed++;
     }
 
-    agentos_mutex_unlock(g_event_queue.lock);
+    agentrt_mutex_unlock(g_event_queue.lock);
     return processed;
 }

@@ -55,65 +55,65 @@ static int tests_failed = 0;
 
 TEST(retrieval_search_basic)
 {
-    agentos_retrieval_result_t *results = NULL;
+    agentrt_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    (void)agentos_retrieval_search("test query", 5, &results, &count);
+    (void)agentrt_retrieval_search("test query", 5, &results, &count);
 
     if (results)
     {
-        agentos_retrieval_results_free(results, count);
+        agentrt_retrieval_results_free(results, count);
     }
 }
 
 TEST(retrieval_search_empty_query)
 {
-    agentos_retrieval_result_t *results = NULL;
+    agentrt_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    (void)agentos_retrieval_search("", 5, &results, &count);
+    (void)agentrt_retrieval_search("", 5, &results, &count);
 
     if (results)
     {
-        agentos_retrieval_results_free(results, count);
+        agentrt_retrieval_results_free(results, count);
     }
 }
 
 TEST(retrieval_search_large_limit)
 {
-    agentos_retrieval_result_t *results = NULL;
+    agentrt_retrieval_result_t *results = NULL;
     size_t                      count   = 0;
-    (void)agentos_retrieval_search("test", 1000, &results, &count);
+    (void)agentrt_retrieval_search("test", 1000, &results, &count);
 
     if (results)
     {
-        agentos_retrieval_results_free(results, count);
+        agentrt_retrieval_results_free(results, count);
     }
 }
 
 TEST(retrieval_results_free_null)
 {
-    agentos_retrieval_results_free(NULL, 0);
+    agentrt_retrieval_results_free(NULL, 0);
 }
 
 TEST(feature_vector_free_null)
 {
-    agentos_feature_vector_free(NULL);
+    agentrt_feature_vector_free(NULL);
 }
 
 TEST(feature_vector_create_free)
 {
-    agentos_feature_vector_t *vec = calloc(1, sizeof(agentos_feature_vector_t));
+    agentrt_feature_vector_t *vec = calloc(1, sizeof(agentrt_feature_vector_t));
     vec->dim                      = 4;
     vec->data                     = calloc(4, sizeof(float));
     vec->data[0]                  = 1.0f;
     vec->data[1]                  = 0.5f;
     vec->data[2]                  = 0.3f;
     vec->data[3]                  = 0.8f;
-    agentos_feature_vector_free(vec);
+    agentrt_feature_vector_free(vec);
 }
 
 TEST(retrieval_config_defaults)
 {
-    agentos_retrieval_config_t config = {.cache_size       = 256,
+    agentrt_retrieval_config_t config = {.cache_size       = 256,
                                          .rerank_top_k     = 10,
                                          .enable_attractor = 1,
                                          .max_iterations   = 100,
@@ -131,20 +131,20 @@ TEST(retrieval_search_multiple)
 
     for (int i = 0; i < 4; i++)
     {
-        agentos_retrieval_result_t *results = NULL;
+        agentrt_retrieval_result_t *results = NULL;
         size_t                      count   = 0;
-        (void)agentos_retrieval_search(queries[i], 3, &results, &count);
+        (void)agentrt_retrieval_search(queries[i], 3, &results, &count);
         if (results)
         {
-            agentos_retrieval_results_free(results, count);
+            agentrt_retrieval_results_free(results, count);
         }
     }
 }
 
 TEST(retrieval_null_params)
 {
-    agentos_retrieval_search(NULL, 5, NULL, NULL);
-    agentos_retrieval_results_free(NULL, 0);
+    agentrt_retrieval_search(NULL, 5, NULL, NULL);
+    agentrt_retrieval_results_free(NULL, 0);
 }
 
 /* === O7/O8: 能量函数与稳定性评分回归测试 === */
@@ -161,7 +161,7 @@ TEST(energy_hopfield_basic)
     float norm = sqrtf(state[0] * state[0] + state[1] * state[1]);
     state[0] /= norm; state[1] /= norm;
 
-    float energy = agentos_energy_hopfield(state, patterns, 3, 2, 1.0f);
+    float energy = agentrt_energy_hopfield(state, patterns, 3, 2, 1.0f);
     /* 能量应该为有限值 */
     ASSERT_TRUE(isfinite(energy));
 }
@@ -172,9 +172,9 @@ TEST(energy_hopfield_beta_variation)
     float state[]    = {0.7071f, 0.7071f};
 
     /* beta=0.5: 软注意力，能量盆地较宽（能量更低/更负） */
-    float e_low  = agentos_energy_hopfield(state, patterns, 3, 2, 0.5f);
+    float e_low  = agentrt_energy_hopfield(state, patterns, 3, 2, 0.5f);
     /* beta=8.0: 硬注意力，能量盆地尖锐（能量更高/更接近 -max_dot） */
-    float e_high = agentos_energy_hopfield(state, patterns, 3, 2, 8.0f);
+    float e_high = agentrt_energy_hopfield(state, patterns, 3, 2, 8.0f);
 
     /* 低beta → 更负的能量值（-1/beta因子主导） */
     ASSERT_TRUE(e_low < e_high);
@@ -186,7 +186,7 @@ TEST(energy_hopfield_single_pattern)
     /* 状态与模式0精确匹配 */
     float state[] = {1.0f, 0.0f};
 
-    float energy = agentos_energy_hopfield(state, patterns, 2, 2, 1.0f);
+    float energy = agentrt_energy_hopfield(state, patterns, 2, 2, 1.0f);
     /* 当状态等于存储模式时，能量应接近 -log(exp(beta) + exp(0)) / beta + 0.5
      * = -beta/beta + 0.5 = -0.5 (近似) */
     ASSERT_TRUE(energy < 0.0f);
@@ -198,11 +198,11 @@ TEST(energy_hopfield_beta_zero_defaults)
     float state[]    = {0.6f, 0.8f};
 
     /* beta=0 应该自动回退为 beta=1.0 */
-    float energy = agentos_energy_hopfield(state, patterns, 1, 2, 0.0f);
+    float energy = agentrt_energy_hopfield(state, patterns, 1, 2, 0.0f);
     ASSERT_TRUE(isfinite(energy));
 
     /* beta<0 也应该自动回退 */
-    float energy_neg = agentos_energy_hopfield(state, patterns, 1, 2, -1.0f);
+    float energy_neg = agentrt_energy_hopfield(state, patterns, 1, 2, -1.0f);
     ASSERT_TRUE(isfinite(energy_neg));
 }
 
@@ -212,11 +212,11 @@ TEST(energy_hopfield_empty_inputs)
     float state[]    = {0.0f, 0.0f};
 
     /* n=0 应返回 0 */
-    float e1 = agentos_energy_hopfield(state, patterns, 0, 2, 1.0f);
+    float e1 = agentrt_energy_hopfield(state, patterns, 0, 2, 1.0f);
     ASSERT_EQ((int)e1, 0);
 
     /* dim=0 应返回 0 */
-    float e2 = agentos_energy_hopfield(state, patterns, 1, 0, 1.0f);
+    float e2 = agentrt_energy_hopfield(state, patterns, 1, 0, 1.0f);
     ASSERT_EQ((int)e2, 0);
 }
 
@@ -234,9 +234,9 @@ TEST(energy_hopfield_orthogonal_states)
     float norm = sqrtf(state[0]*state[0] + state[1]*state[1] + state[2]*state[2] + state[3]*state[3]);
     state[0] /= norm; state[1] /= norm; state[2] /= norm; state[3] /= norm;
 
-    float e_beta1  = agentos_energy_hopfield(state, patterns, 4, 4, 1.0f);
-    float e_beta8  = agentos_energy_hopfield(state, patterns, 4, 4, 8.0f);
-    float e_beta32 = agentos_energy_hopfield(state, patterns, 4, 4, 32.0f);
+    float e_beta1  = agentrt_energy_hopfield(state, patterns, 4, 4, 1.0f);
+    float e_beta8  = agentrt_energy_hopfield(state, patterns, 4, 4, 8.0f);
+    float e_beta32 = agentrt_energy_hopfield(state, patterns, 4, 4, 32.0f);
 
     /* 所有beta值都应产生有效能量 */
     ASSERT_TRUE(isfinite(e_beta1));
@@ -250,7 +250,7 @@ TEST(energy_hopfield_orthogonal_states)
 TEST(retrieval_config_beta)
 {
     /* beta 参数应支持完整 [0.1, 100.0] 范围 */
-    agentos_retrieval_config_t config = {
+    agentrt_retrieval_config_t config = {
         .cache_size       = 256,
         .rerank_top_k     = 10,
         .enable_attractor = 1,

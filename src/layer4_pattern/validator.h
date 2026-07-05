@@ -4,8 +4,8 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_VALIDATOR_H
-#define AGENTOS_VALIDATOR_H
+#ifndef AGENTRT_VALIDATOR_H
+#define AGENTRT_VALIDATOR_H
 
 #include "layer4_pattern.h"
 #include "persistence.h"
@@ -18,15 +18,15 @@ extern "C"
 {
 #endif
 
-    struct agentos_pattern_validator
+    struct agentrt_pattern_validator
     {
         double           min_confidence;
         int              min_support;
-        agentos_mutex_t *lock;
+        agentrt_mutex_t *lock;
     };
-    typedef struct agentos_pattern_validator agentos_pattern_validator_t;
+    typedef struct agentrt_pattern_validator agentrt_pattern_validator_t;
 
-    struct agentos_pattern
+    struct agentrt_pattern
     {
         int                     id;
         int                     dimension;
@@ -36,31 +36,31 @@ extern "C"
         double                  confidence;
         char                    description[512];
         float                  *centroid;
-        agentos_pattern_rule_t *rules;
+        agentrt_pattern_rule_t *rules;
         size_t                  rule_count;
     };
-    typedef struct agentos_pattern agentos_pattern_t;
+    typedef struct agentrt_pattern agentrt_pattern_t;
 
-    agentos_error_t agentos_pattern_validator_create(const void *manager, agentos_pattern_validator_t **out_val);
+    agentrt_error_t agentrt_pattern_validator_create(const void *manager, agentrt_pattern_validator_t **out_val);
 
-    void agentos_pattern_validator_destroy(agentos_pattern_validator_t *val);
+    void agentrt_pattern_validator_destroy(agentrt_pattern_validator_t *val);
 
-    agentos_error_t agentos_pattern_validator_validate(agentos_pattern_validator_t *validator,
-                                                       const agentos_pattern_t     *pattern,
+    agentrt_error_t agentrt_pattern_validator_validate(agentrt_pattern_validator_t *validator,
+                                                       const agentrt_pattern_t     *pattern,
                                                        const float                 *test_vectors,
                                                        size_t                       test_count,
                                                        int                         *out_valid,
                                                        float                       *out_confidence);
 
-    agentos_pattern_t *agentos_pattern_create(
+    agentrt_pattern_t *agentrt_pattern_create(
         const char *description, const char *rule_json, float confidence, const float *centroid, size_t dimension);
 
-    void agentos_pattern_free(agentos_pattern_t *pattern);
+    void agentrt_pattern_free(agentrt_pattern_t *pattern);
 
-    void agentos_patterns_free(agentos_pattern_t **patterns, size_t count);
+    void agentrt_patterns_free(agentrt_pattern_t **patterns, size_t count);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTOS_VALIDATOR_H */
+#endif /* AGENTRT_VALIDATOR_H */

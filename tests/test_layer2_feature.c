@@ -93,70 +93,70 @@ static char *make_temp_dir(const char *prefix)
 
 TEST(bm25_create_destroy)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_create_zero_capacity)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(0);
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(0);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_add_single_doc)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"hello", "world", "test"};
-    int         rc      = agentos_bm25_index_add_doc(idx, "doc1", terms, 3);
+    int         rc      = agentrt_bm25_index_add_doc(idx, "doc1", terms, 3);
     ASSERT_EQ(rc, 0);
 
-    size_t count = agentos_bm25_index_doc_count(idx);
+    size_t count = agentrt_bm25_index_doc_count(idx);
     ASSERT_EQ(count, 1);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_add_multiple_docs)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms1[] = {"machine", "learning", "algorithm"};
     const char *terms2[] = {"deep", "learning", "neural"};
     const char *terms3[] = {"natural", "language", "processing"};
 
-    agentos_bm25_index_add_doc(idx, "doc1", terms1, 3);
-    agentos_bm25_index_add_doc(idx, "doc2", terms2, 3);
-    agentos_bm25_index_add_doc(idx, "doc3", terms3, 3);
+    agentrt_bm25_index_add_doc(idx, "doc1", terms1, 3);
+    agentrt_bm25_index_add_doc(idx, "doc2", terms2, 3);
+    agentrt_bm25_index_add_doc(idx, "doc3", terms3, 3);
 
-    size_t count = agentos_bm25_index_doc_count(idx);
+    size_t count = agentrt_bm25_index_doc_count(idx);
     ASSERT_EQ(count, 3);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_search_basic)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms1[] = {"machine", "learning", "algorithm"};
     const char *terms2[] = {"deep", "learning", "neural"};
     const char *terms3[] = {"natural", "language", "processing"};
 
-    agentos_bm25_index_add_doc(idx, "doc1", terms1, 3);
-    agentos_bm25_index_add_doc(idx, "doc2", terms2, 3);
-    agentos_bm25_index_add_doc(idx, "doc3", terms3, 3);
+    agentrt_bm25_index_add_doc(idx, "doc1", terms1, 3);
+    agentrt_bm25_index_add_doc(idx, "doc2", terms2, 3);
+    agentrt_bm25_index_add_doc(idx, "doc3", terms3, 3);
 
     const char *query[]      = {"learning"};
     char      **result_ids   = NULL;
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentos_bm25_index_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
+    int rc = agentrt_bm25_index_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
     ASSERT_EQ(rc, 0);
     ASSERT_EQ(result_count >= 2, true);
 
@@ -168,74 +168,74 @@ TEST(bm25_search_basic)
     }
     free(scores);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_search_no_match)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"hello", "world"};
-    agentos_bm25_index_add_doc(idx, "doc1", terms, 2);
+    agentrt_bm25_index_add_doc(idx, "doc1", terms, 2);
 
     const char *query[]      = {"quantum", "physics"};
     char      **result_ids   = NULL;
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentos_bm25_index_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
+    int rc = agentrt_bm25_index_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
     ASSERT_EQ(rc, 0);
     ASSERT_EQ(result_count, 0);
 
     free(result_ids);
     free(scores);
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_reset)
 {
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"test"};
-    agentos_bm25_index_add_doc(idx, "doc1", terms, 1);
-    ASSERT_EQ(agentos_bm25_index_doc_count(idx), 1);
+    agentrt_bm25_index_add_doc(idx, "doc1", terms, 1);
+    ASSERT_EQ(agentrt_bm25_index_doc_count(idx), 1);
 
-    agentos_bm25_index_reset(idx);
-    ASSERT_EQ(agentos_bm25_index_doc_count(idx), 0);
+    agentrt_bm25_index_reset(idx);
+    ASSERT_EQ(agentrt_bm25_index_doc_count(idx), 0);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(bm25_null_params)
 {
-    agentos_bm25_index_destroy(NULL);
+    agentrt_bm25_index_destroy(NULL);
 
-    agentos_bm25_index_t *idx = agentos_bm25_index_create(100);
-    int                   rc  = agentos_bm25_index_add_doc(NULL, "doc1", NULL, 0);
+    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    int                   rc  = agentrt_bm25_index_add_doc(NULL, "doc1", NULL, 0);
     ASSERT_NEQ(rc, 0);
 
-    rc = agentos_bm25_index_add_doc(idx, NULL, NULL, 0);
+    rc = agentrt_bm25_index_add_doc(idx, NULL, NULL, 0);
     ASSERT_NEQ(rc, 0);
 
-    agentos_bm25_index_destroy(idx);
+    agentrt_bm25_index_destroy(idx);
 }
 
 TEST(feature_create_destroy)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2");
-    agentos_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 128,
-                                               .index_type      = AGENTOS_INDEX_FLAT,
+                                               .index_type      = AGENTRT_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentos_layer2_feature_t       *l2      = NULL;
-    agentos_error_t                 rc      = agentos_layer2_feature_create(&config, &l2);
-    if (rc == AGENTOS_SUCCESS && l2)
+    agentrt_layer2_feature_t       *l2      = NULL;
+    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
+    if (rc == AGENTRT_SUCCESS && l2)
     {
-        agentos_layer2_feature_destroy(l2);
+        agentrt_layer2_feature_destroy(l2);
     }
     rmdir(tmp_dir);
     free(tmp_dir);
@@ -244,29 +244,29 @@ TEST(feature_create_destroy)
 TEST(feature_add_search)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2s");
-    agentos_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTOS_INDEX_FLAT,
+                                               .index_type      = AGENTRT_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentos_layer2_feature_t       *l2      = NULL;
-    agentos_error_t                 rc      = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_SUCCESS || !l2)
+    agentrt_layer2_feature_t       *l2      = NULL;
+    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
+    if (rc != AGENTRT_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentos_layer2_feature_add(l2, "mem1", "hello world test");
-    agentos_layer2_feature_add(l2, "mem2", "machine learning algorithm");
-    agentos_layer2_feature_add(l2, "mem3", "natural language processing");
+    agentrt_layer2_feature_add(l2, "mem1", "hello world test");
+    agentrt_layer2_feature_add(l2, "mem2", "machine learning algorithm");
+    agentrt_layer2_feature_add(l2, "mem3", "natural language processing");
 
     char **ids    = NULL;
     float *scores = NULL;
     size_t count  = 0;
-    rc            = agentos_layer2_feature_search(l2, "learning", 2, &ids, &scores, &count);
+    rc            = agentrt_layer2_feature_search(l2, "learning", 2, &ids, &scores, &count);
 
     if (ids)
     {
@@ -276,7 +276,7 @@ TEST(feature_add_search)
     }
     free(scores);
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
@@ -284,28 +284,28 @@ TEST(feature_add_search)
 TEST(feature_remove)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2r");
-    agentos_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTOS_INDEX_FLAT,
+                                               .index_type      = AGENTRT_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentos_layer2_feature_t       *l2      = NULL;
-    agentos_error_t                 rc      = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_SUCCESS || !l2)
+    agentrt_layer2_feature_t       *l2      = NULL;
+    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
+    if (rc != AGENTRT_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentos_layer2_feature_add(l2, "mem1", "test data");
-    agentos_layer2_feature_remove(l2, "mem1");
+    agentrt_layer2_feature_add(l2, "mem1", "test data");
+    agentrt_layer2_feature_remove(l2, "mem1");
 
     size_t count = 0;
-    agentos_layer2_feature_stats(l2, &count);
+    agentrt_layer2_feature_stats(l2, &count);
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
@@ -313,40 +313,40 @@ TEST(feature_remove)
 TEST(feature_stats)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2st");
-    agentos_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTOS_INDEX_FLAT,
+                                               .index_type      = AGENTRT_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentos_layer2_feature_t       *l2      = NULL;
-    agentos_error_t                 rc      = agentos_layer2_feature_create(&config, &l2);
-    if (rc != AGENTOS_SUCCESS || !l2)
+    agentrt_layer2_feature_t       *l2      = NULL;
+    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
+    if (rc != AGENTRT_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentos_layer2_feature_add(l2, "mem1", "data one");
-    agentos_layer2_feature_add(l2, "mem2", "data two");
+    agentrt_layer2_feature_add(l2, "mem1", "data one");
+    agentrt_layer2_feature_add(l2, "mem2", "data two");
 
     size_t count = 0;
-    agentos_layer2_feature_stats(l2, &count);
+    agentrt_layer2_feature_stats(l2, &count);
     ASSERT_EQ(count >= 2, true);
 
-    agentos_layer2_feature_destroy(l2);
+    agentrt_layer2_feature_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
 
 TEST(feature_null_params)
 {
-    agentos_layer2_feature_destroy(NULL);
-    agentos_layer2_feature_add(NULL, "id", "text");
-    agentos_layer2_feature_remove(NULL, "id");
-    agentos_layer2_feature_search(NULL, "q", 1, NULL, NULL, NULL);
-    agentos_layer2_feature_stats(NULL, NULL);
+    agentrt_layer2_feature_destroy(NULL);
+    agentrt_layer2_feature_add(NULL, "id", "text");
+    agentrt_layer2_feature_remove(NULL, "id");
+    agentrt_layer2_feature_search(NULL, "q", 1, NULL, NULL, NULL);
+    agentrt_layer2_feature_stats(NULL, NULL);
 }
 
 int main(void)

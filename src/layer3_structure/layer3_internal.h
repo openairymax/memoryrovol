@@ -4,17 +4,17 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_LAYER3_INTERNAL_H
-#define AGENTOS_LAYER3_INTERNAL_H
+#ifndef AGENTRT_LAYER3_INTERNAL_H
+#define AGENTRT_LAYER3_INTERNAL_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer3_structure.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef AGENTOS_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
-    #define AGENTOS_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+#ifndef AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+    #define AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
 typedef struct sqlite3 sqlite3;
 #endif
 

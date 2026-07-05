@@ -81,7 +81,7 @@ MemoryRovol 的 L1 原始卷以文件系统为存储介质，理论上可容纳�
 ### 2.2 层级配置
 
 ```c
-typedef struct agentos_tier_config {
+typedef struct agentrt_tier_config {
     uint32_t hot_max_memories;        // 热层最大记忆数，默认 10000
     uint32_t warm_max_memories;       // 温层最大记忆数，默认 100000
     
@@ -99,7 +99,7 @@ typedef struct agentos_tier_config {
     double lambda_recency;            // 新近度衰减率，默认 1.5e-7
     uint32_t max_swap_oscillation;    // 最大振荡次数，默认 5
     uint64_t maintenance_interval_ns; // 维护间隔，默认 3600s
-} agentos_tier_config_t;
+} agentrt_tier_config_t;
 ```
 
 ---
@@ -300,7 +300,7 @@ $$
 ### 4.1 访问记录流程
 
 ```
-agentos_memory_swap_record_access(memory_id)
+agentrt_memory_swap_record_access(memory_id)
     │
     ├─ 1. 锁定管理器
     ├─ 2. 更新访问计数: access_count_total++, access_count_window++
@@ -318,7 +318,7 @@ agentos_memory_swap_record_access(memory_id)
 维护周期（默认每小时）是 MemorySwap 的核心调度：
 
 ```
-agentos_memory_swap_maintenance()
+agentrt_memory_swap_maintenance()
     │
     ├─ Step 1: 全量评分更新
     │   对所有已注册记忆调用 compute_swap_score()
@@ -359,10 +359,10 @@ hot_count + warm_count + cold_count = state_count（总注册记忆数）
 
 | 集成点 | 调用 | 说明 |
 |--------|------|------|
-| 记忆写入 | `agentos_memory_swap_register()` | 新记忆默认进入热层 |
-| 记忆检索 | `agentos_memory_swap_record_access()` | 更新访问统计，可能触发即时晋升 |
-| 演化周期 | `agentos_memory_swap_maintenance()` | 定期维护各层级记忆分布 |
-| 遗忘删除 | `agentos_memory_swap_unregister()` | 从所有层级移除 |
+| 记忆写入 | `agentrt_memory_swap_register()` | 新记忆默认进入热层 |
+| 记忆检索 | `agentrt_memory_swap_record_access()` | 更新访问统计，可能触发即时晋升 |
+| 演化周期 | `agentrt_memory_swap_maintenance()` | 定期维护各层级记忆分布 |
+| 遗忘删除 | `agentrt_memory_swap_unregister()` | 从所有层级移除 |
 
 ---
 
@@ -383,10 +383,10 @@ hot_count + warm_count + cold_count = state_count（总注册记忆数）
 
 ```c
 // 导出全量状态快照（NDJSON 格式，含评分分量分解）
-agentos_error_t agentos_memory_swap_dump_state(manager, &dump_json);
+agentrt_error_t agentrt_memory_swap_dump_state(manager, &dump_json);
 
 // 获取上次维护周期的操作摘要
-agentos_error_t agentos_memory_swap_maintenance_summary(
+agentrt_error_t agentrt_memory_swap_maintenance_summary(
     manager, &promotions, &demotions, &no_change, &osc_blocked);
 ```
 
@@ -427,7 +427,7 @@ agentos_error_t agentos_memory_swap_maintenance_summary(
 
 ### 7.1 并发安全
 
-- 所有层级迁移操作在 agentos_mutex_lock 保护下执行
+- 所有层级迁移操作在 agentrt_mutex_lock 保护下执行
 - swap_in_progress 标志防止同一条记忆并发交换
 - 热层检索与交换降级可并发（读取不阻塞写入）
 
@@ -439,10 +439,10 @@ agentos_error_t agentos_memory_swap_maintenance_summary(
 
 ### 7.3 输入安全
 
-- 所有公共 API 入口检查 NULL 参数，返回 AGENTOS_EINVAL
+- 所有公共 API 入口检查 NULL 参数，返回 AGENTRT_EINVAL
 - importance 值在 compute_swap_score 内部 clamp 到 [0, 1]
 - swap_score 最终 clamp 到 [0, 1]
-- memory_id 使用 AGENTOS_STRDUP 独立拷贝
+- memory_id 使用 AGENTRT_STRDUP 独立拷贝
 
 ---
 

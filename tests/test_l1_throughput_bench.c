@@ -64,9 +64,9 @@ static uint64_t get_time_ns(void)
  */
 int test_l1_throughput_small_batch(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 2048, 4, &l1);
-    TEST_ASSERT(err == AGENTOS_SUCCESS && l1 != NULL, "create L1");
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 2048, 4, &l1);
+    TEST_ASSERT(err == AGENTRT_SUCCESS && l1 != NULL, "create L1");
 
     const int    batch_size = 100;
     const size_t record_size = 256;
@@ -86,8 +86,8 @@ int test_l1_throughput_small_batch(void)
     {
         char id[32];
         snprintf(id, sizeof(id), "bench_small_%04d", i);
-        err = agentos_layer1_raw_write(l1, id, data, record_size);
-        if (err != AGENTOS_SUCCESS)
+        err = agentrt_layer1_raw_write(l1, id, data, record_size);
+        if (err != AGENTRT_SUCCESS)
         {
             printf("  WARN: write #%d failed\n", i);
         }
@@ -104,7 +104,7 @@ int test_l1_throughput_small_batch(void)
     TEST_ASSERT(throughput > 0, "Throughput should be positive");
 
     free(data);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("l1_throughput_small_batch");
     return 0;
 }
@@ -115,9 +115,9 @@ int test_l1_throughput_small_batch(void)
  */
 int test_l1_throughput_large_batch(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 16384, 8, &l1);
-    TEST_ASSERT(err == AGENTOS_SUCCESS && l1 != NULL, "create L1 with large queue");
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 16384, 8, &l1);
+    TEST_ASSERT(err == AGENTRT_SUCCESS && l1 != NULL, "create L1 with large queue");
 
     const int    batch_size  = 10000;
     const size_t record_size = 128;
@@ -137,15 +137,15 @@ int test_l1_throughput_large_batch(void)
     {
         char id[48];
         snprintf(id, sizeof(id), "bench_large_%05d", i);
-        err = agentos_layer1_raw_write(l1, id, data, record_size);
-        if (err != AGENTOS_SUCCESS && i < 100)
+        err = agentrt_layer1_raw_write(l1, id, data, record_size);
+        if (err != AGENTRT_SUCCESS && i < 100)
         {
             printf("  WARN: write #%d failed (err=%d)\n", i, err);
         }
     }
 
     /* 刷新以确保所有数据写入 */
-    agentos_layer1_raw_flush(l1, 30000);
+    agentrt_layer1_raw_flush(l1, 30000);
 
     uint64_t end    = get_time_ns();
     double   elapsed = (double)(end - start) / 1e9;
@@ -170,16 +170,16 @@ int test_l1_throughput_large_batch(void)
     /* 验证数据完整性 */
     char          **ids   = NULL;
     size_t          count = 0;
-    err = agentos_layer1_raw_list_ids(l1, &ids, &count);
-    if (err == AGENTOS_SUCCESS)
+    err = agentrt_layer1_raw_list_ids(l1, &ids, &count);
+    if (err == AGENTRT_SUCCESS)
     {
         printf("  INFO: L1 contains %zu records after batch write\n", count);
         if (ids)
-            agentos_free_string_array(ids, count);
+            agentrt_free_string_array(ids, count);
     }
 
     free(data);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("l1_throughput_large_batch");
     return 0;
 }
@@ -196,9 +196,9 @@ int test_l1_throughput_varying_sizes(void)
 
     for (int s = 0; s < 4; s++)
     {
-        agentos_layer1_raw_t *l1  = NULL;
-        agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 8192, 4, &l1);
-        if (err != AGENTOS_SUCCESS || !l1)
+        agentrt_layer1_raw_t *l1  = NULL;
+        agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 8192, 4, &l1);
+        if (err != AGENTRT_SUCCESS || !l1)
         {
             printf("  WARN: Cannot create L1 for size %s\n", size_labels[s]);
             continue;
@@ -209,7 +209,7 @@ int test_l1_throughput_varying_sizes(void)
         char  *data        = (char *)calloc(1, record_size + 1);
         if (!data)
         {
-            agentos_layer1_raw_destroy(l1);
+            agentrt_layer1_raw_destroy(l1);
             continue;
         }
 
@@ -225,10 +225,10 @@ int test_l1_throughput_varying_sizes(void)
         {
             char id[48];
             snprintf(id, sizeof(id), "bs_%s_%05d", size_labels[s], i);
-            agentos_layer1_raw_write(l1, id, data, record_size);
+            agentrt_layer1_raw_write(l1, id, data, record_size);
         }
 
-        agentos_layer1_raw_flush(l1, 15000);
+        agentrt_layer1_raw_flush(l1, 15000);
 
         uint64_t end    = get_time_ns();
         double   elapsed = (double)(end - start) / 1e9;
@@ -241,7 +241,7 @@ int test_l1_throughput_varying_sizes(void)
         TEST_ASSERT(throughput > 0, "Throughput should be positive");
 
         free(data);
-        agentos_layer1_raw_destroy(l1);
+        agentrt_layer1_raw_destroy(l1);
     }
 
     TEST_PASS("l1_throughput_varying_sizes");
@@ -254,9 +254,9 @@ int test_l1_throughput_varying_sizes(void)
  */
 int test_l1_compression_ratio(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 1024, 2, &l1);
-    TEST_ASSERT(err == AGENTOS_SUCCESS && l1 != NULL, "create L1");
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 1024, 2, &l1);
+    TEST_ASSERT(err == AGENTRT_SUCCESS && l1 != NULL, "create L1");
 
     /* 写入高度可压缩的数据（重复模式） */
     const size_t data_size = 4096;
@@ -277,21 +277,21 @@ int test_l1_compression_ratio(void)
     {
         char id[32];
         snprintf(id, sizeof(id), "compress_%02d", i);
-        err = agentos_layer1_raw_write(l1, id, data, data_size);
-        if (err == AGENTOS_SUCCESS)
+        err = agentrt_layer1_raw_write(l1, id, data, data_size);
+        if (err == AGENTRT_SUCCESS)
         {
             total_raw += data_size;
         }
     }
 
-    agentos_layer1_raw_flush(l1, 5000);
+    agentrt_layer1_raw_flush(l1, 5000);
 
     /* 验证数据可读回 */
     char *read_id = "compress_00";
     void *out_data = NULL;
     size_t out_len = 0;
-    err = agentos_layer1_raw_read(l1, read_id, &out_data, &out_len);
-    if (err == AGENTOS_SUCCESS && out_data)
+    err = agentrt_layer1_raw_read(l1, read_id, &out_data, &out_len);
+    if (err == AGENTRT_SUCCESS && out_data)
     {
         TEST_ASSERT(out_len == data_size, "Read back should match original size");
         int match = (memcmp(out_data, data, data_size) == 0);
@@ -303,7 +303,7 @@ int test_l1_compression_ratio(void)
     printf("  INFO: zstd compression ratio target: >=3:1\n");
 
     free(data);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("l1_compression_ratio");
     return 0;
 }
@@ -314,9 +314,9 @@ int test_l1_compression_ratio(void)
  */
 int test_l1_concurrent_write(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 4096, 4, &l1);
-    TEST_ASSERT(err == AGENTOS_SUCCESS && l1 != NULL, "create L1");
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 4096, 4, &l1);
+    TEST_ASSERT(err == AGENTRT_SUCCESS && l1 != NULL, "create L1");
 
     const int    concurrent_batches = 5;
     const int    records_per_batch  = 500;
@@ -335,11 +335,11 @@ int test_l1_concurrent_write(void)
             snprintf(data_buf, sizeof(data_buf),
                      "Concurrent batch %d record %d with payload data for performance testing",
                      batch, i);
-            agentos_layer1_raw_write(l1, id, data_buf, strlen(data_buf));
+            agentrt_layer1_raw_write(l1, id, data_buf, strlen(data_buf));
         }
     }
 
-    agentos_layer1_raw_flush(l1, 15000);
+    agentrt_layer1_raw_flush(l1, 15000);
 
     uint64_t end    = get_time_ns();
     double   elapsed = (double)(end - start) / 1e9;
@@ -352,17 +352,17 @@ int test_l1_concurrent_write(void)
     /* 验证写入完整性 */
     char          **ids   = NULL;
     size_t          count = 0;
-    err = agentos_layer1_raw_list_ids(l1, &ids, &count);
-    if (err == AGENTOS_SUCCESS)
+    err = agentrt_layer1_raw_list_ids(l1, &ids, &count);
+    if (err == AGENTRT_SUCCESS)
     {
         printf("  INFO: Total records in L1: %zu (expected >= %d)\n", count, total);
         if (ids)
-            agentos_free_string_array(ids, count);
+            agentrt_free_string_array(ids, count);
     }
 
     TEST_ASSERT(throughput > 0, "Concurrent throughput should be positive");
 
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("l1_concurrent_write");
     return 0;
 }

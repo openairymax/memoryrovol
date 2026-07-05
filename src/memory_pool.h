@@ -8,7 +8,7 @@
 #define MEMORY_POOL_H
 #define MEMORY_POOL_T_DEFINED
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -53,7 +53,7 @@ extern "C"
         uint64_t               alloc_failures;
         memory_block_header_t *free_list;
         memory_block_header_t *used_list;
-        agentos_mutex_t       *lock;
+        agentrt_mutex_t       *lock;
         uint32_t               flags;
         void                  *gc_handle;
     } memory_pool_t;

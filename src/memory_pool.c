@@ -6,7 +6,7 @@
 
 #include "memory_pool.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "logger.h"
 
 #include <stdlib.h>
@@ -49,23 +49,23 @@ static double calculate_fragmentation_ratio(memory_pool_t *pool)
 
 memory_pool_t *memory_pool_create(uint8_t pool_id, const char *name, uint64_t size)
 {
-    memory_pool_t *pool = (memory_pool_t *) AGENTOS_CALLOC(1, sizeof(memory_pool_t));
+    memory_pool_t *pool = (memory_pool_t *) AGENTRT_CALLOC(1, sizeof(memory_pool_t));
     if (!pool)
         return NULL;
 
     pool->base_address = (uint8_t *) aligned_alloc(MEMORY_ALIGNMENT, size);
     if (!pool->base_address)
     {
-        AGENTOS_FREE(pool);
+        AGENTRT_FREE(pool);
         return NULL;
     }
 
     pool->pool_id   = pool_id;
-    pool->pool_name = name ? AGENTOS_STRDUP(name) : NULL;
+    pool->pool_name = name ? AGENTRT_STRDUP(name) : NULL;
     if (name && !pool->pool_name)
     {
-        AGENTOS_FREE(pool->base_address);
-        AGENTOS_FREE(pool);
+        AGENTRT_FREE(pool->base_address);
+        AGENTRT_FREE(pool);
         return NULL;
     }
     pool->total_size     = size;
@@ -76,13 +76,13 @@ memory_pool_t *memory_pool_create(uint8_t pool_id, const char *name, uint64_t si
     pool->alloc_failures = 0;
     pool->flags          = 0;
 
-    pool->lock = agentos_mutex_create();
+    pool->lock = agentrt_mutex_create();
     if (!pool->lock)
     {
         if (pool->pool_name)
-            AGENTOS_FREE(pool->pool_name);
-        AGENTOS_FREE(pool->base_address);
-        AGENTOS_FREE(pool);
+            AGENTRT_FREE(pool->pool_name);
+        AGENTRT_FREE(pool->base_address);
+        AGENTRT_FREE(pool);
         return NULL;
     }
 
@@ -109,12 +109,12 @@ void memory_pool_destroy(memory_pool_t *pool)
     if (!pool)
         return;
     if (pool->lock)
-        agentos_mutex_free(pool->lock);
+        agentrt_mutex_free(pool->lock);
     if (pool->pool_name)
-        AGENTOS_FREE(pool->pool_name);
+        AGENTRT_FREE(pool->pool_name);
     if (pool->base_address)
-        AGENTOS_FREE(pool->base_address);
-    AGENTOS_FREE(pool);
+        AGENTRT_FREE(pool->base_address);
+    AGENTRT_FREE(pool);
 }
 
 void *memory_pool_alloc(memory_pool_t *pool, size_t size)
@@ -124,7 +124,7 @@ void *memory_pool_alloc(memory_pool_t *pool, size_t size)
 
     size_t aligned_size = align_size(size + sizeof(memory_block_header_t));
     if (pool->lock)
-        agentos_mutex_lock(pool->lock);
+        agentrt_mutex_lock(pool->lock);
 
     memory_block_header_t *block = pool->free_list;
     memory_block_header_t *prev  = NULL;
@@ -143,8 +143,8 @@ void *memory_pool_alloc(memory_pool_t *pool, size_t size)
     {
         pool->alloc_failures++;
         if (pool->lock)
-            agentos_mutex_unlock(pool->lock);
-        AGENTOS_LOG_WARN(
+            agentrt_mutex_unlock(pool->lock);
+        AGENTRT_LOG_WARN(
             "Memory pool %s allocation failed: size=%zu", pool->pool_name ? pool->pool_name : "unnamed", size);
         return NULL;
     }
@@ -200,7 +200,7 @@ void *memory_pool_alloc(memory_pool_t *pool, size_t size)
     }
 
     if (pool->lock)
-        agentos_mutex_unlock(pool->lock);
+        agentrt_mutex_unlock(pool->lock);
     return (void *) ((uint8_t *) block + sizeof(memory_block_header_t));
 }
 
@@ -210,14 +210,14 @@ void memory_pool_free(memory_pool_t *pool, void *ptr)
         return;
 
     if (pool->lock)
-        agentos_mutex_lock(pool->lock);
+        agentrt_mutex_lock(pool->lock);
 
     memory_block_header_t *block = (memory_block_header_t *) ((uint8_t *) ptr - sizeof(memory_block_header_t));
     if (block->magic != 0xDEADBEEF)
     {
-        AGENTOS_LOG_ERROR("Invalid memory block magic: %p", (void *) ptr);
+        AGENTRT_LOG_ERROR("Invalid memory block magic: %p", (void *) ptr);
         if (pool->lock)
-            agentos_mutex_unlock(pool->lock);
+            agentrt_mutex_unlock(pool->lock);
         return;
     }
 
@@ -225,7 +225,7 @@ void memory_pool_free(memory_pool_t *pool, void *ptr)
     {
         block->ref_count--;
         if (pool->lock)
-            agentos_mutex_unlock(pool->lock);
+            agentrt_mutex_unlock(pool->lock);
         return;
     }
 
@@ -258,7 +258,7 @@ void memory_pool_free(memory_pool_t *pool, void *ptr)
     pool->free_count++;
 
     if (pool->lock)
-        agentos_mutex_unlock(pool->lock);
+        agentrt_mutex_unlock(pool->lock);
 }
 
 uint64_t memory_pool_get_used_size(memory_pool_t *pool)
@@ -299,16 +299,16 @@ uint64_t memory_pool_get_free_count(memory_pool_t *pool)
 int memory_pool_retain(memory_pool_t *pool, void *ptr)
 {
     if (!pool || !ptr)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (pool->lock)
-        agentos_mutex_lock(pool->lock);
+        agentrt_mutex_lock(pool->lock);
 
     memory_block_header_t *block = (memory_block_header_t *) ((uint8_t *) ptr - sizeof(memory_block_header_t));
     if (block->magic != 0xDEADBEEF)
     {
         if (pool->lock)
-            agentos_mutex_unlock(pool->lock);
-        return AGENTOS_EINVAL;
+            agentrt_mutex_unlock(pool->lock);
+        return AGENTRT_EINVAL;
     }
     if (block->ref_count < 0xFFFF)
         block->ref_count++;
@@ -316,23 +316,23 @@ int memory_pool_retain(memory_pool_t *pool, void *ptr)
     block->last_access_ns = get_timestamp_ns();
 
     if (pool->lock)
-        agentos_mutex_unlock(pool->lock);
+        agentrt_mutex_unlock(pool->lock);
     return rc;
 }
 
 int memory_pool_release(memory_pool_t *pool, void *ptr)
 {
     if (!pool || !ptr)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (pool->lock)
-        agentos_mutex_lock(pool->lock);
+        agentrt_mutex_lock(pool->lock);
 
     memory_block_header_t *block = (memory_block_header_t *) ((uint8_t *) ptr - sizeof(memory_block_header_t));
     if (block->magic != 0xDEADBEEF)
     {
         if (pool->lock)
-            agentos_mutex_unlock(pool->lock);
-        return AGENTOS_EINVAL;
+            agentrt_mutex_unlock(pool->lock);
+        return AGENTRT_EINVAL;
     }
     if (block->ref_count > 0)
         block->ref_count--;
@@ -362,7 +362,7 @@ int memory_pool_release(memory_pool_t *pool, void *ptr)
     }
 
     if (pool->lock)
-        agentos_mutex_unlock(pool->lock);
+        agentrt_mutex_unlock(pool->lock);
     return rc;
 }
 
@@ -371,20 +371,20 @@ uint32_t memory_pool_get_ref_count(memory_pool_t *pool, void *ptr)
     if (!pool || !ptr)
         return 0;
     if (pool->lock)
-        agentos_mutex_lock(pool->lock);
+        agentrt_mutex_lock(pool->lock);
 
     memory_block_header_t *block = (memory_block_header_t *) ((uint8_t *) ptr - sizeof(memory_block_header_t));
     uint32_t               rc    = (block->magic == 0xDEADBEEF) ? block->ref_count : 0;
 
     if (pool->lock)
-        agentos_mutex_unlock(pool->lock);
+        agentrt_mutex_unlock(pool->lock);
     return rc;
 }
 
 int memory_pool_set_gc(memory_pool_t *pool, void *gc)
 {
     if (!pool)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     pool->gc_handle = gc;
     return 0;
 }

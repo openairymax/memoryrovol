@@ -120,7 +120,7 @@ TimeSliceInfer：
 ### 3.1 时间片 (TimeSlice)
 
 ```c
-typedef struct agentos_time_slice {
+typedef struct agentrt_time_slice {
     uint32_t slice_id;              /* 时间片序号（从0递增） */
     uint32_t max_tokens;            /* 本时间片的token预算上限 */
     uint32_t used_tokens;           /* 已使用的token数 */
@@ -130,7 +130,7 @@ typedef struct agentos_time_slice {
     uint64_t start_time_ns;         /* 时间片开始时间（纳秒） */
     uint64_t deadline_ns;           /* 时间片截止时间 */
     int is_final;                   /* 是否为最后一个时间片 */
-} agentos_time_slice_t;
+} agentrt_time_slice_t;
 ```
 
 ### 3.2 推理状态向量 (InferenceState)
@@ -138,7 +138,7 @@ typedef struct agentos_time_slice {
 时间片之间传递的核心结构，封装跨时间片的上下文连续性：
 
 ```c
-typedef struct agentos_inference_state {
+typedef struct agentrt_inference_state {
     char* summary_embedding;        /* 已处理记忆的摘要嵌入向量 */
     size_t embedding_dim;           /* 嵌入维度 */
     uint32_t processed_count;       /* 已处理记忆总数 */
@@ -147,15 +147,15 @@ typedef struct agentos_inference_state {
     char* intermediate_conclusion;  /* 中间结论（自由文本） */
     
     /* 回溯栈：支持回退到之前的时间片 */
-    struct agentos_inference_state* prev_state;
+    struct agentrt_inference_state* prev_state;
     uint32_t max_depth;             /* 最大允许深度 */
-} agentos_inference_state_t;
+} agentrt_inference_state_t;
 ```
 
 ### 3.3 记忆优先级条目
 
 ```c
-typedef struct agentos_memory_priority {
+typedef struct agentrt_memory_priority {
     char* memory_id;                /* 记忆ID */
     double priority_score;          /* 综合优先级分数 (0.0-1.0) */
     double relevance;               /* 与查询的语义相关性 */
@@ -164,24 +164,24 @@ typedef struct agentos_memory_priority {
     double structural_weight;       /* 结构层关系权重（来自L3知识图谱） */
     uint32_t access_count;          /* 历史访问次数 */
     uint64_t last_access_ns;        /* 最近访问时间 */
-} agentos_memory_priority_t;
+} agentrt_memory_priority_t;
 ```
 
 ### 3.4 TimeSliceInfer 会话
 
 ```c
-typedef struct agentos_ts_inference_session {
+typedef struct agentrt_ts_inference_session {
     char* session_id;               /* 会话唯一标识 */
     char* query;                    /* 原始查询文本 */
     char* query_embedding;          /* 查询嵌入向量 */
     size_t embedding_dim;
     
-    agentos_memory_priority_t* priority_queue;  /* 优先队列 */
+    agentrt_memory_priority_t* priority_queue;  /* 优先队列 */
     size_t queue_size;
     size_t queue_capacity;
     
-    agentos_time_slice_t* current_slice;        /* 当前时间片 */
-    agentos_inference_state_t* state;           /* 当前推理状态 */
+    agentrt_time_slice_t* current_slice;        /* 当前时间片 */
+    agentrt_inference_state_t* state;           /* 当前推理状态 */
     
     uint32_t max_slices;            /* 最大时间片数 */
     uint32_t total_token_budget;    /* 总token预算 */
@@ -192,7 +192,7 @@ typedef struct agentos_ts_inference_session {
     
     /* 回调 */
     void* llm_context;              /* LLM 调用上下文 */
-} agentos_ts_inference_session_t;
+} agentrt_ts_inference_session_t;
 ```
 
 ---
@@ -381,22 +381,22 @@ if state_i.confidence < state_{i-1}.confidence - BACKTRACK_THRESHOLD:
  * @param llm_ctx LLM调用上下文（由CoreLoopThree提供）
  * @param handle MemoryRovol句柄
  * @param out_session 输出会话句柄
- * @return agentos_error_t
+ * @return agentrt_error_t
  */
-agentos_error_t agentos_ts_inference_create(
+agentrt_error_t agentrt_ts_inference_create(
     const char* query,
     uint32_t max_slices,
     uint32_t total_token_budget,
     uint32_t timeout_ms,
     void* llm_ctx,
-    agentos_memoryrov_handle_t* handle,
-    agentos_ts_inference_session_t** out_session);
+    agentrt_memoryrov_handle_t* handle,
+    agentrt_ts_inference_session_t** out_session);
 
 /**
  * @brief 销毁 TimeSliceInfer 会话
  */
-void agentos_ts_inference_destroy(
-    agentos_ts_inference_session_t* session);
+void agentrt_ts_inference_destroy(
+    agentrt_ts_inference_session_t* session);
 ```
 
 ### 7.2 分时迭代
@@ -406,13 +406,13 @@ void agentos_ts_inference_destroy(
  * @brief 获取下一个时间片的记忆ID列表
  * @param session 会话句柄
  * @param out_slice 输出时间片信息（调用者无需释放，会话内管理）
- * @return AGENTOS_SUCCESS: 有更多时间片
- *         AGENTOS_DONE: 所有时间片已完成
- *         AGENTOS_ETIMEDOUT: 会话超时
+ * @return AGENTRT_SUCCESS: 有更多时间片
+ *         AGENTRT_DONE: 所有时间片已完成
+ *         AGENTRT_ETIMEDOUT: 会话超时
  */
-agentos_error_t agentos_ts_inference_next_slice(
-    agentos_ts_inference_session_t* session,
-    agentos_time_slice_t** out_slice);
+agentrt_error_t agentrt_ts_inference_next_slice(
+    agentrt_ts_inference_session_t* session,
+    agentrt_time_slice_t** out_slice);
 
 /**
  * @brief 提交当前时间片的推理结果，推进状态
@@ -420,10 +420,10 @@ agentos_error_t agentos_ts_inference_next_slice(
  * @param conclusion 当前时间片的推理结论
  * @param confidence 推理置信度
  * @param key_points 关键发现点（可选）
- * @return agentos_error_t
+ * @return agentrt_error_t
  */
-agentos_error_t agentos_ts_inference_submit(
-    agentos_ts_inference_session_t* session,
+agentrt_error_t agentrt_ts_inference_submit(
+    agentrt_ts_inference_session_t* session,
     const char* conclusion,
     double confidence,
     const char* key_points);
@@ -438,10 +438,10 @@ agentos_error_t agentos_ts_inference_submit(
  * @param out_conclusion 输出最终结论
  * @param out_confidence 输出最终置信度
  * @param out_slices_used 输出使用的时间片数
- * @return agentos_error_t
+ * @return agentrt_error_t
  */
-agentos_error_t agentos_ts_inference_result(
-    agentos_ts_inference_session_t* session,
+agentrt_error_t agentrt_ts_inference_result(
+    agentrt_ts_inference_session_t* session,
     char** out_conclusion,
     double* out_confidence,
     uint32_t* out_slices_used);
@@ -457,10 +457,10 @@ agentos_error_t agentos_ts_inference_result(
  * @param w_recency 时间新鲜度权重
  * @param w_importance 重要性权重
  * @param w_structure 结构关联度权重
- * @return agentos_error_t（权重之和不为1.0时返回AGENTOS_EINVAL）
+ * @return agentrt_error_t（权重之和不为1.0时返回AGENTRT_EINVAL）
  */
-agentos_error_t agentos_ts_inference_set_weights(
-    agentos_ts_inference_session_t* session,
+agentrt_error_t agentrt_ts_inference_set_weights(
+    agentrt_ts_inference_session_t* session,
     double w_relevance,
     double w_recency,
     double w_importance,
@@ -478,16 +478,16 @@ CoreLoopThree Phase 2 (认知层):
   │
   ├─ 1. memory_query(query) → 获取初始候选记忆ID列表
   │
-  ├─ 2. agentos_ts_inference_create(query, ...) → 创建分时会话
+  ├─ 2. agentrt_ts_inference_create(query, ...) → 创建分时会话
   │
   ├─ 3. LOOP:
-  │       agentos_ts_inference_next_slice() → 获取当前时间片的记忆
+  │       agentrt_ts_inference_next_slice() → 获取当前时间片的记忆
   │       memory_mount(memory_ids) → 挂载记忆到工作上下文
   │       LLM.infer(context + memories + query) → 推理
-  │       agentos_ts_inference_submit(conclusion, confidence)
-  │       IF return != AGENTOS_SUCCESS: BREAK
+  │       agentrt_ts_inference_submit(conclusion, confidence)
+  │       IF return != AGENTRT_SUCCESS: BREAK
   │
-  └─ 4. agentos_ts_inference_result() → 获取最终结论
+  └─ 4. agentrt_ts_inference_result() → 获取最终结论
 ```
 
 ### 8.2 与记忆进化委员会的关系
@@ -496,7 +496,7 @@ CoreLoopThree Phase 2 (认知层):
 
 ```
 memory_evolution_committee:
-    session = agentos_ts_inference_create(
+    session = agentrt_ts_inference_create(
         query = "分析近期记忆中的新模式和异常",
         max_slices = 10,
         total_token_budget = 100000
@@ -556,7 +556,7 @@ memory_evolution_committee:
 
 ### 10.3 内存安全
 
-- 所有动态分配的字符串使用 `AGENTOS_MALLOC` / `AGENTOS_FREE`
+- 所有动态分配的字符串使用 `AGENTRT_MALLOC` / `AGENTRT_FREE`
 - 会话销毁时递归释放状态链上的所有 `prev_state`
 - `out_slice` 指针在会话内管理，调用者不持有所有权
 

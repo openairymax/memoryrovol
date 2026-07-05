@@ -1,10 +1,10 @@
 /**
  * @file cache_manager.h
- * @brief LRU缓存管理接口（托管模式，带 agentos_error_t 返回值）
+ * @brief LRU缓存管理接口（托管模式，带 agentrt_error_t 返回值）
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * 本模块提供与 lru_cache.h 不同的托管式缓存接口：
- * - 函数返回 agentos_error_t 错误码
+ * - 函数返回 agentrt_error_t 错误码
  * - 支持默认 TTL
  * - 与 lru_cache.h 的基础接口互不冲突
  */
@@ -53,18 +53,18 @@ extern "C"
         size_t                  hash_table_size;
         managed_cache_entry_t  *head;
         managed_cache_entry_t  *tail;
-        agentos_mutex_t        *lock;
+        agentrt_mutex_t        *lock;
         uint32_t                default_ttl_seconds;
     } managed_lru_cache_t;
 
-    agentos_error_t managed_lru_cache_create(const char *name, uint64_t max_size, managed_lru_cache_t **out_cache);
+    agentrt_error_t managed_lru_cache_create(const char *name, uint64_t max_size, managed_lru_cache_t **out_cache);
     void            managed_lru_cache_destroy(managed_lru_cache_t *cache);
-    agentos_error_t managed_lru_cache_get(managed_lru_cache_t *cache,
+    agentrt_error_t managed_lru_cache_get(managed_lru_cache_t *cache,
                                           const char          *key,
                                           void               **out_value,
                                           size_t              *out_size);
-    agentos_error_t managed_lru_cache_put(managed_lru_cache_t *cache, const char *key, const void *value, size_t size);
-    agentos_error_t managed_lru_cache_remove(managed_lru_cache_t *cache, const char *key);
+    agentrt_error_t managed_lru_cache_put(managed_lru_cache_t *cache, const char *key, const void *value, size_t size);
+    agentrt_error_t managed_lru_cache_remove(managed_lru_cache_t *cache, const char *key);
     void            managed_lru_cache_clear(managed_lru_cache_t *cache);
     uint64_t        managed_lru_cache_get_hit_count(managed_lru_cache_t *cache);
     uint64_t        managed_lru_cache_get_miss_count(managed_lru_cache_t *cache);

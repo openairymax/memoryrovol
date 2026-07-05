@@ -37,7 +37,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "memory_compat.h"
 #include "memory_swap.h"
 #include "memoryrovol.h"
@@ -73,12 +73,12 @@
  * 内部结构体（不透明类型）
  * ================================================================== */
 
-struct agentos_memory_swap_manager
+struct agentrt_memory_swap_manager
 {
-    agentos_memoryrov_handle_t  *handle;         /**< MemoryRovol 句柄 */
-    agentos_tier_config_t        config;         /**< 层级配置 */
+    agentrt_memoryrov_handle_t  *handle;         /**< MemoryRovol 句柄 */
+    agentrt_tier_config_t        config;         /**< 层级配置 */
 
-    agentos_memory_tier_state_t *tier_states;    /**< 状态数组（动态扩展） */
+    agentrt_memory_tier_state_t *tier_states;    /**< 状态数组（动态扩展） */
     size_t                       state_count;    /**< 当前状态数量 */
     size_t                       state_capacity; /**< 状态数组容量 */
 
@@ -97,7 +97,7 @@ struct agentos_memory_swap_manager
     uint32_t last_maintenance_no_change;         /**< 上次维护未变更数 */
     uint32_t last_maintenance_osc_blocked;       /**< 上次维护防抖动拦截数 */
 
-    agentos_mutex_t *lock;                       /**< 线程安全锁 */
+    agentrt_mutex_t *lock;                       /**< 线程安全锁 */
 };
 
 /* ==================================================================
@@ -108,7 +108,7 @@ struct agentos_memory_swap_manager
  * @brief 设置默认层级配置
  * @param config [out] 配置结构体
  */
-static void config_set_defaults(agentos_tier_config_t *config)
+static void config_set_defaults(agentrt_tier_config_t *config)
 {
     config->hot_max_memories        = 10000;
     config->warm_max_memories       = 100000;
@@ -128,13 +128,13 @@ static void config_set_defaults(agentos_tier_config_t *config)
 /**
  * @brief 将层级枚举转为可读字符串
  */
-static const char *tier_str(agentos_memory_tier_t tier)
+static const char *tier_str(agentrt_memory_tier_t tier)
 {
     switch (tier)
     {
-        case AGENTOS_TIER_HOT:  return "HOT";
-        case AGENTOS_TIER_WARM: return "WARM";
-        case AGENTOS_TIER_COLD: return "COLD";
+        case AGENTRT_TIER_HOT:  return "HOT";
+        case AGENTRT_TIER_WARM: return "WARM";
+        case AGENTRT_TIER_COLD: return "COLD";
         default:                return "UNKNOWN";
     }
 }
@@ -143,7 +143,7 @@ static const char *tier_str(agentos_memory_tier_t tier)
  * @brief 在状态数组中查找指定 memory_id
  * @return 索引；若未找到返回 SIZE_MAX
  */
-static size_t find_state_index(agentos_memory_swap_manager_t *manager,
+static size_t find_state_index(agentrt_memory_swap_manager_t *manager,
                                const char                    *memory_id)
 {
     for (size_t i = 0; i < manager->state_count; i++)
@@ -177,8 +177,8 @@ static size_t find_state_index(agentos_memory_swap_manager_t *manager,
  * P(m) = log2(1.0 + swap_count)
  *       // 对数增长惩罚，防止抖动
  */
-static double compute_swap_score(agentos_memory_tier_state_t *state,
-                                 const agentos_tier_config_t *config,
+static double compute_swap_score(agentrt_memory_tier_state_t *state,
+                                 const agentrt_tier_config_t *config,
                                  uint64_t                     now_ns)
 {
     /* F(m): 访问频率 */
@@ -228,7 +228,7 @@ static double compute_swap_score(agentos_memory_tier_state_t *state,
     state->score_importance = imp;
     state->score_penalty    = penalty;
 
-    AGENTOS_LOG_DEBUG("SwapScore[%s]: S=%.4f = α·F(%.4f) + β·R(%.4f) + γ·I(%.4f) - δ·P(%.4f) "
+    AGENTRT_LOG_DEBUG("SwapScore[%s]: S=%.4f = α·F(%.4f) + β·R(%.4f) + γ·I(%.4f) - δ·P(%.4f) "
                       "| tier=%s access_count=%u window_ns=%lu last_access_delta_s=%.0f swap_count=%u",
                       state->memory_id ? state->memory_id : "?",
                       score, freq, recency, imp, penalty,
@@ -244,30 +244,30 @@ static double compute_swap_score(agentos_memory_tier_state_t *state,
 /**
  * @brief 根据评分判定目标层级
  */
-static agentos_memory_tier_t determine_target_tier(double                    score,
-                                                   const agentos_tier_config_t *config)
+static agentrt_memory_tier_t determine_target_tier(double                    score,
+                                                   const agentrt_tier_config_t *config)
 {
     if (score >= config->hot_threshold)
-        return AGENTOS_TIER_HOT;
+        return AGENTRT_TIER_HOT;
     if (score >= config->warm_threshold)
-        return AGENTOS_TIER_WARM;
-    return AGENTOS_TIER_COLD;
+        return AGENTRT_TIER_WARM;
+    return AGENTRT_TIER_COLD;
 }
 
 /**
  * @brief 执行层级迁移（内部操作，调用前已加锁）
  *
- * @return AGENTOS_SUCCESS 或错误码
+ * @return AGENTRT_SUCCESS 或错误码
  */
-static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
-                                         agentos_memory_tier_state_t   *state,
-                                         agentos_memory_tier_t          target_tier,
+static agentrt_error_t execute_migration(agentrt_memory_swap_manager_t *manager,
+                                         agentrt_memory_tier_state_t   *state,
+                                         agentrt_memory_tier_t          target_tier,
                                          const char                    *trigger_reason)
 {
-    agentos_memory_tier_t old_tier = state->current_tier;
+    agentrt_memory_tier_t old_tier = state->current_tier;
 
     if (old_tier == target_tier)
-        return AGENTOS_SUCCESS; /* 无需迁移 */
+        return AGENTRT_SUCCESS; /* 无需迁移 */
 
     const char *direction = (target_tier < old_tier) ? "PROMOTE" :
                             (target_tier > old_tier) ? "DEMOTE"  : "NOOP";
@@ -277,7 +277,7 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
     double weighted_imp     = manager->config.gamma * state->score_importance;
     double weighted_penalty = manager->config.delta * state->score_penalty;
 
-    AGENTOS_LOG_INFO("MemorySwap: %s %s [%s → %s] trigger=%s "
+    AGENTRT_LOG_INFO("MemorySwap: %s %s [%s → %s] trigger=%s "
                      "S=%.4f (α·F=%.4f(%+.4f) β·R=%.4f(%+.4f) γ·I=%.4f(%+.4f) δ·P=%.4f(-%.4f)) "
                      "access_win=%u swap_hist=%u",
                      direction,
@@ -292,7 +292,7 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
                      (unsigned int)state->access_count_window,
                      (unsigned int)state->swap_count);
 
-    AGENTOS_LOG_DEBUG("MigrationDetail[%s]: old=%s new=%s score=%.6f thresholds=[hot=%.2f warm=%.2f] "
+    AGENTRT_LOG_DEBUG("MigrationDetail[%s]: old=%s new=%s score=%.6f thresholds=[hot=%.2f warm=%.2f] "
                       "tier_counts=[h=%u w=%u c=%u] total_swaps=[in=%lu out=%lu]",
                       state->memory_id ? state->memory_id : "?",
                       tier_str(old_tier), tier_str(target_tier),
@@ -305,25 +305,25 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
     /* 执行迁移 */
     switch (old_tier)
     {
-        case AGENTOS_TIER_HOT:
+        case AGENTRT_TIER_HOT:
             manager->hot_count--;
-            if (target_tier == AGENTOS_TIER_WARM)
+            if (target_tier == AGENTRT_TIER_WARM)
                 manager->warm_count++;
             else /* HOT → COLD (直接跨层降级) */
                 manager->cold_count++;
             break;
 
-        case AGENTOS_TIER_WARM:
+        case AGENTRT_TIER_WARM:
             manager->warm_count--;
-            if (target_tier == AGENTOS_TIER_HOT)
+            if (target_tier == AGENTRT_TIER_HOT)
                 manager->hot_count++;
             else /* WARM → COLD */
                 manager->cold_count++;
             break;
 
-        case AGENTOS_TIER_COLD:
+        case AGENTRT_TIER_COLD:
             manager->cold_count--;
-            if (target_tier == AGENTOS_TIER_WARM)
+            if (target_tier == AGENTRT_TIER_WARM)
                 manager->warm_count++;
             else /* COLD → HOT */
                 manager->hot_count++;
@@ -338,10 +338,10 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
 
     /* 更新状态 */
     state->current_tier  = target_tier;
-    state->last_swap_ns  = agentos_time_monotonic_ns();
+    state->last_swap_ns  = agentrt_time_monotonic_ns();
     state->swap_count += 1;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -349,14 +349,14 @@ static agentos_error_t execute_migration(agentos_memory_swap_manager_t *manager,
  *
  * 连续 24 小时无再交换时，swap_count 衰减 1。
  */
-static void decay_swap_counts(agentos_memory_swap_manager_t *manager, uint64_t now_ns)
+static void decay_swap_counts(agentrt_memory_swap_manager_t *manager, uint64_t now_ns)
 {
     /** 24 小时的纳秒数 */
     static const uint64_t DECAY_INTERVAL_NS = 86400000000000ULL;
 
     for (size_t i = 0; i < manager->state_count; i++)
     {
-        agentos_memory_tier_state_t *state = &manager->tier_states[i];
+        agentrt_memory_tier_state_t *state = &manager->tier_states[i];
         if (!state->memory_id || state->swap_count == 0)
             continue;
 
@@ -378,17 +378,17 @@ static void decay_swap_counts(agentos_memory_swap_manager_t *manager, uint64_t n
  * 公共 API
  * ================================================================== */
 
-agentos_error_t agentos_memory_swap_init(agentos_memoryrov_handle_t   *handle,
-                                          const agentos_tier_config_t *config,
-                                          agentos_memory_swap_manager_t **out_manager)
+agentrt_error_t agentrt_memory_swap_init(agentrt_memoryrov_handle_t   *handle,
+                                          const agentrt_tier_config_t *config,
+                                          agentrt_memory_swap_manager_t **out_manager)
 {
     if (!handle || !out_manager)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_memory_swap_manager_t *mgr =
-        (agentos_memory_swap_manager_t *)AGENTOS_CALLOC(1, sizeof(agentos_memory_swap_manager_t));
+    agentrt_memory_swap_manager_t *mgr =
+        (agentrt_memory_swap_manager_t *)AGENTRT_CALLOC(1, sizeof(agentrt_memory_swap_manager_t));
     if (!mgr)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     /* 配置 */
     if (config)
@@ -401,56 +401,56 @@ agentos_error_t agentos_memory_swap_init(agentos_memoryrov_handle_t   *handle,
 
     /* 初始状态数组容量 */
     mgr->state_capacity = 256;
-    mgr->tier_states    = (agentos_memory_tier_state_t *)AGENTOS_CALLOC(
-        mgr->state_capacity, sizeof(agentos_memory_tier_state_t));
+    mgr->tier_states    = (agentrt_memory_tier_state_t *)AGENTRT_CALLOC(
+        mgr->state_capacity, sizeof(agentrt_memory_tier_state_t));
     if (!mgr->tier_states)
     {
-        AGENTOS_FREE(mgr);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(mgr);
+        return AGENTRT_ENOMEM;
     }
 
     /* 互斥锁 */
-    mgr->lock = agentos_mutex_create();
+    mgr->lock = agentrt_mutex_create();
     if (!mgr->lock)
     {
-        AGENTOS_FREE(mgr->tier_states);
-        AGENTOS_FREE(mgr);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(mgr->tier_states);
+        AGENTRT_FREE(mgr);
+        return AGENTRT_ENOMEM;
     }
 
     *out_manager = mgr;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_memory_swap_destroy(agentos_memory_swap_manager_t *manager)
+void agentrt_memory_swap_destroy(agentrt_memory_swap_manager_t *manager)
 {
     if (!manager)
         return;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     /* 释放所有状态中的字符串 */
     for (size_t i = 0; i < manager->state_count; i++)
     {
-        AGENTOS_FREE(manager->tier_states[i].memory_id);
-        AGENTOS_FREE(manager->tier_states[i].cold_file_path);
+        AGENTRT_FREE(manager->tier_states[i].memory_id);
+        AGENTRT_FREE(manager->tier_states[i].cold_file_path);
     }
 
-    AGENTOS_FREE(manager->tier_states);
-    agentos_mutex_unlock(manager->lock);
+    AGENTRT_FREE(manager->tier_states);
+    agentrt_mutex_unlock(manager->lock);
 
-    agentos_mutex_free(manager->lock);
-    AGENTOS_FREE(manager);
+    agentrt_mutex_free(manager->lock);
+    AGENTRT_FREE(manager);
 }
 
-agentos_error_t agentos_memory_swap_register(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_register(agentrt_memory_swap_manager_t *manager,
                                               const char                    *memory_id,
                                               double                         importance)
 {
     if (!manager || !memory_id)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     /* 检查是否已注册 */
     size_t existing = find_state_index(manager, memory_id);
@@ -458,35 +458,35 @@ agentos_error_t agentos_memory_swap_register(agentos_memory_swap_manager_t *mana
     {
         /* 已注册，更新重要性 */
         manager->tier_states[existing].importance = importance;
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_SUCCESS;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_SUCCESS;
     }
 
     /* 扩展数组容量 */
     if (manager->state_count >= manager->state_capacity)
     {
         size_t new_cap = manager->state_capacity * 2;
-        agentos_memory_tier_state_t *new_states =
-            (agentos_memory_tier_state_t *)AGENTOS_REALLOC(
-                manager->tier_states, new_cap * sizeof(agentos_memory_tier_state_t));
+        agentrt_memory_tier_state_t *new_states =
+            (agentrt_memory_tier_state_t *)AGENTRT_REALLOC(
+                manager->tier_states, new_cap * sizeof(agentrt_memory_tier_state_t));
         if (!new_states)
         {
-            agentos_mutex_unlock(manager->lock);
-            return AGENTOS_ENOMEM;
+            agentrt_mutex_unlock(manager->lock);
+            return AGENTRT_ENOMEM;
         }
         /* 零初始化新增部分 */
-        AGENTOS_MEMSET(new_states + manager->state_capacity, 0,
-                       (new_cap - manager->state_capacity) * sizeof(agentos_memory_tier_state_t));
+        AGENTRT_MEMSET(new_states + manager->state_capacity, 0,
+                       (new_cap - manager->state_capacity) * sizeof(agentrt_memory_tier_state_t));
         manager->tier_states    = new_states;
         manager->state_capacity = new_cap;
     }
 
     /* 初始化新状态 */
-    uint64_t now_ns = agentos_time_monotonic_ns();
-    agentos_memory_tier_state_t *state = &manager->tier_states[manager->state_count];
+    uint64_t now_ns = agentrt_time_monotonic_ns();
+    agentrt_memory_tier_state_t *state = &manager->tier_states[manager->state_count];
 
-    state->memory_id       = AGENTOS_STRDUP(memory_id);
-    state->current_tier    = AGENTOS_TIER_HOT;
+    state->memory_id       = AGENTRT_STRDUP(memory_id);
+    state->current_tier    = AGENTRT_TIER_HOT;
     state->importance      = importance;
     state->first_access_ns = now_ns;
     state->last_access_ns  = now_ns;
@@ -497,68 +497,68 @@ agentos_error_t agentos_memory_swap_register(agentos_memory_swap_manager_t *mana
     manager->state_count++;
     manager->hot_count++;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_unregister(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_unregister(agentrt_memory_swap_manager_t *manager,
                                                 const char                    *memory_id)
 {
     if (!manager || !memory_id)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     size_t idx = find_state_index(manager, memory_id);
     if (idx == SIZE_MAX)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_ENOENT;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_ENOENT;
     }
 
-    agentos_memory_tier_state_t *state = &manager->tier_states[idx];
+    agentrt_memory_tier_state_t *state = &manager->tier_states[idx];
 
     /* 更新计数 */
     switch (state->current_tier)
     {
-        case AGENTOS_TIER_HOT:  manager->hot_count--;  break;
-        case AGENTOS_TIER_WARM: manager->warm_count--; break;
-        case AGENTOS_TIER_COLD: manager->cold_count--; break;
+        case AGENTRT_TIER_HOT:  manager->hot_count--;  break;
+        case AGENTRT_TIER_WARM: manager->warm_count--; break;
+        case AGENTRT_TIER_COLD: manager->cold_count--; break;
     }
 
     /* 释放资源 */
-    AGENTOS_FREE(state->memory_id);
-    AGENTOS_FREE(state->cold_file_path);
+    AGENTRT_FREE(state->memory_id);
+    AGENTRT_FREE(state->cold_file_path);
 
     /* 将最后一个元素移到当前位置（紧凑化） */
     if (idx < manager->state_count - 1)
     {
         manager->tier_states[idx] = manager->tier_states[manager->state_count - 1];
     }
-    AGENTOS_MEMSET(&manager->tier_states[manager->state_count - 1], 0, sizeof(agentos_memory_tier_state_t));
+    AGENTRT_MEMSET(&manager->tier_states[manager->state_count - 1], 0, sizeof(agentrt_memory_tier_state_t));
     manager->state_count--;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_record_access(agentrt_memory_swap_manager_t *manager,
                                                    const char                    *memory_id)
 {
     if (!manager || !memory_id)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     size_t idx = find_state_index(manager, memory_id);
     if (idx == SIZE_MAX)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_ENOENT;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_ENOENT;
     }
 
-    agentos_memory_tier_state_t *state = &manager->tier_states[idx];
-    uint64_t                     now_ns = agentos_time_monotonic_ns();
+    agentrt_memory_tier_state_t *state = &manager->tier_states[idx];
+    uint64_t                     now_ns = agentrt_time_monotonic_ns();
 
     uint64_t prev_last_access = state->last_access_ns;
 
@@ -572,7 +572,7 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
 
     uint64_t window_dur_ns = now_ns - state->window_start_ns;
     uint64_t window_cfg_ns;
-    if (state->current_tier == AGENTOS_TIER_HOT)
+    if (state->current_tier == AGENTRT_TIER_HOT)
         window_cfg_ns = manager->config.hot_access_window_sec * 1000000000ULL;
     else
         window_cfg_ns = manager->config.warm_access_window_sec * 1000000000ULL;
@@ -598,7 +598,7 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
         state->access_count_window = (uint32_t)((double)old_win_count * overlap_ratio);
         state->window_start_ns     = now_ns - (window_cfg_ns / 2);
 
-        AGENTOS_LOG_DEBUG("RecordAccess[%s]: window_slide tier=%s window_dur=%.1fh > cfg=%.1fh "
+        AGENTRT_LOG_DEBUG("RecordAccess[%s]: window_slide tier=%s window_dur=%.1fh > cfg=%.1fh "
                           "access_count %u → %u (overlap_ratio=%.2f)",
                           memory_id, tier_str(state->current_tier),
                           (double)window_dur_ns / 3600e9,
@@ -612,7 +612,7 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
     double prev_score = state->swap_score;
     state->swap_score = compute_swap_score(state, &manager->config, now_ns);
 
-    AGENTOS_LOG_DEBUG("RecordAccess[%s]: tier=%s access#=%u win=%u "
+    AGENTRT_LOG_DEBUG("RecordAccess[%s]: tier=%s access#=%u win=%u "
                       "delta_t=%.1fs score %.4f→%.4f",
                       memory_id, tier_str(state->current_tier),
                       (unsigned int)state->access_count_total,
@@ -621,91 +621,91 @@ agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t 
                       prev_score, state->swap_score);
 
     /* 判断是否需要即时晋升 */
-    if (state->current_tier == AGENTOS_TIER_COLD &&
+    if (state->current_tier == AGENTRT_TIER_COLD &&
         state->swap_score >= manager->config.warm_threshold)
     {
         /* 冷层→温层即时晋升 */
-        AGENTOS_LOG_INFO("MemorySwap: INSTANT_PROMOTE cold→warm triggered by access "
+        AGENTRT_LOG_INFO("MemorySwap: INSTANT_PROMOTE cold→warm triggered by access "
                          "score=%.4f threshold=%.2f",
                          state->swap_score, manager->config.warm_threshold);
-        execute_migration(manager, state, AGENTOS_TIER_WARM, "instant_access_cold");
+        execute_migration(manager, state, AGENTRT_TIER_WARM, "instant_access_cold");
     }
-    else if (state->current_tier == AGENTOS_TIER_WARM &&
+    else if (state->current_tier == AGENTRT_TIER_WARM &&
              state->swap_score >= manager->config.hot_threshold)
     {
         /* 温层→热层即时晋升 */
-        AGENTOS_LOG_INFO("MemorySwap: INSTANT_PROMOTE warm→hot triggered by access "
+        AGENTRT_LOG_INFO("MemorySwap: INSTANT_PROMOTE warm→hot triggered by access "
                          "score=%.4f threshold=%.2f",
                          state->swap_score, manager->config.hot_threshold);
-        execute_migration(manager, state, AGENTOS_TIER_HOT, "instant_access_warm");
+        execute_migration(manager, state, AGENTRT_TIER_HOT, "instant_access_warm");
     }
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_migrate(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_migrate(agentrt_memory_swap_manager_t *manager,
                                              const char                   *memory_id,
-                                             agentos_memory_tier_t         target_tier)
+                                             agentrt_memory_tier_t         target_tier)
 {
     if (!manager || !memory_id)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     size_t idx = find_state_index(manager, memory_id);
     if (idx == SIZE_MAX)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_ENOENT;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_ENOENT;
     }
 
-    agentos_memory_tier_state_t *state = &manager->tier_states[idx];
+    agentrt_memory_tier_state_t *state = &manager->tier_states[idx];
 
     /* 防抖动检查 */
     if (state->swap_count >= manager->config.max_swap_oscillation &&
         state->current_tier != target_tier)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_EBUSY; /* 被防抖动拦截 */
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_EBUSY; /* 被防抖动拦截 */
     }
 
-    agentos_error_t err = execute_migration(manager, state, target_tier, "manual_migrate");
+    agentrt_error_t err = execute_migration(manager, state, target_tier, "manual_migrate");
 
-    agentos_mutex_unlock(manager->lock);
+    agentrt_mutex_unlock(manager->lock);
     return err;
 }
 
-agentos_error_t agentos_memory_swap_get_tier(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_get_tier(agentrt_memory_swap_manager_t *manager,
                                               const char                   *memory_id,
-                                              agentos_memory_tier_t        *out_tier)
+                                              agentrt_memory_tier_t        *out_tier)
 {
     if (!manager || !memory_id || !out_tier)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     size_t idx = find_state_index(manager, memory_id);
     if (idx == SIZE_MAX)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_ENOENT;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_ENOENT;
     }
 
     *out_tier = manager->tier_states[idx].current_tier;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *manager)
+agentrt_error_t agentrt_memory_swap_maintenance(agentrt_memory_swap_manager_t *manager)
 {
     if (!manager)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
-    uint64_t now_ns = agentos_time_monotonic_ns();
+    uint64_t now_ns = agentrt_time_monotonic_ns();
 
     uint32_t promotions   = 0;
     uint32_t demotions    = 0;
@@ -715,7 +715,7 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
     /* === 1. 更新所有记忆的评分 === */
     for (size_t i = 0; i < manager->state_count; i++)
     {
-        agentos_memory_tier_state_t *state = &manager->tier_states[i];
+        agentrt_memory_tier_state_t *state = &manager->tier_states[i];
         if (!state->memory_id)
             continue;
 
@@ -731,8 +731,8 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
 
         for (size_t i = 0; i < manager->state_count; i++)
         {
-            agentos_memory_tier_state_t *s = &manager->tier_states[i];
-            if (s->memory_id && s->current_tier == AGENTOS_TIER_HOT &&
+            agentrt_memory_tier_state_t *s = &manager->tier_states[i];
+            if (s->memory_id && s->current_tier == AGENTRT_TIER_HOT &&
                 s->swap_score < best_score)
             {
                 best_score = s->swap_score;
@@ -743,13 +743,13 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
         if (victim_idx == SIZE_MAX)
             break;
 
-        AGENTOS_LOG_INFO("MemorySwap: CAPACITY_DEMOTE hot→warm (hot_count=%u > max=%u) victim=%s score=%.4f",
+        AGENTRT_LOG_INFO("MemorySwap: CAPACITY_DEMOTE hot→warm (hot_count=%u > max=%u) victim=%s score=%.4f",
                          manager->hot_count, manager->config.hot_max_memories,
                          manager->tier_states[victim_idx].memory_id,
                          manager->tier_states[victim_idx].swap_score);
 
         execute_migration(manager, &manager->tier_states[victim_idx],
-                          AGENTOS_TIER_WARM, "capacity_hot_full");
+                          AGENTRT_TIER_WARM, "capacity_hot_full");
         demotions++;
     }
 
@@ -761,8 +761,8 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
 
         for (size_t i = 0; i < manager->state_count; i++)
         {
-            agentos_memory_tier_state_t *s = &manager->tier_states[i];
-            if (s->memory_id && s->current_tier == AGENTOS_TIER_WARM &&
+            agentrt_memory_tier_state_t *s = &manager->tier_states[i];
+            if (s->memory_id && s->current_tier == AGENTRT_TIER_WARM &&
                 s->swap_score < best_score)
             {
                 best_score = s->swap_score;
@@ -773,20 +773,20 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
         if (victim_idx == SIZE_MAX)
             break;
 
-        AGENTOS_LOG_INFO("MemorySwap: CAPACITY_DEMOTE warm→cold (warm_count=%u > max=%u) victim=%s score=%.4f",
+        AGENTRT_LOG_INFO("MemorySwap: CAPACITY_DEMOTE warm→cold (warm_count=%u > max=%u) victim=%s score=%.4f",
                          manager->warm_count, manager->config.warm_max_memories,
                          manager->tier_states[victim_idx].memory_id,
                          manager->tier_states[victim_idx].swap_score);
 
         execute_migration(manager, &manager->tier_states[victim_idx],
-                          AGENTOS_TIER_COLD, "capacity_warm_full");
+                          AGENTRT_TIER_COLD, "capacity_warm_full");
         demotions++;
     }
 
     /* === 4. 晋升检查（冷→温，温→热） === */
     for (size_t i = 0; i < manager->state_count; i++)
     {
-        agentos_memory_tier_state_t *state = &manager->tier_states[i];
+        agentrt_memory_tier_state_t *state = &manager->tier_states[i];
         if (!state->memory_id)
             continue;
 
@@ -794,13 +794,13 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
         if (state->swap_count >= manager->config.max_swap_oscillation)
         {
             osc_blocked++;
-            AGENTOS_LOG_DEBUG("MemorySwap: OSC_BLOCKED %s tier=%s swap_count=%u score=%.4f",
+            AGENTRT_LOG_DEBUG("MemorySwap: OSC_BLOCKED %s tier=%s swap_count=%u score=%.4f",
                               state->memory_id, tier_str(state->current_tier),
                               (unsigned int)state->swap_count, state->swap_score);
             continue;
         }
 
-        agentos_memory_tier_t target =
+        agentrt_memory_tier_t target =
             determine_target_tier(state->swap_score, &manager->config);
 
         if (target != state->current_tier)
@@ -830,36 +830,36 @@ agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *m
     manager->last_maintenance_no_change   = no_change;
     manager->last_maintenance_osc_blocked = osc_blocked;
 
-    AGENTOS_LOG_INFO("MemorySwap: MAINTENANCE_CYCLE complete "
+    AGENTRT_LOG_INFO("MemorySwap: MAINTENANCE_CYCLE complete "
                      "| promoted=%u demoted=%u unchanged=%u osc_blocked=%u "
                      "| tier_distribution: hot=%u warm=%u cold=%u total=%zu",
                      promotions, demotions, no_change, osc_blocked,
                      manager->hot_count, manager->warm_count, manager->cold_count,
                      manager->state_count);
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_tier_counts(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_tier_counts(agentrt_memory_swap_manager_t *manager,
                                                  uint32_t                     *out_hot,
                                                  uint32_t                     *out_warm,
                                                  uint32_t                     *out_cold)
 {
     if (!manager || !out_hot || !out_warm || !out_cold)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     *out_hot  = manager->hot_count;
     *out_warm = manager->warm_count;
     *out_cold = manager->cold_count;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_stats(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_stats(agentrt_memory_swap_manager_t *manager,
                                            uint32_t                     *out_hot_count,
                                            uint32_t                     *out_warm_count,
                                            uint32_t                     *out_cold_count,
@@ -867,9 +867,9 @@ agentos_error_t agentos_memory_swap_stats(agentos_memory_swap_manager_t *manager
                                            uint64_t                     *out_total_swap_in)
 {
     if (!manager)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     if (out_hot_count)       *out_hot_count       = manager->hot_count;
     if (out_warm_count)      *out_warm_count      = manager->warm_count;
@@ -877,45 +877,45 @@ agentos_error_t agentos_memory_swap_stats(agentos_memory_swap_manager_t *manager
     if (out_total_swap_out)  *out_total_swap_out  = manager->total_swap_out_count;
     if (out_total_swap_in)   *out_total_swap_in   = manager->total_swap_in_count;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_maintenance_summary(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_maintenance_summary(agentrt_memory_swap_manager_t *manager,
                                                          uint32_t *out_promotions,
                                                          uint32_t *out_demotions,
                                                          uint32_t *out_no_change,
                                                          uint32_t *out_osc_blocked)
 {
     if (!manager)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     if (out_promotions)  *out_promotions  = manager->last_maintenance_promotions;
     if (out_demotions)   *out_demotions   = manager->last_maintenance_demotions;
     if (out_no_change)   *out_no_change   = manager->last_maintenance_no_change;
     if (out_osc_blocked) *out_osc_blocked = manager->last_maintenance_osc_blocked;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *manager,
+agentrt_error_t agentrt_memory_swap_dump_state(agentrt_memory_swap_manager_t *manager,
                                                 char                          **out_dump)
 {
     if (!manager || !out_dump)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(manager->lock);
+    agentrt_mutex_lock(manager->lock);
 
     /* 估算所需缓冲区大小：每条记录约 300 字节 */
     size_t est_size = manager->state_count * 320 + 512;
-    char  *buf      = (char *)AGENTOS_CALLOC(1, est_size);
+    char  *buf      = (char *)AGENTRT_CALLOC(1, est_size);
     if (!buf)
     {
-        agentos_mutex_unlock(manager->lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(manager->lock);
+        return AGENTRT_ENOMEM;
     }
 
     size_t offset = 0;
@@ -932,11 +932,11 @@ agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *ma
     /* 逐条记录（NDJSON 格式） */
     for (size_t i = 0; i < manager->state_count && offset < est_size - 256; i++)
     {
-        agentos_memory_tier_state_t *s = &manager->tier_states[i];
+        agentrt_memory_tier_state_t *s = &manager->tier_states[i];
         if (!s->memory_id)
             continue;
 
-        uint64_t now_ns    = agentos_time_monotonic_ns();
+        uint64_t now_ns    = agentrt_time_monotonic_ns();
         uint64_t age_ns    = now_ns - s->first_access_ns;
         uint64_t idle_ns   = (s->last_access_ns > 0) ? (now_ns - s->last_access_ns) : 0;
 
@@ -958,8 +958,8 @@ agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *ma
 
     *out_dump = buf;
 
-    agentos_mutex_unlock(manager->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(manager->lock);
+    return AGENTRT_SUCCESS;
 }
 
 /* ==================================================================
@@ -967,25 +967,25 @@ agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *ma
  * ================================================================== */
 #ifdef MEMORYROVOL_TESTING
 
-double test_compute_swap_score(agentos_memory_tier_state_t *state,
-                               const agentos_tier_config_t *config,
+double test_compute_swap_score(agentrt_memory_tier_state_t *state,
+                               const agentrt_tier_config_t *config,
                                uint64_t                     now_ns)
 {
     return compute_swap_score(state, config, now_ns);
 }
 
-agentos_memory_tier_t test_determine_target_tier(double                    score,
-                                                  const agentos_tier_config_t *config)
+agentrt_memory_tier_t test_determine_target_tier(double                    score,
+                                                  const agentrt_tier_config_t *config)
 {
     return determine_target_tier(score, config);
 }
 
-void test_config_set_defaults(agentos_tier_config_t *config)
+void test_config_set_defaults(agentrt_tier_config_t *config)
 {
     config_set_defaults(config);
 }
 
-agentos_memory_swap_manager_t *test_get_manager_ptr(agentos_memory_swap_manager_t *mgr)
+agentrt_memory_swap_manager_t *test_get_manager_ptr(agentrt_memory_swap_manager_t *mgr)
 {
     return mgr;
 }

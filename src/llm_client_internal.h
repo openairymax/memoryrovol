@@ -4,13 +4,13 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_LLM_CLIENT_INTERNAL_H
-#define AGENTOS_LLM_CLIENT_INTERNAL_H
+#ifndef AGENTRT_LLM_CLIENT_INTERNAL_H
+#define AGENTRT_LLM_CLIENT_INTERNAL_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "llm_client.h"
 
-struct agentos_llm_service
+struct agentrt_llm_service
 {
     char            *model_name;
     char            *api_key;
@@ -19,11 +19,11 @@ struct agentos_llm_service
     float            temperature;
     uint32_t         max_tokens;
     int              available;
-    agentos_mutex_t *lock;
+    agentrt_mutex_t *lock;
     void            *curl_handle;
 };
 
-struct agentos_dual_think_result
+struct agentrt_dual_think_result
 {
     char    *final_output;
     size_t   final_output_len;

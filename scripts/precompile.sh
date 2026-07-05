@@ -143,7 +143,7 @@ build_library() {
 find_output_lib() {
     local lib_path
     lib_path=$(find "$BUILD_DIR" -name "libmemoryrovol*.${LIB_EXT}" \
-               -o -name "libagentos_memoryrovol*.${LIB_EXT}" \
+               -o -name "libagentrt_memoryrovol*.${LIB_EXT}" \
                2>/dev/null | head -1)
     if [[ -z "$lib_path" ]]; then
         echo "ERROR: Cannot find output static library!"
@@ -215,7 +215,7 @@ collect_headers() {
 generate_manifest() {
     local manifest="${ARTIFACTS_DIR}/MANIFEST.txt"
     local version
-    version=$(grep 'project(agentos-memoryrovol' "$MR_ROOT/CMakeLists.txt" | \
+    version=$(grep 'project(agentrt-memoryrovol' "$MR_ROOT/CMakeLists.txt" | \
               sed 's/.*VERSION \([0-9.]*\).*/\1/' || echo "unknown")
 
     cat > "$manifest" <<EOF

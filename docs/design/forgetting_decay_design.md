@@ -33,9 +33,9 @@ MemoryRovol 作为长期记忆系统，随时间积累会产生大量低价值�
 
 ## 2. 遗忘策略
 
-系统支持三种遗忘策略，通过 `agentos_forgetting_config_t.strategy` 字段配置：
+系统支持三种遗忘策略，通过 `agentrt_forgetting_config_t.strategy` 字段配置：
 
-### 2.1 艾宾浩斯遗忘（AGENTOS_FORGET_EBBINGHAUS）
+### 2.1 艾宾浩斯遗忘（AGENTRT_FORGET_EBBINGHAUS）
 
 #### 数学定义
 
@@ -75,9 +75,9 @@ static double ebbinghaus_weight(double lambda, uint64_t last_access, uint64_t no
 }
 ```
 
-**时间精度**: 使用纳秒级时间戳（`agentos_time_monotonic_ns()`），转换到秒后计算。秒级精度足够，因为遗忘是以分钟/小时为单位的宏观过程。
+**时间精度**: 使用纳秒级时间戳（`agentrt_time_monotonic_ns()`），转换到秒后计算。秒级精度足够，因为遗忘是以分钟/小时为单位的宏观过程。
 
-### 2.2 线性遗忘（AGENTOS_FORGET_LINEAR）
+### 2.2 线性遗忘（AGENTRT_FORGET_LINEAR）
 
 #### 数学定义
 
@@ -88,7 +88,7 @@ $$
 #### 实现（src/forgetting/decay.c:334-340）
 
 ```c
-case AGENTOS_FORGET_LINEAR:
+case AGENTRT_FORGET_LINEAR:
 {
     double age_sec = (now - last_access) / 1e9;
     weight         = 1.0 - effective_lambda * age_sec;
@@ -104,7 +104,7 @@ break;
 - **可预测性要求**: 权重降到 0 的时间是确定的：$t_{zero} = 1/\lambda$ 秒
 - 缺点：衰减速率恒定，不符合人类记忆的心理学规律
 
-### 2.3 基于访问次数的遗忘（AGENTOS_FORGET_ACCESS_BASED）
+### 2.3 基于访问次数的遗忘（AGENTRT_FORGET_ACCESS_BASED）
 
 #### 数学定义
 
@@ -176,7 +176,7 @@ $$
 #### 实现（src/forgetting/decay.c:235-301）
 
 ```c
-static float adapt_lambda(agentos_forgetting_engine_t *engine)
+static float adapt_lambda(agentrt_forgetting_engine_t *engine)
 {
     adaptive_state_t *state = ADAPTIVE(engine);
 
@@ -249,9 +249,9 @@ Lambda 历史缓冲区（100 个位置）：
 ### 4.1 权重获取流程
 
 ```
-agentos_forgetting_get_weight(engine, record_id, &weight)
+agentrt_forgetting_get_weight(engine, record_id, &weight)
     │
-    ├─ 1. 从元数据库查询记录 (agentos_raw_metadata_db_query)
+    ├─ 1. 从元数据库查询记录 (agentrt_raw_metadata_db_query)
     │     ├─ 获取 last_access (优先) 或 modified_ns / created_ns
     │     └─ 获取 access_count
     │
@@ -275,7 +275,7 @@ auto_worker(engine)
     │
     └─ 循环(每 check_interval_sec 秒):
           │
-          └─ agentos_forgetting_prune(engine, NULL)
+          └─ agentrt_forgetting_prune(engine, NULL)
                 │
                 ├─ 遍历所有记录
                 ├─ 计算遗忘权重
@@ -329,7 +329,7 @@ auto_worker(engine)
 | 记录从未被访问 | last_access = 0 → 回退到 modified_ns 或 created_ns |
 | min_access = 0（ACCESS 策略） | 直接返回 0.0（任何记录都可遗忘） |
 | 自适应样本不足（< 25） | 不调整 λ，返回当前值 |
-| 空指针 engine | 返回 AGENTOS_EINVAL |
+| 空指针 engine | 返回 AGENTRT_EINVAL |
 
 ---
 

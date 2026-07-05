@@ -23,10 +23,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_MEMORY_SWAP_H
-#define AGENTOS_MEMORY_SWAP_H
+#ifndef AGENTRT_MEMORY_SWAP_H
+#define AGENTRT_MEMORY_SWAP_H
 
-#include "agentos.h"
+#include "agentrt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -43,13 +43,13 @@ extern "C"
     /** @brief 记忆存储层级 */
     typedef enum
     {
-        AGENTOS_TIER_HOT  = 0, /**< 热层：全状态驻留，延迟 < 50ms */
-        AGENTOS_TIER_WARM = 1, /**< 温层：索引驻留，数据按需加载，延迟 < 200ms */
-        AGENTOS_TIER_COLD = 2  /**< 冷层：仅文件存储 + 最小索引，延迟 < 2s */
-    } agentos_memory_tier_t;
+        AGENTRT_TIER_HOT  = 0, /**< 热层：全状态驻留，延迟 < 50ms */
+        AGENTRT_TIER_WARM = 1, /**< 温层：索引驻留，数据按需加载，延迟 < 200ms */
+        AGENTRT_TIER_COLD = 2  /**< 冷层：仅文件存储 + 最小索引，延迟 < 2s */
+    } agentrt_memory_tier_t;
 
     /** @brief 层级配置参数 */
-    typedef struct agentos_tier_config
+    typedef struct agentrt_tier_config
     {
         uint32_t hot_max_memories;        /**< 热层最大记忆数，默认 10000 */
         uint32_t warm_max_memories;       /**< 温层最大记忆数，默认 100000 */
@@ -68,13 +68,13 @@ extern "C"
         double lambda_recency;            /**< 新近度衰减率 λ=1.5e-7 (半衰期≈53.5天) */
         uint32_t max_swap_oscillation;    /**< 防抖动最大振荡次数，默认 5 */
         uint64_t maintenance_interval_ns; /**< 维护间隔（纳秒），默认 3600秒 */
-    } agentos_tier_config_t;
+    } agentrt_tier_config_t;
 
     /** @brief 单条记忆的层级状态 */
-    typedef struct agentos_memory_tier_state
+    typedef struct agentrt_memory_tier_state
     {
         char                 *memory_id;           /**< 记忆 ID */
-        agentos_memory_tier_t current_tier;        /**< 当前所处层级 */
+        agentrt_memory_tier_t current_tier;        /**< 当前所处层级 */
 
         /* 访问统计 */
         uint32_t access_count_total;   /**< 总访问次数 */
@@ -101,11 +101,11 @@ extern "C"
 
         /* 冷层文件信息 */
         char *cold_file_path;          /**< 冷层 L1 文件路径 */
-    } agentos_memory_tier_state_t;
+    } agentrt_memory_tier_state_t;
 
     /* 前向声明 */
-    struct agentos_memoryrov_handle;
-    typedef struct agentos_memoryrov_handle agentos_memoryrov_handle_t;
+    struct agentrt_memoryrov_handle;
+    typedef struct agentrt_memoryrov_handle agentrt_memoryrov_handle_t;
 
     /** @brief MemorySwap 管理器 */
 
@@ -114,7 +114,7 @@ extern "C"
      *
      * 内部结构定义于 src/memory_swap.c，外部仅通过 API 访问。
      */
-    typedef struct agentos_memory_swap_manager agentos_memory_swap_manager_t;
+    typedef struct agentrt_memory_swap_manager agentrt_memory_swap_manager_t;
 
     /* ==================================================================
      * API — 管理器生命周期
@@ -126,17 +126,17 @@ extern "C"
      * @param handle      MemoryRovol 句柄（用于访问各层子模块）
      * @param config      层级配置（NULL 则使用默认值）
      * @param out_manager [out] 输出管理器句柄
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_init(agentos_memoryrov_handle_t   *handle,
-                                             const agentos_tier_config_t  *config,
-                                             agentos_memory_swap_manager_t **out_manager);
+    agentrt_error_t agentrt_memory_swap_init(agentrt_memoryrov_handle_t   *handle,
+                                             const agentrt_tier_config_t  *config,
+                                             agentrt_memory_swap_manager_t **out_manager);
 
     /**
      * @brief 销毁 MemorySwap 管理器
      * @param manager 管理器句柄（可安全传入 NULL）
      */
-    void agentos_memory_swap_destroy(agentos_memory_swap_manager_t *manager);
+    void agentrt_memory_swap_destroy(agentrt_memory_swap_manager_t *manager);
 
     /* ==================================================================
      * API — 交换操作
@@ -151,22 +151,22 @@ extern "C"
      * @param manager     管理器句柄
      * @param memory_id   记忆 ID
      * @param target_tier 目标层级
-     * @return AGENTOS_SUCCESS 或错误码 (AGENTOS_EBUSY 表示被防抖动拦截)
+     * @return AGENTRT_SUCCESS 或错误码 (AGENTRT_EBUSY 表示被防抖动拦截)
      */
-    agentos_error_t agentos_memory_swap_migrate(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_migrate(agentrt_memory_swap_manager_t *manager,
                                                 const char                   *memory_id,
-                                                agentos_memory_tier_t         target_tier);
+                                                agentrt_memory_tier_t         target_tier);
 
     /**
      * @brief 获取记忆当前层级
      * @param manager   管理器句柄
      * @param memory_id 记忆 ID
      * @param out_tier  [out] 输出当前层级
-     * @return AGENTOS_SUCCESS 或 AGENTOS_ENOENT (记忆未注册)
+     * @return AGENTRT_SUCCESS 或 AGENTRT_ENOENT (记忆未注册)
      */
-    agentos_error_t agentos_memory_swap_get_tier(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_get_tier(agentrt_memory_swap_manager_t *manager,
                                                  const char                   *memory_id,
-                                                 agentos_memory_tier_t        *out_tier);
+                                                 agentrt_memory_tier_t        *out_tier);
 
     /* ==================================================================
      * API — 维护与统计
@@ -182,9 +182,9 @@ extern "C"
      *   4. 防抖动计数衰减
      *
      * @param manager 管理器句柄
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_maintenance(agentos_memory_swap_manager_t *manager);
+    agentrt_error_t agentrt_memory_swap_maintenance(agentrt_memory_swap_manager_t *manager);
 
     /**
      * @brief 获取各层当前记忆数量
@@ -192,9 +192,9 @@ extern "C"
      * @param out_hot  [out] 热层数量
      * @param out_warm [out] 温层数量
      * @param out_cold [out] 冷层数量
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_tier_counts(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_tier_counts(agentrt_memory_swap_manager_t *manager,
                                                     uint32_t                     *out_hot,
                                                     uint32_t                     *out_warm,
                                                     uint32_t                     *out_cold);
@@ -207,9 +207,9 @@ extern "C"
      * @param out_cold_count      [out] 冷层记忆数
      * @param out_total_swap_out  [out] 总 swap-out 次数
      * @param out_total_swap_in   [out] 总 swap-in 次数
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_stats(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_stats(agentrt_memory_swap_manager_t *manager,
                                               uint32_t                     *out_hot_count,
                                               uint32_t                     *out_warm_count,
                                               uint32_t                     *out_cold_count,
@@ -220,9 +220,9 @@ extern "C"
      * @brief 记录对记忆的访问（更新访问统计，可能触发层级变更）
      * @param manager   管理器句柄
      * @param memory_id 记忆 ID
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_record_access(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_record_access(agentrt_memory_swap_manager_t *manager,
                                                       const char                    *memory_id);
 
     /**
@@ -230,9 +230,9 @@ extern "C"
      * @param manager   管理器句柄
      * @param memory_id 记忆 ID
      * @param importance 初始重要性 (0.0–1.0)
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_register(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_register(agentrt_memory_swap_manager_t *manager,
                                                   const char                    *memory_id,
                                                   double                         importance);
 
@@ -240,9 +240,9 @@ extern "C"
      * @brief 注销记忆（被遗忘引擎删除时调用）
      * @param manager   管理器句柄
      * @param memory_id 记忆 ID
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_unregister(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_unregister(agentrt_memory_swap_manager_t *manager,
                                                     const char                    *memory_id);
 
     /* ==================================================================
@@ -255,13 +255,13 @@ extern "C"
      * 快照包含每条记忆的评分分量分解、层级、访问统计和交换历史，
      * 格式为换行分隔的 JSON 行（NDJSON），每行一条记忆记录。
      *
-     * 调用方负责释放返回的字符串（使用 AGENTOS_FREE）。
+     * 调用方负责释放返回的字符串（使用 AGENTRT_FREE）。
      *
      * @param manager    管理器句柄
      * @param out_dump   [out] 诊断快照字符串
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_dump_state(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_dump_state(agentrt_memory_swap_manager_t *manager,
                                                     char                          **out_dump);
 
     /**
@@ -272,9 +272,9 @@ extern "C"
      * @param out_demotions    [out] 降级次数
      * @param out_no_change    [out] 未变更数
      * @param out_osc_blocked  [out] 防抖动拦截数
-     * @return AGENTOS_SUCCESS 或错误码
+     * @return AGENTRT_SUCCESS 或错误码
      */
-    agentos_error_t agentos_memory_swap_maintenance_summary(agentos_memory_swap_manager_t *manager,
+    agentrt_error_t agentrt_memory_swap_maintenance_summary(agentrt_memory_swap_manager_t *manager,
                                                              uint32_t *out_promotions,
                                                              uint32_t *out_demotions,
                                                              uint32_t *out_no_change,
@@ -284,4 +284,4 @@ extern "C"
 }
 #endif
 
-#endif /* AGENTOS_MEMORY_SWAP_H */
+#endif /* AGENTRT_MEMORY_SWAP_H */

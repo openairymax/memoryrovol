@@ -7,8 +7,8 @@
  * 规则生成器的实际实现在 layer4_pattern.c 中。
  */
 
-#ifndef AGENTOS_RULES_H
-#define AGENTOS_RULES_H
+#ifndef AGENTRT_RULES_H
+#define AGENTRT_RULES_H
 
 #include "layer4_pattern.h"
 
@@ -22,7 +22,7 @@ extern "C"
     /**
      * @brief 模式规则结构体
      */
-    struct agentos_pattern_rule
+    struct agentrt_pattern_rule
     {
         int    id;
         char   antecedent[256];
@@ -31,10 +31,10 @@ extern "C"
         double confidence;
         double lift;
     };
-    typedef struct agentos_pattern_rule agentos_pattern_rule_t;
+    typedef struct agentrt_pattern_rule agentrt_pattern_rule_t;
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTOS_RULES_H */
+#endif /* AGENTRT_RULES_H */

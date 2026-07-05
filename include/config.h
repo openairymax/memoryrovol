@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_MEMORYROV_CONFIG_H
-#define AGENTOS_MEMORYROV_CONFIG_H
+#ifndef AGENTRT_MEMORYROV_CONFIG_H
+#define AGENTRT_MEMORYROV_CONFIG_H
 
-#include "agentos.h"
+#include "agentrt.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -17,7 +17,7 @@ extern "C"
     /**
      * @brief MemoryRovol 全局配置
      */
-    typedef struct agentos_memoryrov_config
+    typedef struct agentrt_memoryrov_config
     {
         /* 存储路径 */
         char *raw_storage_path;     /**< L1原始卷存储根路径 */
@@ -56,31 +56,31 @@ extern "C"
         double   forget_lambda;         /**< 衰减率 */
         double   forget_threshold;      /**< 裁剪阈值 */
         uint32_t forget_check_interval; /**< 检查间隔（秒） */
-    } agentos_memoryrov_config_t;
+    } agentrt_memoryrov_config_t;
 
     /**
      * @brief 加载配置文件（JSON/YAML）
      * @param file_path 配置文件路径
      * @param out_config 输出配置结构（需调用者释放）
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_config_load(const char *file_path, agentos_memoryrov_config_t **out_config);
+    agentrt_error_t agentrt_memoryrov_config_load(const char *file_path, agentrt_memoryrov_config_t **out_config);
 
     /**
      * @brief 释放配置结构
      * @param manager 配置指针
      */
-    void agentos_memoryrov_config_free(agentos_memoryrov_config_t *manager);
+    void agentrt_memoryrov_config_free(agentrt_memoryrov_config_t *manager);
 
     /**
      * @brief 获取默认配置
      * @param out_config 输出默认配置（需调用者释放）
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_config_default(agentos_memoryrov_config_t **out_config);
+    agentrt_error_t agentrt_memoryrov_config_default(agentrt_memoryrov_config_t **out_config);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTOS_MEMORYROV_CONFIG_H */
+#endif /* AGENTRT_MEMORYROV_CONFIG_H */

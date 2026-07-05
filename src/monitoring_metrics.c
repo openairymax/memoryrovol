@@ -6,7 +6,7 @@
 
 #include "monitoring_metrics.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "memory_compat.h"
 
 extern void json_escape_string(const char *src, char *dst, size_t dst_size);
@@ -34,20 +34,20 @@ struct metrics_collector
 {
     metric_entry_t   entries[MAX_METRICS];
     size_t           count;
-    agentos_mutex_t *lock;
+    agentrt_mutex_t *lock;
 };
 
 metrics_collector_t *monitoring_metrics_create(void)
 {
-    metrics_collector_t *collector = (metrics_collector_t *) AGENTOS_CALLOC(1, sizeof(metrics_collector_t));
+    metrics_collector_t *collector = (metrics_collector_t *) AGENTRT_CALLOC(1, sizeof(metrics_collector_t));
     if (!collector)
         return NULL;
 
     collector->count = 0;
-    collector->lock  = agentos_mutex_create();
+    collector->lock  = agentrt_mutex_create();
     if (!collector->lock)
     {
-        AGENTOS_FREE(collector);
+        AGENTRT_FREE(collector);
         return NULL;
     }
 
@@ -59,30 +59,30 @@ void monitoring_metrics_destroy(metrics_collector_t *collector)
     if (!collector)
         return;
     if (collector->lock)
-        agentos_mutex_free(collector->lock);
-    AGENTOS_FREE(collector);
+        agentrt_mutex_free(collector->lock);
+    AGENTRT_FREE(collector);
 }
 
-static agentos_error_t add_metric(
+static agentrt_error_t add_metric(
     metrics_collector_t *collector, const char *name, const char *description, const char *unit, metric_type_t type)
 {
     if (!collector || !name)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(collector->lock);
+    agentrt_mutex_lock(collector->lock);
 
     if (collector->count >= MAX_METRICS)
     {
-        agentos_mutex_unlock(collector->lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(collector->lock);
+        return AGENTRT_ENOMEM;
     }
 
     for (size_t i = 0; i < collector->count; i++)
     {
         if (strcmp(collector->entries[i].name, name) == 0)
         {
-            agentos_mutex_unlock(collector->lock);
-            return AGENTOS_EEXIST;
+            agentrt_mutex_unlock(collector->lock);
+            return AGENTRT_EEXIST;
         }
     }
 
@@ -95,11 +95,11 @@ static agentos_error_t add_metric(
     entry->update_count = 0;
     collector->count++;
 
-    agentos_mutex_unlock(collector->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(collector->lock);
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t monitoring_add_counter(metrics_collector_t *collector,
+agentrt_error_t monitoring_add_counter(metrics_collector_t *collector,
                                        const char          *name,
                                        const char          *description,
                                        const char          *unit)
@@ -107,7 +107,7 @@ agentos_error_t monitoring_add_counter(metrics_collector_t *collector,
     return add_metric(collector, name, description, unit, METRIC_COUNTER);
 }
 
-agentos_error_t monitoring_add_gauge(metrics_collector_t *collector,
+agentrt_error_t monitoring_add_gauge(metrics_collector_t *collector,
                                      const char          *name,
                                      const char          *description,
                                      const char          *unit)
@@ -115,12 +115,12 @@ agentos_error_t monitoring_add_gauge(metrics_collector_t *collector,
     return add_metric(collector, name, description, unit, METRIC_GAUGE);
 }
 
-agentos_error_t monitoring_update_metric(metrics_collector_t *collector, const char *name, double value)
+agentrt_error_t monitoring_update_metric(metrics_collector_t *collector, const char *name, double value)
 {
     if (!collector || !name)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(collector->lock);
+    agentrt_mutex_lock(collector->lock);
 
     for (size_t i = 0; i < collector->count; i++)
     {
@@ -135,58 +135,58 @@ agentos_error_t monitoring_update_metric(metrics_collector_t *collector, const c
                 collector->entries[i].value = value;
             }
             collector->entries[i].update_count++;
-            agentos_mutex_unlock(collector->lock);
-            return AGENTOS_SUCCESS;
+            agentrt_mutex_unlock(collector->lock);
+            return AGENTRT_SUCCESS;
         }
     }
 
-    agentos_mutex_unlock(collector->lock);
-    return AGENTOS_ENOENT;
+    agentrt_mutex_unlock(collector->lock);
+    return AGENTRT_ENOENT;
 }
 
-agentos_error_t monitoring_get_metric(metrics_collector_t *collector, const char *name, double *out_value)
+agentrt_error_t monitoring_get_metric(metrics_collector_t *collector, const char *name, double *out_value)
 {
     if (!collector || !name || !out_value)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(collector->lock);
+    agentrt_mutex_lock(collector->lock);
 
     for (size_t i = 0; i < collector->count; i++)
     {
         if (strcmp(collector->entries[i].name, name) == 0)
         {
             *out_value = collector->entries[i].value;
-            agentos_mutex_unlock(collector->lock);
-            return AGENTOS_SUCCESS;
+            agentrt_mutex_unlock(collector->lock);
+            return AGENTRT_SUCCESS;
         }
     }
 
-    agentos_mutex_unlock(collector->lock);
-    return AGENTOS_ENOENT;
+    agentrt_mutex_unlock(collector->lock);
+    return AGENTRT_ENOENT;
 }
 
-agentos_error_t monitoring_export_metrics_json(metrics_collector_t *collector, char **out_json)
+agentrt_error_t monitoring_export_metrics_json(metrics_collector_t *collector, char **out_json)
 {
     if (!collector || !out_json)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(collector->lock);
+    agentrt_mutex_lock(collector->lock);
 
     size_t buf_size = 256 + collector->count * 512;
-    char  *buf      = (char *) AGENTOS_MALLOC(buf_size);
+    char  *buf      = (char *) AGENTRT_MALLOC(buf_size);
     if (!buf)
     {
-        agentos_mutex_unlock(collector->lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(collector->lock);
+        return AGENTRT_ENOMEM;
     }
 
     size_t pos     = 0;
     int    written = snprintf(buf + pos, buf_size - pos, "{\"metrics\":[");
     if (written < 0)
     {
-        AGENTOS_FREE(buf);
-        agentos_mutex_unlock(collector->lock);
-        return AGENTOS_EOVERFLOW;
+        AGENTRT_FREE(buf);
+        agentrt_mutex_unlock(collector->lock);
+        return AGENTRT_EOVERFLOW;
     }
     pos += (size_t) written;
 
@@ -228,9 +228,9 @@ agentos_error_t monitoring_export_metrics_json(metrics_collector_t *collector, c
             (unsigned long) e->update_count);
         if (written < 0)
         {
-            AGENTOS_FREE(buf);
-            agentos_mutex_unlock(collector->lock);
-            return AGENTOS_EOVERFLOW;
+            AGENTRT_FREE(buf);
+            agentrt_mutex_unlock(collector->lock);
+            return AGENTRT_EOVERFLOW;
         }
         pos += (size_t) written;
         if (pos >= buf_size - 64)
@@ -240,12 +240,12 @@ agentos_error_t monitoring_export_metrics_json(metrics_collector_t *collector, c
     written = snprintf(buf + pos, buf_size - pos, "],\"count\":%zu}", collector->count);
     if (written < 0)
     {
-        AGENTOS_FREE(buf);
-        agentos_mutex_unlock(collector->lock);
-        return AGENTOS_EOVERFLOW;
+        AGENTRT_FREE(buf);
+        agentrt_mutex_unlock(collector->lock);
+        return AGENTRT_EOVERFLOW;
     }
 
-    agentos_mutex_unlock(collector->lock);
+    agentrt_mutex_unlock(collector->lock);
     *out_json = buf;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

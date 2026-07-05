@@ -5,7 +5,7 @@
  */
 
 #include "../include/license.h"
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer3_internal.h"
 
 extern float *deterministic_basis_vector(size_t dim, uint32_t seed);
@@ -31,28 +31,28 @@ static const char *create_relations_table_sql = "CREATE TABLE IF NOT EXISTS rela
                                                 "PRIMARY KEY (from_id, to_id, type)"
                                                 ");";
 
-agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t                        *binder,
-                                                            const agentos_layer3_structure_config_t *manager)
+agentrt_relation_encoder_t *agentrt_relation_encoder_create(agentrt_binder_t                        *binder,
+                                                            const agentrt_layer3_structure_config_t *manager)
 {
 
     if (!binder)
         return NULL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
         return NULL;
 
-    agentos_relation_encoder_t *enc =
-        (agentos_relation_encoder_t *) AGENTOS_CALLOC(1, sizeof(agentos_relation_encoder_t));
+    agentrt_relation_encoder_t *enc =
+        (agentrt_relation_encoder_t *) AGENTRT_CALLOC(1, sizeof(agentrt_relation_encoder_t));
     if (!enc)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate relation encoder");
+        AGENTRT_LOG_ERROR("Failed to allocate relation encoder");
         return NULL;
     }
 
     enc->binder = binder;
-    enc->lock   = agentos_mutex_create();
+    enc->lock   = agentrt_mutex_create();
     if (!enc->lock)
     {
-        AGENTOS_FREE(enc);
+        AGENTRT_FREE(enc);
         return NULL;
     }
 
@@ -64,44 +64,44 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
     if (!enc->role_subject || !enc->role_predicate || !enc->role_object)
     {
         if (enc->role_subject)
-            AGENTOS_FREE(enc->role_subject);
+            AGENTRT_FREE(enc->role_subject);
         if (enc->role_predicate)
-            AGENTOS_FREE(enc->role_predicate);
+            AGENTRT_FREE(enc->role_predicate);
         if (enc->role_object)
-            AGENTOS_FREE(enc->role_object);
-        agentos_mutex_free(enc->lock);
-        AGENTOS_FREE(enc);
+            AGENTRT_FREE(enc->role_object);
+        agentrt_mutex_free(enc->lock);
+        AGENTRT_FREE(enc);
         return NULL;
     }
 
     // 打开数据�?
     if (manager && manager->db_path)
     {
-        enc->db_path = AGENTOS_STRDUP(manager->db_path);
+        enc->db_path = AGENTRT_STRDUP(manager->db_path);
         int rc       = sqlite3_open(manager->db_path, &enc->db);
         if (rc != SQLITE_OK)
         {
-            AGENTOS_LOG_ERROR("Failed to open relation database: %s", sqlite3_errmsg(enc->db));
-            AGENTOS_FREE(enc->role_subject);
-            AGENTOS_FREE(enc->role_predicate);
-            AGENTOS_FREE(enc->role_object);
-            agentos_mutex_free(enc->lock);
-            AGENTOS_FREE(enc);
+            AGENTRT_LOG_ERROR("Failed to open relation database: %s", sqlite3_errmsg(enc->db));
+            AGENTRT_FREE(enc->role_subject);
+            AGENTRT_FREE(enc->role_predicate);
+            AGENTRT_FREE(enc->role_object);
+            agentrt_mutex_free(enc->lock);
+            AGENTRT_FREE(enc);
             return NULL;
         }
         char *errmsg = NULL;
         rc           = sqlite3_exec(enc->db, create_relations_table_sql, NULL, NULL, &errmsg);
         if (rc != SQLITE_OK)
         {
-            AGENTOS_LOG_ERROR("Failed to create relations table: %s", errmsg);
+            AGENTRT_LOG_ERROR("Failed to create relations table: %s", errmsg);
             sqlite3_free(errmsg);
             sqlite3_close(enc->db);
-            AGENTOS_FREE(enc->db_path);
-            AGENTOS_FREE(enc->role_subject);
-            AGENTOS_FREE(enc->role_predicate);
-            AGENTOS_FREE(enc->role_object);
-            agentos_mutex_free(enc->lock);
-            AGENTOS_FREE(enc);
+            AGENTRT_FREE(enc->db_path);
+            AGENTRT_FREE(enc->role_subject);
+            AGENTRT_FREE(enc->role_predicate);
+            AGENTRT_FREE(enc->role_object);
+            agentrt_mutex_free(enc->lock);
+            AGENTRT_FREE(enc);
             return NULL;
         }
     }
@@ -109,23 +109,23 @@ agentos_relation_encoder_t *agentos_relation_encoder_create(agentos_binder_t    
     return enc;
 }
 
-void agentos_relation_encoder_destroy(agentos_relation_encoder_t *enc)
+void agentrt_relation_encoder_destroy(agentrt_relation_encoder_t *enc)
 {
     if (!enc)
         return;
-    AGENTOS_FREE(enc->role_subject);
-    AGENTOS_FREE(enc->role_predicate);
-    AGENTOS_FREE(enc->role_object);
+    AGENTRT_FREE(enc->role_subject);
+    AGENTRT_FREE(enc->role_predicate);
+    AGENTRT_FREE(enc->role_object);
     if (enc->db)
         sqlite3_close(enc->db);
     if (enc->db_path)
-        AGENTOS_FREE(enc->db_path);
+        AGENTRT_FREE(enc->db_path);
     if (enc->lock)
-        agentos_mutex_free(enc->lock);
-    AGENTOS_FREE(enc);
+        agentrt_mutex_free(enc->lock);
+    AGENTRT_FREE(enc);
 }
 
-agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
+agentrt_error_t agentrt_relation_encode_triple(agentrt_relation_encoder_t *enc,
                                                const float                *subject,
                                                const float                *predicate,
                                                const float                *object,
@@ -134,43 +134,43 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
 
     if (!enc || !subject || !predicate || !object || !out_relation)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: NULL parameter (enc=%p, subject=%p, predicate=%p, object=%p, out_relation=%p)",
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_triple: NULL parameter (enc=%p, subject=%p, predicate=%p, object=%p, out_relation=%p)",
                           (void*)enc, (void*)subject, (void*)predicate, (void*)object, (void*)out_relation);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
-        return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
+        return AGENTRT_ELICENSE;
 
     size_t          dim        = enc->binder->dimension;
     float          *bound_subj = NULL;
     float          *bound_pred = NULL;
     float          *bound_obj  = NULL;
-    agentos_error_t err;
+    agentrt_error_t err;
 
     const float *subj_pair[2] = {enc->role_subject, subject};
-    err                       = agentos_binder_bind(enc->binder, subj_pair, 2, &bound_subj);
-    if (err != AGENTOS_SUCCESS)
+    err                       = agentrt_binder_bind(enc->binder, subj_pair, 2, &bound_subj);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind subject (error=%d)", err);
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_triple: failed to bind subject (error=%d)", err);
         return err;
     }
 
     const float *pred_pair[2] = {enc->role_predicate, predicate};
-    err                       = agentos_binder_bind(enc->binder, pred_pair, 2, &bound_pred);
-    if (err != AGENTOS_SUCCESS)
+    err                       = agentrt_binder_bind(enc->binder, pred_pair, 2, &bound_pred);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind predicate (error=%d)", err);
-        AGENTOS_FREE(bound_subj);
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_triple: failed to bind predicate (error=%d)", err);
+        AGENTRT_FREE(bound_subj);
         return err;
     }
 
     const float *obj_pair[2] = {enc->role_object, object};
-    err                      = agentos_binder_bind(enc->binder, obj_pair, 2, &bound_obj);
-    if (err != AGENTOS_SUCCESS)
+    err                      = agentrt_binder_bind(enc->binder, obj_pair, 2, &bound_obj);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_triple: failed to bind object (error=%d)", err);
-        AGENTOS_FREE(bound_subj);
-        AGENTOS_FREE(bound_pred);
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_triple: failed to bind object (error=%d)", err);
+        AGENTRT_FREE(bound_subj);
+        AGENTRT_FREE(bound_pred);
         return err;
     }
 
@@ -195,39 +195,39 @@ agentos_error_t agentos_relation_encode_triple(agentos_relation_encoder_t *enc,
                     (bound_obj[i]  + bound_obj[i + dim]);
     }
 
-    AGENTOS_FREE(bound_subj);
-    AGENTOS_FREE(bound_pred);
-    AGENTOS_FREE(bound_obj);
+    AGENTRT_FREE(bound_subj);
+    AGENTRT_FREE(bound_pred);
+    AGENTRT_FREE(bound_obj);
 
     *out_relation = result;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
-                                              const agentos_relation_t  **relations,
+agentrt_error_t agentrt_relation_encode_event(agentrt_relation_encoder_t *enc,
+                                              const agentrt_relation_t  **relations,
                                               size_t                      count,
                                               float                     **out_event)
 {
     if (!enc || !relations || count == 0 || !out_event)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_event: NULL/empty parameter (enc=%p, relations=%p, count=%zu, out_event=%p)",
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_event: NULL/empty parameter (enc=%p, relations=%p, count=%zu, out_event=%p)",
                           (void*)enc, (void*)relations, count, (void*)out_event);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
-        return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
+        return AGENTRT_ELICENSE;
     if (!enc->binder || enc->binder->dimension == 0)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_event: binder not initialized or dimension is 0");
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_event: binder not initialized or dimension is 0");
+        return AGENTRT_EINVAL;
     }
 
     size_t dim       = enc->binder->dimension;
-    float *event_vec = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    float *event_vec = (float *) AGENTRT_CALLOC(dim, sizeof(float));
     if (!event_vec)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_event: failed to allocate event vector (dim=%zu)", dim);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_event: failed to allocate event vector (dim=%zu)", dim);
+        return AGENTRT_ENOMEM;
     }
 
     /* === FIX S31: 动态分配而非固定栈数组 ===
@@ -235,20 +235,20 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
      * 当 binder->dimension > 768 时会读越界。
      * 改为动态分配，与 binder 维度一致。
      */
-    float *from_vec_buf = (float *) AGENTOS_CALLOC(dim, sizeof(float));
-    float *to_vec_buf   = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    float *from_vec_buf = (float *) AGENTRT_CALLOC(dim, sizeof(float));
+    float *to_vec_buf   = (float *) AGENTRT_CALLOC(dim, sizeof(float));
     if (!from_vec_buf || !to_vec_buf)
     {
-        AGENTOS_LOG_ERROR("agentos_relation_encode_event: failed to allocate hash vector buffers (dim=%zu)", dim);
-        AGENTOS_FREE(from_vec_buf);
-        AGENTOS_FREE(to_vec_buf);
-        AGENTOS_FREE(event_vec);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_relation_encode_event: failed to allocate hash vector buffers (dim=%zu)", dim);
+        AGENTRT_FREE(from_vec_buf);
+        AGENTRT_FREE(to_vec_buf);
+        AGENTRT_FREE(event_vec);
+        return AGENTRT_ENOMEM;
     }
 
     for (size_t i = 0; i < count; i++)
     {
-        const agentos_relation_t *rel = relations[i];
+        const agentrt_relation_t *rel = relations[i];
         if (!rel)
             continue;
 
@@ -309,21 +309,21 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
 
         float          *bound_from   = NULL;
         const float    *from_pair[2] = {enc->role_subject, from_vec_buf};
-        agentos_error_t err          = agentos_binder_bind(enc->binder, from_pair, 2, &bound_from);
-        if (err != AGENTOS_SUCCESS || !bound_from)
+        agentrt_error_t err          = agentrt_binder_bind(enc->binder, from_pair, 2, &bound_from);
+        if (err != AGENTRT_SUCCESS || !bound_from)
         {
-            AGENTOS_FREE(event_vec);
-            return err != AGENTOS_SUCCESS ? err : AGENTOS_ENOMEM;
+            AGENTRT_FREE(event_vec);
+            return err != AGENTRT_SUCCESS ? err : AGENTRT_ENOMEM;
         }
 
         float       *bound_to   = NULL;
         const float *to_pair[2] = {enc->role_object, to_vec_buf};
-        err                     = agentos_binder_bind(enc->binder, to_pair, 2, &bound_to);
-        if (err != AGENTOS_SUCCESS || !bound_to)
+        err                     = agentrt_binder_bind(enc->binder, to_pair, 2, &bound_to);
+        if (err != AGENTRT_SUCCESS || !bound_to)
         {
-            AGENTOS_FREE(bound_from);
-            AGENTOS_FREE(event_vec);
-            return err != AGENTOS_SUCCESS ? err : AGENTOS_ENOMEM;
+            AGENTRT_FREE(bound_from);
+            AGENTRT_FREE(event_vec);
+            return err != AGENTRT_SUCCESS ? err : AGENTRT_ENOMEM;
         }
 
         float weight = rel->weight > 0 ? rel->weight : 1.0f;
@@ -332,14 +332,14 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
             event_vec[j] += weight * (bound_from[j] + bound_to[j]);
         }
 
-        AGENTOS_FREE(bound_from);
-        AGENTOS_FREE(bound_to);
+        AGENTRT_FREE(bound_from);
+        AGENTRT_FREE(bound_to);
     }
 
     /* FIX S31: 释放动态分配的哈希向量缓冲区 */
-    AGENTOS_FREE(from_vec_buf);
+    AGENTRT_FREE(from_vec_buf);
     from_vec_buf = NULL;
-    AGENTOS_FREE(to_vec_buf);
+    AGENTRT_FREE(to_vec_buf);
     to_vec_buf = NULL;
 
     float norm = 0;
@@ -355,36 +355,36 @@ agentos_error_t agentos_relation_encode_event(agentos_relation_encoder_t *enc,
     }
 
     *out_event = event_vec;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_relation_t *agentos_relation_copy(const agentos_relation_t *src)
+agentrt_relation_t *agentrt_relation_copy(const agentrt_relation_t *src)
 {
     if (!src)
         return NULL;
-    agentos_relation_t *dst = (agentos_relation_t *) AGENTOS_MALLOC(sizeof(agentos_relation_t));
+    agentrt_relation_t *dst = (agentrt_relation_t *) AGENTRT_MALLOC(sizeof(agentrt_relation_t));
     if (!dst)
         return NULL;
-    dst->from_id       = src->from_id ? AGENTOS_STRDUP(src->from_id) : NULL;
-    dst->to_id         = src->to_id ? AGENTOS_STRDUP(src->to_id) : NULL;
+    dst->from_id       = src->from_id ? AGENTRT_STRDUP(src->from_id) : NULL;
+    dst->to_id         = src->to_id ? AGENTRT_STRDUP(src->to_id) : NULL;
     dst->type          = src->type;
     dst->weight        = src->weight;
-    dst->metadata_json = src->metadata_json ? AGENTOS_STRDUP(src->metadata_json) : NULL;
+    dst->metadata_json = src->metadata_json ? AGENTRT_STRDUP(src->metadata_json) : NULL;
     if ((src->from_id && !dst->from_id) || (src->to_id && !dst->to_id) || (src->metadata_json && !dst->metadata_json))
     {
         if (dst->from_id)
-            AGENTOS_FREE(dst->from_id);
+            AGENTRT_FREE(dst->from_id);
         if (dst->to_id)
-            AGENTOS_FREE(dst->to_id);
+            AGENTRT_FREE(dst->to_id);
         if (dst->metadata_json)
-            AGENTOS_FREE(dst->metadata_json);
-        AGENTOS_FREE(dst);
+            AGENTRT_FREE(dst->metadata_json);
+        AGENTRT_FREE(dst);
         return NULL;
     }
     return dst;
 }
 
-void agentos_relations_free(agentos_relation_t **relations, size_t count)
+void agentrt_relations_free(agentrt_relation_t **relations, size_t count)
 {
     if (!relations)
         return;
@@ -393,13 +393,13 @@ void agentos_relations_free(agentos_relation_t **relations, size_t count)
         if (relations[i])
         {
             if (relations[i]->from_id)
-                AGENTOS_FREE(relations[i]->from_id);
+                AGENTRT_FREE(relations[i]->from_id);
             if (relations[i]->to_id)
-                AGENTOS_FREE(relations[i]->to_id);
+                AGENTRT_FREE(relations[i]->to_id);
             if (relations[i]->metadata_json)
-                AGENTOS_FREE(relations[i]->metadata_json);
-            AGENTOS_FREE(relations[i]);
+                AGENTRT_FREE(relations[i]->metadata_json);
+            AGENTRT_FREE(relations[i]);
         }
     }
-    AGENTOS_FREE(relations);
+    AGENTRT_FREE(relations);
 }

@@ -16,7 +16,7 @@
 #ifndef LAYER1_RAW_IO_H
 #define LAYER1_RAW_IO_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -39,19 +39,19 @@ extern "C"
     #define PATH_SEPARATOR "/"
 #endif
 
-    agentos_error_t layer1_raw_ensure_directory_exists(const char *path);
+    agentrt_error_t layer1_raw_ensure_directory_exists(const char *path);
 
-    agentos_error_t layer1_raw_build_file_path(const char *storage_path,
+    agentrt_error_t layer1_raw_build_file_path(const char *storage_path,
                                                const char *id,
                                                char       *buffer,
                                                size_t      buffer_size);
 
-    agentos_error_t layer1_raw_safe_write_file(const char *file_path,
+    agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
                                                const void *data,
                                                size_t      data_len,
                                                uint8_t     retry_count);
 
-    agentos_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
+    agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
 
 #ifdef __cplusplus
 }

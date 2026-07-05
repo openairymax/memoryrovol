@@ -90,7 +90,7 @@ typedef struct cache_node
 #### move_to_head 实现
 
 ```c
-static void move_to_head(cache_node_t *node, agentos_retrieval_cache_t *cache)
+static void move_to_head(cache_node_t *node, agentrt_retrieval_cache_t *cache)
 {
     if (node == cache->head) return;  // 已在头部
 
@@ -184,7 +184,7 @@ djb2 是 Bernstein 提出的经典哈希函数，特点：
 开放寻址的删除不能简单置 NULL（会破坏探测链）。使用回填策略：
 
 ```c
-static void cache_ht_remove(agentos_retrieval_cache_t *c, cache_node_t *n)
+static void cache_ht_remove(agentrt_retrieval_cache_t *c, cache_node_t *n)
 {
     // 找到并置 NULL
     ht_nodes[p] = NULL;
@@ -233,7 +233,7 @@ $$
 \text{hit\_rate} = \frac{\text{hits}}{\text{hits} + \text{misses}}
 $$
 
-每次访问后实时更新，可通过 `agentos_retrieval_cache_get_stats()` 查询。
+每次访问后实时更新，可通过 `agentrt_retrieval_cache_get_stats()` 查询。
 
 ### 5.3 统计指标
 
@@ -251,7 +251,7 @@ $$
 ### 6.1 缓存查询流程
 
 ```
-agentos_retrieval_cache_get(cache, query, &results, &count)
+agentrt_retrieval_cache_get(cache, query, &results, &count)
     │
     ├─ 1. 将 query 哈希为 key (djb2 → 32-char hex)
     │
@@ -267,7 +267,7 @@ agentos_retrieval_cache_get(cache, query, &results, &count)
 ### 6.2 缓存写入流程
 
 ```
-agentos_retrieval_cache_put(cache, query, result_ids, count)
+agentrt_retrieval_cache_put(cache, query, result_ids, count)
     │
     ├─ 1. 将 query 哈希为 key
     │
@@ -286,7 +286,7 @@ agentos_retrieval_cache_put(cache, query, result_ids, count)
 ### 6.3 周期性清理
 
 ```c
-agentos_retrieval_cache_purge_expired(cache, &cleared_count)
+agentrt_retrieval_cache_purge_expired(cache, &cleared_count)
     // 全量遍历链表，清除所有 TTL 过期条目
 ```
 
@@ -328,7 +328,7 @@ agentos_retrieval_cache_purge_expired(cache, &cleared_count)
 | 数据结构 | 双向链表 + 哈希表 | 双向链表 + 字典 |
 | TTL | 惰性删除 | 惰性 + 定期删除 |
 | 内存开销/条目 | ~64 字节 + 结果数据 | ~48 字节 |
-| 线程安全 | agentos_mutex | 单线程（IO 多路复用） |
+| 线程安全 | agentrt_mutex | 单线程（IO 多路复用） |
 
 ---
 

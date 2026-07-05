@@ -98,7 +98,7 @@ if (kth < 1) kth = 1;
 for (size_t i = 0; i < count; i++)
 {
     const float *pi = vectors + i * dim;
-    double *dists_i = (double *) AGENTOS_MALLOC(count * sizeof(double));
+    double *dists_i = (double *) AGENTRT_MALLOC(count * sizeof(double));
     size_t di = 0;
 
     // 计算到所有其他点的距离
@@ -127,7 +127,7 @@ for (size_t i = 0; i < count; i++)
         dists_i[min_pos] = tmp;
     }
     kdist[i] = (kth < (int)di) ? dists_i[kth - 1] : dists_i[di - 1];
-    AGENTOS_FREE(dists_i);
+    AGENTRT_FREE(dists_i);
 }
 
 // 降序排列 kdist
@@ -247,7 +247,7 @@ for (size_t i = 0; i < count; i++)
 DBSCAN 的簇扩展天然是递归的，但递归可能导致栈溢出。实现使用显式栈：
 
 ```c
-int *stack = (int *) AGENTOS_MALLOC(count * sizeof(int));
+int *stack = (int *) AGENTRT_MALLOC(count * sizeof(int));
 size_t stack_size = 0;
 
 // 种子点入栈
@@ -331,7 +331,7 @@ L4 模式层演化周期
     │
     ├─ 从 L2 特征层获取所有向量的 FAISS 索引
     │
-    ├─ agentos_clustering_engine_cluster(engine, vectors, count, ...)
+    ├─ agentrt_clustering_engine_cluster(engine, vectors, count, ...)
     │     │
     │     ├─ [HAVE_HDBSCAN] → 调用 HDBSCAN 库（双精度转换）
     │     │
@@ -386,11 +386,11 @@ L4 模式层演化周期
 
 | 场景 | 行为 |
 |------|------|
-| count = 0 | 返回 AGENTOS_EINVAL |
+| count = 0 | 返回 AGENTRT_EINVAL |
 | 所有点都是噪声 | num_clusters=0, labels 全为 -1 |
 | 只有一个簇 | silhouette=0（无簇间距离） |
 | epsilon 自动估计失败 | 回退到默认 epsilon=0.5 |
-| 内存分配失败 | 逐步释放已分配资源，返回 AGENTOS_ENOMEM |
+| 内存分配失败 | 逐步释放已分配资源，返回 AGENTRT_ENOMEM |
 | HAVE_HDBSCAN 已定义 | 优先使用 HDBSCAN，本实现作为 fallback |
 
 ---

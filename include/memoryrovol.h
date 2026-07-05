@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_MEMORYROV_H
-#define AGENTOS_MEMORYROV_H
+#ifndef AGENTRT_MEMORYROV_H
+#define AGENTRT_MEMORYROV_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "config.h"
 #include "forgetting.h"
 
@@ -21,7 +21,7 @@ extern "C"
     /**
      * @brief MemoryRovol 系统句柄（不透明指针）
      */
-    typedef struct agentos_memoryrov_handle agentos_memoryrov_handle_t;
+    typedef struct agentrt_memoryrov_handle agentrt_memoryrov_handle_t;
 
     /**
      * @brief 记忆记录结构体
@@ -29,7 +29,7 @@ extern "C"
      * 表示从记忆系统中检索到的一条记忆记录，
      * 包含原始数据、元数据和相关性分数。
      */
-    typedef struct agentos_memory
+    typedef struct agentrt_memory
     {
         char  *record_id;  /**< 记录唯一标识符 */
         void  *data;       /**< 原始数据指针 */
@@ -38,7 +38,7 @@ extern "C"
         float  score;      /**< 相关性分数（0.0-1.0） */
         time_t created_at; /**< 创建时间戳 */
         time_t updated_at; /**< 最后更新时间戳 */
-    } agentos_memory_t;
+    } agentrt_memory_t;
 
     /**
      * @brief 初始化 MemoryRovol 系统
@@ -47,10 +47,10 @@ extern "C"
      * @ownership 调用者负责释放 out_handle
      * @threadsafe 是（可多次调用，但建议单次初始化）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_init(const agentos_memoryrov_config_t *manager,
-                                           agentos_memoryrov_handle_t      **out_handle);
+    agentrt_error_t agentrt_memoryrov_init(const agentrt_memoryrov_config_t *manager,
+                                           agentrt_memoryrov_handle_t      **out_handle);
 
     /**
      * @brief 销毁 MemoryRovol 系统，释放所有资源
@@ -59,7 +59,7 @@ extern "C"
      * @threadsafe 否（销毁后不能再使用该句柄）
      * @reentrant 否
      */
-    void agentos_memoryrov_cleanup(agentos_memoryrov_handle_t *handle);
+    void agentrt_memoryrov_cleanup(agentrt_memoryrov_handle_t *handle);
 
     /**
      * @brief 执行记忆进化（模式挖掘、固化等）
@@ -67,9 +67,9 @@ extern "C"
      * @param force [in] 强制立即执行（忽略周期设置）
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_evolve(agentos_memoryrov_handle_t *handle, int force);
+    agentrt_error_t agentrt_memoryrov_evolve(agentrt_memoryrov_handle_t *handle, int force);
 
     /**
      * @brief 获取系统统计信息（JSON 格式）
@@ -78,9 +78,9 @@ extern "C"
      * @ownership 调用者负责释放 out_stats
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_stats(agentos_memoryrov_handle_t *handle, char **out_stats);
+    agentrt_error_t agentrt_memoryrov_stats(agentrt_memoryrov_handle_t *handle, char **out_stats);
 
     /* ==================== 高层封装接口（供 syscall 层使用） ==================== */
 
@@ -94,10 +94,10 @@ extern "C"
      * @ownership 调用者负责释放 out_record_id
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_write_raw(
-        agentos_memoryrov_handle_t *handle, const void *data, size_t len, const char *metadata, char **out_record_id);
+    agentrt_error_t agentrt_memoryrov_write_raw(
+        agentrt_memoryrov_handle_t *handle, const void *data, size_t len, const char *metadata, char **out_record_id);
 
     /**
      * @brief 读取原始记忆数据
@@ -108,9 +108,9 @@ extern "C"
      * @ownership 调用者负责释放 out_data
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_get_raw(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_get_raw(agentrt_memoryrov_handle_t *handle,
                                               const char                 *record_id,
                                               void                      **out_data,
                                               size_t                     *out_len);
@@ -121,9 +121,9 @@ extern "C"
      * @param record_id [in] 记录ID（非NULL）
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_delete_raw(agentos_memoryrov_handle_t *handle, const char *record_id);
+    agentrt_error_t agentrt_memoryrov_delete_raw(agentrt_memoryrov_handle_t *handle, const char *record_id);
 
     /**
      * @brief 查询记忆（语义搜索）
@@ -136,9 +136,9 @@ extern "C"
      * @ownership 调用者负责释放 out_record_ids 和 out_scores
      * @threadsafe 是（内部使用锁保护）
      * @reentrant 否
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_query(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_query(agentrt_memoryrov_handle_t *handle,
                                             const char                 *query,
                                             uint32_t                    limit,
                                             char                     ***out_record_ids,
@@ -148,17 +148,17 @@ extern "C"
     /**
      * @brief 创建 MemoryRovol 系统实例
      * @return 系统句柄指针，失败返回 NULL
-     * @ownership 调用者负责通过 agentos_memoryrov_destroy 释放
+     * @ownership 调用者负责通过 agentrt_memoryrov_destroy 释放
      */
-    agentos_memoryrov_handle_t *agentos_memoryrov_create(void);
+    agentrt_memoryrov_handle_t *agentrt_memoryrov_create(void);
 
     /**
      * @brief 销毁 MemoryRovol 系统实例
      * @param handle [in] 系统句柄（可为 NULL）
      */
-    void agentos_memoryrov_destroy(agentos_memoryrov_handle_t *handle);
+    void agentrt_memoryrov_destroy(agentrt_memoryrov_handle_t *handle);
 
-    agentos_error_t agentos_memoryrov_mount(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_mount(agentrt_memoryrov_handle_t *handle,
                                             const char                 *record_id,
                                             const char                 *context);
 
@@ -167,9 +167,9 @@ extern "C"
      * @param handle [in] 系统句柄（非 NULL）
      * @param content [in] 记忆内容（非 NULL）
      * @param content_len [in] 内容长度
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_add_memory(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_add_memory(agentrt_memoryrov_handle_t *handle,
                                                  const char                 *content,
                                                  size_t                      content_len);
 
@@ -180,24 +180,24 @@ extern "C"
      * @param limit [in] 返回结果数量上限
      * @param out_results [out] 输出结果数组（需调用者释放）
      * @param out_count [out] 输出结果数量
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_retrieve(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_retrieve(agentrt_memoryrov_handle_t *handle,
                                                const char                 *query,
                                                size_t                      limit,
-                                               agentos_memory_t          **out_results,
+                                               agentrt_memory_t          **out_results,
                                                size_t                     *out_count);
 
-    agentos_error_t agentos_memoryrov_forget(agentos_memoryrov_handle_t *handle);
+    agentrt_error_t agentrt_memoryrov_forget(agentrt_memoryrov_handle_t *handle);
 
     /**
      * @brief 获取 L4 模式层生成的所有规则
      * @param handle [in] 系统句柄（非 NULL）
      * @param out_rules [out] 输出规则文本数组（需调用者释放每条规则）
      * @param out_count [out] 输出规则数量
-     * @return agentos_error_t
+     * @return agentrt_error_t
      */
-    agentos_error_t agentos_memoryrov_get_rules(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_get_rules(agentrt_memoryrov_handle_t *handle,
                                                 char                    ***out_rules,
                                                 size_t                    *out_count);
 
@@ -214,9 +214,9 @@ extern "C"
      *         type 取值：BEFORE/AFTER/CAUSES/ENABLED_BY/MEMBERS_OF/SIMILAR_TO
      *         weight 范围 [0.0, 1.0]，缺省 1.0
      * @threadsafe 是（内部使用 KG 锁）
-     * @return agentos_error_t；OSS 模式（L3 未编译）返回 AGENTOS_ENOTSUP
+     * @return agentrt_error_t；OSS 模式（L3 未编译）返回 AGENTRT_ENOTSUP
      */
-    agentos_error_t agentos_memoryrov_l3_bind_entity(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_l3_bind_entity(agentrt_memoryrov_handle_t *handle,
                                                      const char                 *record_id,
                                                      const char                 *entity_type,
                                                      const char                 *relations_json);
@@ -226,12 +226,12 @@ extern "C"
      * @param handle [in] 系统句柄（非 NULL）
      * @param entity_id [in] 实体 ID（非 NULL）
      * @param out_json [out] 输出 JSON 数组字符串（如 ["rec_002","rec_003"]），
-     *         需调用者通过 AGENTOS_FREE 释放
+     *         需调用者通过 AGENTRT_FREE 释放
      * @threadsafe 是（内部使用 KG 锁）
-     * @return agentos_error_t；实体不存在返回 AGENTOS_ENOENT；
-     *         OSS 模式（L3 未编译）返回 AGENTOS_ENOTSUP
+     * @return agentrt_error_t；实体不存在返回 AGENTRT_ENOENT；
+     *         OSS 模式（L3 未编译）返回 AGENTRT_ENOTSUP
      */
-    agentos_error_t agentos_memoryrov_l3_query_relations(agentos_memoryrov_handle_t *handle,
+    agentrt_error_t agentrt_memoryrov_l3_query_relations(agentrt_memoryrov_handle_t *handle,
                                                          const char                 *entity_id,
                                                          char                      **out_json);
 
@@ -239,4 +239,4 @@ extern "C"
 }
 #endif
 
-#endif /* AGENTOS_MEMORYROV_H */
+#endif /* AGENTRT_MEMORYROV_H */

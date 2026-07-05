@@ -25,28 +25,28 @@ extern "C" {
 
 typedef enum {
     /* L1 → L2: 原始数据存储事件 */
-    AGENTOS_EVENT_RECORD_APPENDED  = 0x01,
+    AGENTRT_EVENT_RECORD_APPENDED  = 0x01,
 
     /* L2 → L3: 嵌入向量计算完成 */
-    AGENTOS_EVENT_EMBEDDING_CREATED = 0x02,
+    AGENTRT_EVENT_EMBEDDING_CREATED = 0x02,
 
     /* L3 → L4: 图结构更新 */
-    AGENTOS_EVENT_STRUCTURE_UPDATED = 0x03,
+    AGENTRT_EVENT_STRUCTURE_UPDATED = 0x03,
 
     /* L4 → 调度: 聚类结果可用 */
-    AGENTOS_EVENT_PATTERN_ANALYZED  = 0x04,
+    AGENTRT_EVENT_PATTERN_ANALYZED  = 0x04,
 
     /* 系统事件 */
-    AGENTOS_EVENT_SYSTEM_SHUTDOWN   = 0xF0,
-    AGENTOS_EVENT_SYSTEM_ERROR      = 0xF1
+    AGENTRT_EVENT_SYSTEM_SHUTDOWN   = 0xF0,
+    AGENTRT_EVENT_SYSTEM_ERROR      = 0xF1
 } cross_layer_event_type_t;
 
 /* 事件来源层级 */
 typedef enum {
-    AGENTOS_LAYER_L1 = 1,
-    AGENTOS_LAYER_L2 = 2,
-    AGENTOS_LAYER_L3 = 3,
-    AGENTOS_LAYER_L4 = 4
+    AGENTRT_LAYER_L1 = 1,
+    AGENTRT_LAYER_L2 = 2,
+    AGENTRT_LAYER_L3 = 3,
+    AGENTRT_LAYER_L4 = 4
 } cross_layer_source_layer_t;
 
 /* ==========================================================================

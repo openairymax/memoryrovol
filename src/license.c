@@ -26,7 +26,7 @@
 #include <string.h>
 #include <time.h>
 
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     #include <openssl/bio.h>
     #include <openssl/buffer.h>
     #include <openssl/err.h>
@@ -38,10 +38,10 @@
 
 /* ========== 内部状态 ========== */
 
-static agentos_license_status_t g_license_status;
+static agentrt_license_status_t g_license_status;
 static int                      g_license_initialized = 0;
 
-static agentos_mutex_t g_license_mutex;
+static agentrt_mutex_t g_license_mutex;
 
 /* ========== CRL 吊销列表 ========== */
 
@@ -61,7 +61,7 @@ static struct
     size_t                      capacity;
     time_t                      last_loaded;
     char                        ocsp_url[512];
-    agentos_revocation_status_t cached_status;
+    agentrt_revocation_status_t cached_status;
     time_t                      last_revocation_check;
     char                        cached_reason[128];
 } g_revocation_ctx = {0};
@@ -70,7 +70,7 @@ static struct
 
 static struct
 {
-    agentos_quota_t quota;
+    agentrt_quota_t quota;
     int             initialized;
     char            persist_path[512];
 } g_metering_ctx = {0};
@@ -208,7 +208,7 @@ static size_t base64_decode(const char *src, size_t src_len, unsigned char *dst,
 
 /* ========== RSA-SHA256 签名验证 ========== */
 
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
 
 static int license_openssl_verify(const char *json_data, const unsigned char *signature, size_t sig_len)
 {
@@ -250,13 +250,13 @@ static int license_openssl_verify(const char *json_data, const unsigned char *si
     return result;
 }
 
-#endif /* AGENTOS_USE_OPENSSL */
+#endif /* AGENTRT_USE_OPENSSL */
 
 /**
  * @brief 验证 JSON 数据的签名
  *
  * 使用 RSA-SHA256-PKCS1v15 验签。
- * - AGENTOS_USE_OPENSSL 定义时：完整 RSA 验签（生产模式）
+ * - AGENTRT_USE_OPENSSL 定义时：完整 RSA 验签（生产模式）
  * - 未定义时：签名验证始终失败（fail-closed，非开发模式）
  *
  * @param json_data JSON 数据
@@ -269,7 +269,7 @@ static int verify_signature(const char *json_data, const unsigned char *signatur
     if (!json_data || !signature_base64 || sig_len == 0)
         return 0;
 
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     unsigned char sig_bytes[512];
     size_t        decoded_len = base64_decode((const char *) signature_base64, sig_len, sig_bytes, sizeof(sig_bytes));
     if (decoded_len == 0)
@@ -285,14 +285,14 @@ static int verify_signature(const char *json_data, const unsigned char *signatur
 /**
  * @brief 解析许可证 JSON 并填充状态结构体
  */
-static int parse_license_json(const char *json_content, agentos_license_status_t *status)
+static int parse_license_json(const char *json_content, agentrt_license_status_t *status)
 {
 
     if (!json_content || !status)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    AGENTOS_MEMSET(status, 0, sizeof(*status));
-    status->level = AGENTOS_LICENSE_INVALID;
+    AGENTRT_MEMSET(status, 0, sizeof(*status));
+    status->level = AGENTRT_LICENSE_INVALID;
     status->valid = 0;
 
     const char *p = json_content;
@@ -300,7 +300,7 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
     while (*p && *p != '{')
         p++;
     if (*p != '{')
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     char license_id[64]  = {0};
     char customer[128]   = {0};
@@ -333,13 +333,13 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
         size_t len = (size_t) (val_end - val_start);
         if (len >= sizes[f])
             len = sizes[f] - 1;
-        AGENTOS_MEMCPY_SAFE(targets[f], val_start, len, sizes[f]);
+        AGENTRT_MEMCPY_SAFE(targets[f], val_start, len, sizes[f]);
         targets[f][len] = '\0';
     }
 
-    AGENTOS_STRNCPY_TERM(status->license_id, license_id, sizeof(status->license_id));
+    AGENTRT_STRNCPY_TERM(status->license_id, license_id, sizeof(status->license_id));
     status->license_id[sizeof(status->license_id) - 1] = '\0';
-    AGENTOS_STRNCPY_TERM(status->customer, customer, sizeof(status->customer));
+    AGENTRT_STRNCPY_TERM(status->customer, customer, sizeof(status->customer));
     status->customer[sizeof(status->customer) - 1] = '\0';
 
     if (strlen(expires_str) > 0)
@@ -353,44 +353,44 @@ static int parse_license_json(const char *json_content, agentos_license_status_t
 
     if (strstr(level_str, "enterprise_plus") || strstr(level_str, "enterprise+"))
     {
-        status->level = AGENTOS_LICENSE_ENTERPRISE_PLUS;
+        status->level = AGENTRT_LICENSE_ENTERPRISE_PLUS;
     }
     else if (strstr(level_str, "enterprise"))
     {
-        status->level = AGENTOS_LICENSE_ENTERPRISE;
+        status->level = AGENTRT_LICENSE_ENTERPRISE;
     }
     else if (strstr(level_str, "pro"))
     {
-        status->level = AGENTOS_LICENSE_PRO;
+        status->level = AGENTRT_LICENSE_PRO;
     }
     else if (strstr(level_str, "trial") || strlen(level_str) == 0)
     {
-        status->level = AGENTOS_LICENSE_TRIAL;
+        status->level = AGENTRT_LICENSE_TRIAL;
     }
     else
     {
-        status->level = AGENTOS_LICENSE_INVALID;
+        status->level = AGENTRT_LICENSE_INVALID;
     }
 
     switch (status->level)
     {
-    case AGENTOS_LICENSE_TRIAL:
-        status->feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
+    case AGENTRT_LICENSE_TRIAL:
+        status->feature_flags = AGENTRT_FEATURE_L1_RAW | AGENTRT_FEATURE_L2_FEATURE;
         break;
-    case AGENTOS_LICENSE_PRO:
-        status->feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE | AGENTOS_FEATURE_L3_STRUCTURE |
-                                AGENTOS_FEATURE_FORGETTING;
+    case AGENTRT_LICENSE_PRO:
+        status->feature_flags = AGENTRT_FEATURE_L1_RAW | AGENTRT_FEATURE_L2_FEATURE | AGENTRT_FEATURE_L3_STRUCTURE |
+                                AGENTRT_FEATURE_FORGETTING;
         break;
-    case AGENTOS_LICENSE_ENTERPRISE:
-        status->feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE | AGENTOS_FEATURE_L3_STRUCTURE |
-                                AGENTOS_FEATURE_L4_PATTERN | AGENTOS_FEATURE_FORGETTING | AGENTOS_FEATURE_ATTRACTOR |
-                                AGENTOS_FEATURE_PERSISTENCE | AGENTOS_FEATURE_ASYNC;
+    case AGENTRT_LICENSE_ENTERPRISE:
+        status->feature_flags = AGENTRT_FEATURE_L1_RAW | AGENTRT_FEATURE_L2_FEATURE | AGENTRT_FEATURE_L3_STRUCTURE |
+                                AGENTRT_FEATURE_L4_PATTERN | AGENTRT_FEATURE_FORGETTING | AGENTRT_FEATURE_ATTRACTOR |
+                                AGENTRT_FEATURE_PERSISTENCE | AGENTRT_FEATURE_ASYNC;
         break;
-    case AGENTOS_LICENSE_ENTERPRISE_PLUS:
+    case AGENTRT_LICENSE_ENTERPRISE_PLUS:
         status->feature_flags = 0xFFFFFFFFu;
         break;
     default:
-        status->feature_flags = AGENTOS_FEATURE_L1_RAW;
+        status->feature_flags = AGENTRT_FEATURE_L1_RAW;
         break;
     }
 
@@ -405,7 +405,7 @@ static int do_license_verify(const char *path)
     FILE *fp = fopen(path, "r");
     if (!fp)
     {
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     fseek(fp, 0, SEEK_END);
@@ -415,14 +415,14 @@ static int do_license_verify(const char *path)
     if (fsize <= 0 || fsize > 64 * 1024)
     {
         fclose(fp);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
-    char *content = (char *) AGENTOS_MALLOC((size_t) fsize + 1);
+    char *content = (char *) AGENTRT_MALLOC((size_t) fsize + 1);
     if (!content)
     {
         fclose(fp);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     size_t nread   = fread(content, 1, (size_t) fsize, fp);
@@ -433,7 +433,7 @@ static int do_license_verify(const char *path)
     const char *sig_start  = strstr(content, sig_marker);
     if (!sig_start)
     {
-        AGENTOS_FREE(content);
+        AGENTRT_FREE(content);
         return -6;
     }
 
@@ -441,18 +441,18 @@ static int do_license_verify(const char *path)
     const char *sig_end = strchr(sig_start, '"');
     if (!sig_end)
     {
-        AGENTOS_FREE(content);
+        AGENTRT_FREE(content);
         return -6;
     }
 
     size_t         sig_b64_len = (size_t) (sig_end - sig_start);
-    unsigned char *sig_b64     = (unsigned char *) AGENTOS_MALLOC(sig_b64_len + 1);
+    unsigned char *sig_b64     = (unsigned char *) AGENTRT_MALLOC(sig_b64_len + 1);
     if (!sig_b64)
     {
-        AGENTOS_FREE(content);
-        return AGENTOS_EINVAL;
+        AGENTRT_FREE(content);
+        return AGENTRT_EINVAL;
     }
-    AGENTOS_MEMCPY_SAFE(sig_b64, sig_start, sig_b64_len, sig_b64_len + 1);
+    AGENTRT_MEMCPY_SAFE(sig_b64, sig_start, sig_b64_len, sig_b64_len + 1);
     sig_b64[sig_b64_len] = '\0';
 
     char *json_end = strstr(content, ",\"signature\"");
@@ -460,14 +460,14 @@ static int do_license_verify(const char *path)
         json_end = strrchr(content, '}');
     size_t json_data_len = json_end ? (size_t) (json_end - content) : nread;
 
-    char *json_data = (char *) AGENTOS_MALLOC(json_data_len + 1);
+    char *json_data = (char *) AGENTRT_MALLOC(json_data_len + 1);
     if (!json_data)
     {
-        AGENTOS_FREE(sig_b64);
-        AGENTOS_FREE(content);
-        return AGENTOS_EINVAL;
+        AGENTRT_FREE(sig_b64);
+        AGENTRT_FREE(content);
+        return AGENTRT_EINVAL;
     }
-    AGENTOS_MEMCPY_SAFE(json_data, content, json_data_len, json_data_len + 1);
+    AGENTRT_MEMCPY_SAFE(json_data, content, json_data_len, json_data_len + 1);
     json_data[json_data_len] = '\0';
 
     const char *crc_marker = "\"crc32\":\"";
@@ -482,14 +482,14 @@ static int do_license_verify(const char *path)
             char   crc_str[16] = {0};
             if (crc_str_len < sizeof(crc_str))
             {
-                AGENTOS_MEMCPY_SAFE(crc_str, crc_start, crc_str_len, sizeof(crc_str));
+                AGENTRT_MEMCPY_SAFE(crc_str, crc_start, crc_str_len, sizeof(crc_str));
                 uint32_t expected_crc = (uint32_t) strtoul(crc_str, NULL, 16);
                 uint32_t actual_crc   = crc32_compute((const unsigned char *) json_data, json_data_len);
                 if (actual_crc != expected_crc)
                 {
-                    AGENTOS_FREE(json_data);
-                    AGENTOS_FREE(sig_b64);
-                    AGENTOS_FREE(content);
+                    AGENTRT_FREE(json_data);
+                    AGENTRT_FREE(sig_b64);
+                    AGENTRT_FREE(content);
                     return -8;
                 }
             }
@@ -498,18 +498,18 @@ static int do_license_verify(const char *path)
 
     int sig_result = verify_signature(json_data, sig_b64, sig_b64_len);
 
-    AGENTOS_FREE(json_data);
-    AGENTOS_FREE(sig_b64);
+    AGENTRT_FREE(json_data);
+    AGENTRT_FREE(sig_b64);
 
     if (!sig_result)
     {
-        AGENTOS_FREE(content);
+        AGENTRT_FREE(content);
         return -7;
     }
 
-    agentos_license_status_t temp_status;
+    agentrt_license_status_t temp_status;
     int                      parse_err = parse_license_json(content, &temp_status);
-    AGENTOS_FREE(content);
+    AGENTRT_FREE(content);
 
     if (parse_err != 0)
         return parse_err;
@@ -528,7 +528,7 @@ static int do_license_verify(const char *path)
     }
     s_last_check = now;
 
-    AGENTOS_MEMCPY_SAFE(&g_license_status, &temp_status, sizeof(g_license_status), sizeof(g_license_status));
+    AGENTRT_MEMCPY_SAFE(&g_license_status, &temp_status, sizeof(g_license_status), sizeof(g_license_status));
     g_license_status.valid = 1;
     time(&g_license_status.checked_at);
 
@@ -537,20 +537,20 @@ static int do_license_verify(const char *path)
 
 /* ========== 公共 API 实现 ========== */
 
-int agentos_license_init(const char *license_path)
+int agentrt_license_init(const char *license_path)
 {
-    agentos_mutex_init(&g_license_mutex);
+    agentrt_mutex_init(&g_license_mutex);
 
     const char *path   = license_path ? license_path : get_default_license_path();
     int         result = do_license_verify(path);
 
     if (result != 0)
     {
-        AGENTOS_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+        AGENTRT_MEMSET(&g_license_status, 0, sizeof(g_license_status));
         g_license_status.valid         = 0;
-        g_license_status.level         = AGENTOS_LICENSE_TRIAL;
-        g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW | AGENTOS_FEATURE_L2_FEATURE;
-        AGENTOS_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
+        g_license_status.level         = AGENTRT_LICENSE_TRIAL;
+        g_license_status.feature_flags = AGENTRT_FEATURE_L1_RAW | AGENTRT_FEATURE_L2_FEATURE;
+        AGENTRT_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
         g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
         time(&g_license_status.checked_at);
     }
@@ -560,67 +560,67 @@ int agentos_license_init(const char *license_path)
     const char *crl_path = getenv("MEMORYROVOL_CRL_PATH");
     if (crl_path && *crl_path)
     {
-        agentos_license_load_crl(crl_path);
+        agentrt_license_load_crl(crl_path);
     }
 
     const char *ocsp_url = getenv("MEMORYROVOL_OCSP_URL");
     if (ocsp_url && *ocsp_url)
     {
-        agentos_license_set_ocsp_url(ocsp_url);
+        agentrt_license_set_ocsp_url(ocsp_url);
     }
 
     if (g_license_status.valid)
     {
-        agentos_revocation_result_t rev_result;
-        if (agentos_license_check_revocation(&rev_result) == 0 && rev_result.status == AGENTOS_REVOCATION_REVOKED)
+        agentrt_revocation_result_t rev_result;
+        if (agentrt_license_check_revocation(&rev_result) == 0 && rev_result.status == AGENTRT_REVOCATION_REVOKED)
         {
             g_license_status.valid         = 0;
-            g_license_status.level         = AGENTOS_LICENSE_INVALID;
-            g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW;
+            g_license_status.level         = AGENTRT_LICENSE_INVALID;
+            g_license_status.feature_flags = AGENTRT_FEATURE_L1_RAW;
         }
     }
 
-    agentos_metering_init();
+    agentrt_metering_init();
 
     const char *metering_path = getenv("MEMORYROVOL_METERING_PATH");
     if (metering_path && *metering_path)
     {
         snprintf(g_metering_ctx.persist_path, sizeof(g_metering_ctx.persist_path), "%s", metering_path);
-        agentos_metering_restore(metering_path);
+        agentrt_metering_restore(metering_path);
     }
 
     return 0;
 }
 
-void agentos_license_shutdown(void)
+void agentrt_license_shutdown(void)
 {
-    agentos_metering_shutdown();
+    agentrt_metering_shutdown();
     crl_free_entries();
     g_license_initialized = 0;
-    AGENTOS_MEMSET(&g_license_status, 0, sizeof(g_license_status));
-    AGENTOS_MEMSET(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
-    agentos_mutex_destroy(&g_license_mutex);
+    AGENTRT_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+    AGENTRT_MEMSET(&g_revocation_ctx, 0, sizeof(g_revocation_ctx));
+    agentrt_mutex_destroy(&g_license_mutex);
 }
 
-const agentos_license_status_t *agentos_license_get_status(void)
+const agentrt_license_status_t *agentrt_license_get_status(void)
 {
     if (!g_license_initialized)
         return NULL;
     return &g_license_status;
 }
 
-int agentos_license_check_feature(uint32_t feature_flag)
+int agentrt_license_check_feature(uint32_t feature_flag)
 {
     if (!g_license_initialized)
         return 0;
     return (g_license_status.feature_flags & feature_flag) ? 1 : 0;
 }
 
-int agentos_license_is_trial(void)
+int agentrt_license_is_trial(void)
 {
     if (!g_license_initialized)
         return 1;
-    return (g_license_status.level == AGENTOS_LICENSE_TRIAL) ? 1 : 0;
+    return (g_license_status.level == AGENTRT_LICENSE_TRIAL) ? 1 : 0;
 }
 
 static uint32_t g_trial_write_count = 0;
@@ -734,62 +734,62 @@ static void load_trial_marker(void)
     }
 }
 
-int agentos_license_trial_expired(void)
+int agentrt_license_trial_expired(void)
 {
-    if (!agentos_license_is_trial())
+    if (!agentrt_license_is_trial())
         return 0;
     load_trial_marker();
     time_t now          = time(NULL);
     double elapsed_days = difftime(now, g_trial_first_run) / 86400.0;
-    return (elapsed_days > AGENTOS_TRIAL_DURATION_DAYS) ? 1 : 0;
+    return (elapsed_days > AGENTRT_TRIAL_DURATION_DAYS) ? 1 : 0;
 }
 
-uint32_t agentos_license_trial_record_count(void)
+uint32_t agentrt_license_trial_record_count(void)
 {
     return g_trial_write_count;
 }
 
-int agentos_license_trial_check_write(void)
+int agentrt_license_trial_check_write(void)
 {
-    if (!agentos_license_is_trial())
+    if (!agentrt_license_is_trial())
         return 0;
-    if (agentos_license_trial_expired())
-        return AGENTOS_ELICENSE;
-    if (g_trial_write_count >= AGENTOS_TRIAL_MAX_RECORDS)
-        return AGENTOS_ELICENSE;
+    if (agentrt_license_trial_expired())
+        return AGENTRT_ELICENSE;
+    if (g_trial_write_count >= AGENTRT_TRIAL_MAX_RECORDS)
+        return AGENTRT_ELICENSE;
     g_trial_write_count++;
     return 0;
 }
 
-void agentos_license_trial_delay(void)
+void agentrt_license_trial_delay(void)
 {
-    if (!agentos_license_is_trial())
+    if (!agentrt_license_is_trial())
         return;
     if (getenv("MEMORYROVOL_TESTING"))
         return;
 #ifdef _WIN32
-    Sleep(AGENTOS_TRIAL_DELAY_SEC * 1000);
+    Sleep(AGENTRT_TRIAL_DELAY_SEC * 1000);
 #else
     struct timespec ts;
-    ts.tv_sec  = AGENTOS_TRIAL_DELAY_SEC;
+    ts.tv_sec  = AGENTRT_TRIAL_DELAY_SEC;
     ts.tv_nsec = 0;
     nanosleep(&ts, NULL);
 #endif
 }
 
-int agentos_license_reload(const char *license_path)
+int agentrt_license_reload(const char *license_path)
 {
     const char *path = license_path ? license_path : get_default_license_path();
     do_license_verify(path);
 
-    agentos_revocation_result_t rev_result;
-    if (agentos_license_check_revocation(&rev_result) == 0)
+    agentrt_revocation_result_t rev_result;
+    if (agentrt_license_check_revocation(&rev_result) == 0)
     {
-        if (rev_result.status == AGENTOS_REVOCATION_REVOKED)
+        if (rev_result.status == AGENTRT_REVOCATION_REVOKED)
         {
             g_license_status.valid         = 0;
-            g_license_status.level         = AGENTOS_LICENSE_INVALID;
-            g_license_status.feature_flags = AGENTOS_FEATURE_L1_RAW;
+            g_license_status.level         = AGENTRT_LICENSE_INVALID;
+            g_license_status.feature_flags = AGENTRT_FEATURE_L1_RAW;
         }
     }
 
@@ -802,7 +802,7 @@ static void crl_free_entries(void)
 {
     if (g_revocation_ctx.entries)
     {
-        AGENTOS_FREE(g_revocation_ctx.entries);
+        AGENTRT_FREE(g_revocation_ctx.entries);
         g_revocation_ctx.entries = NULL;
     }
     g_revocation_ctx.count    = 0;
@@ -812,9 +812,9 @@ static void crl_free_entries(void)
 static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
 {
     if (!line || !entry || line_len == 0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    AGENTOS_MEMSET(entry, 0, sizeof(*entry));
+    AGENTRT_MEMSET(entry, 0, sizeof(*entry));
 
     const char *p = line;
     while (*p == ' ' || *p == '\t')
@@ -828,8 +828,8 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
         p++;
     size_t id_len = (size_t) (p - id_start);
     if (id_len == 0 || id_len >= sizeof(entry->license_id))
-        return AGENTOS_EINVAL;
-    AGENTOS_MEMCPY_SAFE(entry->license_id, id_start, id_len, sizeof(entry->license_id));
+        return AGENTRT_EINVAL;
+    AGENTRT_MEMCPY_SAFE(entry->license_id, id_start, id_len, sizeof(entry->license_id));
     entry->license_id[id_len] = '\0';
 
     if (*p == ',')
@@ -843,7 +843,7 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
         {
             if (reason_len >= sizeof(entry->reason))
                 reason_len = sizeof(entry->reason) - 1;
-            AGENTOS_MEMCPY_SAFE(entry->reason, reason_start, reason_len, sizeof(entry->reason));
+            AGENTRT_MEMCPY_SAFE(entry->reason, reason_start, reason_len, sizeof(entry->reason));
             entry->reason[reason_len] = '\0';
         }
 
@@ -857,23 +857,23 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
     return 0;
 }
 
-int agentos_license_load_crl(const char *crl_path)
+int agentrt_license_load_crl(const char *crl_path)
 {
     if (!crl_path)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     FILE *fp = fopen(crl_path, "r");
     if (!fp)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     fseek(fp, 0, SEEK_END);
     long fsize = ftell(fp);
     fseek(fp, 0, SEEK_SET);
 
-    if (fsize <= 0 || (size_t) fsize > AGENTOS_CRL_MAX_FILE_SIZE)
+    if (fsize <= 0 || (size_t) fsize > AGENTRT_CRL_MAX_FILE_SIZE)
     {
         fclose(fp);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     size_t valid_count = 0;
@@ -894,9 +894,9 @@ int agentos_license_load_crl(const char *crl_path)
         return 0;
     }
 
-    if (valid_count > AGENTOS_CRL_MAX_ENTRIES)
+    if (valid_count > AGENTRT_CRL_MAX_ENTRIES)
     {
-        valid_count = AGENTOS_CRL_MAX_ENTRIES;
+        valid_count = AGENTRT_CRL_MAX_ENTRIES;
     }
 
     crl_entry_t *new_entries = NULL;
@@ -910,13 +910,13 @@ int agentos_license_load_crl(const char *crl_path)
         int         parse_result = crl_parse_line(line, strlen(line), &entry);
         if (parse_result == 0)
         {
-            AGENTOS_MEMCPY_SAFE(&new_entries[entry_count], &entry, sizeof(crl_entry_t), sizeof(crl_entry_t));
+            AGENTRT_MEMCPY_SAFE(&new_entries[entry_count], &entry, sizeof(crl_entry_t), sizeof(crl_entry_t));
             entry_count++;
         }
     }
     fclose(fp);
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
     crl_free_entries();
     g_revocation_ctx.entries     = new_entries;
@@ -924,21 +924,21 @@ int agentos_license_load_crl(const char *crl_path)
     g_revocation_ctx.capacity    = valid_count;
     g_revocation_ctx.last_loaded = time(NULL);
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
 
-int agentos_license_set_ocsp_url(const char *ocsp_url)
+int agentrt_license_set_ocsp_url(const char *ocsp_url)
 {
     if (!ocsp_url)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
     snprintf(g_revocation_ctx.ocsp_url, sizeof(g_revocation_ctx.ocsp_url), "%s", ocsp_url);
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -958,28 +958,28 @@ static int check_crl_revocation(const char *license_id)
     return 0;
 }
 
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     #include <openssl/bio.h>
     #include <openssl/err.h>
     #include <openssl/ocsp.h>
 
-static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agentos_revocation_result_t *result)
+static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agentrt_revocation_result_t *result)
 {
     if (!license_id || !ocsp_url || !result)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     BIO *cbio = BIO_new_connect(ocsp_url);
     if (!cbio)
     {
-        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
-        return AGENTOS_EINVAL;
+        result->status = AGENTRT_REVOCATION_UNAVAILABLE;
+        return AGENTRT_EINVAL;
     }
 
     if (BIO_do_connect(cbio) <= 0)
     {
         BIO_free(cbio);
-        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
-        return AGENTOS_EINVAL;
+        result->status = AGENTRT_REVOCATION_UNAVAILABLE;
+        return AGENTRT_EINVAL;
     }
 
     char request_body[512];
@@ -1005,8 +1005,8 @@ static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agen
 
     if (bytes_read <= 0)
     {
-        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
-        return AGENTOS_EINVAL;
+        result->status = AGENTRT_REVOCATION_UNAVAILABLE;
+        return AGENTRT_EINVAL;
     }
     response[bytes_read] = '\0';
 
@@ -1022,7 +1022,7 @@ static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agen
 
     if (strstr(body, "\"revoked\":true") || strstr(body, "\"status\":\"revoked\""))
     {
-        result->status           = AGENTOS_REVOCATION_REVOKED;
+        result->status           = AGENTRT_REVOCATION_REVOKED;
         const char *reason_start = strstr(body, "\"reason\":\"");
         if (reason_start)
         {
@@ -1033,7 +1033,7 @@ static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agen
                 size_t rlen = (size_t) (reason_end - reason_start);
                 if (rlen >= sizeof(result->revocation_reason))
                     rlen = sizeof(result->revocation_reason) - 1;
-                AGENTOS_MEMCPY_SAFE(result->revocation_reason, reason_start, rlen, sizeof(result->revocation_reason));
+                AGENTRT_MEMCPY_SAFE(result->revocation_reason, reason_start, rlen, sizeof(result->revocation_reason));
                 result->revocation_reason[rlen] = '\0';
             }
         }
@@ -1042,53 +1042,53 @@ static int perform_ocsp_check(const char *license_id, const char *ocsp_url, agen
 
     if (strstr(body, "\"revoked\":false") || strstr(body, "\"status\":\"valid\""))
     {
-        result->status = AGENTOS_REVOCATION_VALID;
+        result->status = AGENTRT_REVOCATION_VALID;
         return 0;
     }
 
-    result->status = AGENTOS_REVOCATION_UNAVAILABLE;
-    return AGENTOS_EINVAL;
+    result->status = AGENTRT_REVOCATION_UNAVAILABLE;
+    return AGENTRT_EINVAL;
 }
 #endif
 
-int agentos_license_check_revocation(agentos_revocation_result_t *result)
+int agentrt_license_check_revocation(agentrt_revocation_result_t *result)
 {
     if (!result)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    AGENTOS_MEMSET(result, 0, sizeof(*result));
-    result->status = AGENTOS_REVOCATION_UNKNOWN;
+    AGENTRT_MEMSET(result, 0, sizeof(*result));
+    result->status = AGENTRT_REVOCATION_UNKNOWN;
 
     if (!g_license_initialized || !g_license_status.valid)
     {
-        result->status = AGENTOS_REVOCATION_UNAVAILABLE;
+        result->status = AGENTRT_REVOCATION_UNAVAILABLE;
         return 0;
     }
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
     time_t now = time(NULL);
-    if (g_revocation_ctx.cached_status != AGENTOS_REVOCATION_UNKNOWN &&
-        (now - g_revocation_ctx.last_revocation_check) < AGENTOS_REVOCATION_CHECK_INTERVAL_SEC)
+    if (g_revocation_ctx.cached_status != AGENTRT_REVOCATION_UNKNOWN &&
+        (now - g_revocation_ctx.last_revocation_check) < AGENTRT_REVOCATION_CHECK_INTERVAL_SEC)
     {
         result->status       = g_revocation_ctx.cached_status;
         result->last_checked = g_revocation_ctx.last_revocation_check;
-        AGENTOS_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason));
+        AGENTRT_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason));
         result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
-        agentos_mutex_unlock(&g_license_mutex);
+        agentrt_mutex_unlock(&g_license_mutex);
         return 0;
     }
 
     int crl_revoked = check_crl_revocation(g_license_status.license_id);
     if (crl_revoked > 0)
     {
-        result->status       = AGENTOS_REVOCATION_REVOKED;
+        result->status       = AGENTRT_REVOCATION_REVOKED;
         result->last_checked = now;
         for (size_t i = 0; i < g_revocation_ctx.count; i++)
         {
             if (strcmp(g_revocation_ctx.entries[i].license_id, g_license_status.license_id) == 0)
             {
-                AGENTOS_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.entries[i].reason, sizeof(result->revocation_reason));
+                AGENTRT_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.entries[i].reason, sizeof(result->revocation_reason));
                 result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
                 break;
             }
@@ -1096,82 +1096,82 @@ int agentos_license_check_revocation(agentos_revocation_result_t *result)
     }
     else if (g_revocation_ctx.ocsp_url[0] != '\0')
     {
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
         perform_ocsp_check(g_license_status.license_id, g_revocation_ctx.ocsp_url, result);
 #else
-        result->status       = AGENTOS_REVOCATION_VALID;
+        result->status       = AGENTRT_REVOCATION_VALID;
         result->last_checked = now;
 #endif
     }
     else
     {
-        result->status       = AGENTOS_REVOCATION_VALID;
+        result->status       = AGENTRT_REVOCATION_VALID;
         result->last_checked = now;
     }
 
     g_revocation_ctx.cached_status         = result->status;
     g_revocation_ctx.last_revocation_check = now;
-    AGENTOS_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason));
+    AGENTRT_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason));
     g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
 
-int agentos_license_is_revoked(void)
+int agentrt_license_is_revoked(void)
 {
-    agentos_revocation_result_t result;
-    if (agentos_license_check_revocation(&result) != 0)
+    agentrt_revocation_result_t result;
+    if (agentrt_license_check_revocation(&result) != 0)
         return 0;
-    return (result.status == AGENTOS_REVOCATION_REVOKED) ? 1 : 0;
+    return (result.status == AGENTRT_REVOCATION_REVOKED) ? 1 : 0;
 }
 
 /* ========== 使用量计量与配额限制实现 ========== */
 
-static void metering_set_limits_for_level(agentos_license_level_t level)
+static void metering_set_limits_for_level(agentrt_license_level_t level)
 {
     switch (level)
     {
-    case AGENTOS_LICENSE_TRIAL:
-        g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS]          = AGENTOS_TRIAL_MAX_RECORDS;
-        g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS]        = 1000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES]    = 10 * 1024 * 1024;
-        g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 384;
-        g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS]    = 500;
-        g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS]    = 500;
-        g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS]   = 0;
-        g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS]        = 50;
+    case AGENTRT_LICENSE_TRIAL:
+        g_metering_ctx.quota.limits[AGENTRT_METER_RECORDS]          = AGENTRT_TRIAL_MAX_RECORDS;
+        g_metering_ctx.quota.limits[AGENTRT_METER_API_CALLS]        = 1000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_STORAGE_BYTES]    = 10 * 1024 * 1024;
+        g_metering_ctx.quota.limits[AGENTRT_METER_VECTOR_DIMENSION] = 384;
+        g_metering_ctx.quota.limits[AGENTRT_METER_RETRIEVAL_OPS]    = 500;
+        g_metering_ctx.quota.limits[AGENTRT_METER_EMBEDDING_OPS]    = 500;
+        g_metering_ctx.quota.limits[AGENTRT_METER_FORGETTING_OPS]   = 0;
+        g_metering_ctx.quota.limits[AGENTRT_METER_LLM_CALLS]        = 50;
         break;
-    case AGENTOS_LICENSE_PRO:
-        g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS]          = 100000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS]        = 1000000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES]    = 1024 * 1024 * 1024;
-        g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 1536;
-        g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS]    = 1000000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS]    = 500000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS]   = 100000;
-        g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS]        = 100000;
+    case AGENTRT_LICENSE_PRO:
+        g_metering_ctx.quota.limits[AGENTRT_METER_RECORDS]          = 100000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_API_CALLS]        = 1000000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_STORAGE_BYTES]    = 1024 * 1024 * 1024;
+        g_metering_ctx.quota.limits[AGENTRT_METER_VECTOR_DIMENSION] = 1536;
+        g_metering_ctx.quota.limits[AGENTRT_METER_RETRIEVAL_OPS]    = 1000000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_EMBEDDING_OPS]    = 500000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_FORGETTING_OPS]   = 100000;
+        g_metering_ctx.quota.limits[AGENTRT_METER_LLM_CALLS]        = 100000;
         break;
-    case AGENTOS_LICENSE_ENTERPRISE:
-        g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS]          = AGENTOS_QUOTA_UNLIMITED;
-        g_metering_ctx.quota.limits[AGENTOS_METER_API_CALLS]        = AGENTOS_QUOTA_UNLIMITED;
-        g_metering_ctx.quota.limits[AGENTOS_METER_STORAGE_BYTES]    = 100ULL * 1024 * 1024 * 1024;
-        g_metering_ctx.quota.limits[AGENTOS_METER_VECTOR_DIMENSION] = 8192;
-        g_metering_ctx.quota.limits[AGENTOS_METER_RETRIEVAL_OPS]    = AGENTOS_QUOTA_UNLIMITED;
-        g_metering_ctx.quota.limits[AGENTOS_METER_EMBEDDING_OPS]    = AGENTOS_QUOTA_UNLIMITED;
-        g_metering_ctx.quota.limits[AGENTOS_METER_FORGETTING_OPS]   = AGENTOS_QUOTA_UNLIMITED;
-        g_metering_ctx.quota.limits[AGENTOS_METER_LLM_CALLS]        = AGENTOS_QUOTA_UNLIMITED;
+    case AGENTRT_LICENSE_ENTERPRISE:
+        g_metering_ctx.quota.limits[AGENTRT_METER_RECORDS]          = AGENTRT_QUOTA_UNLIMITED;
+        g_metering_ctx.quota.limits[AGENTRT_METER_API_CALLS]        = AGENTRT_QUOTA_UNLIMITED;
+        g_metering_ctx.quota.limits[AGENTRT_METER_STORAGE_BYTES]    = 100ULL * 1024 * 1024 * 1024;
+        g_metering_ctx.quota.limits[AGENTRT_METER_VECTOR_DIMENSION] = 8192;
+        g_metering_ctx.quota.limits[AGENTRT_METER_RETRIEVAL_OPS]    = AGENTRT_QUOTA_UNLIMITED;
+        g_metering_ctx.quota.limits[AGENTRT_METER_EMBEDDING_OPS]    = AGENTRT_QUOTA_UNLIMITED;
+        g_metering_ctx.quota.limits[AGENTRT_METER_FORGETTING_OPS]   = AGENTRT_QUOTA_UNLIMITED;
+        g_metering_ctx.quota.limits[AGENTRT_METER_LLM_CALLS]        = AGENTRT_QUOTA_UNLIMITED;
         break;
-    case AGENTOS_LICENSE_ENTERPRISE_PLUS:
-        for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+    case AGENTRT_LICENSE_ENTERPRISE_PLUS:
+        for (int i = 0; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
         {
-            g_metering_ctx.quota.limits[i] = AGENTOS_QUOTA_UNLIMITED;
+            g_metering_ctx.quota.limits[i] = AGENTRT_QUOTA_UNLIMITED;
         }
         break;
     default:
-        g_metering_ctx.quota.limits[AGENTOS_METER_RECORDS] = AGENTOS_TRIAL_MAX_RECORDS;
-        for (int i = 1; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+        g_metering_ctx.quota.limits[AGENTRT_METER_RECORDS] = AGENTRT_TRIAL_MAX_RECORDS;
+        for (int i = 1; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
         {
             g_metering_ctx.quota.limits[i] = 0;
         }
@@ -1179,92 +1179,92 @@ static void metering_set_limits_for_level(agentos_license_level_t level)
     }
 }
 
-int agentos_metering_init(void)
+int agentrt_metering_init(void)
 {
     if (g_metering_ctx.initialized)
         return 0;
 
-    AGENTOS_MEMSET(&g_metering_ctx.quota, 0, sizeof(g_metering_ctx.quota));
+    AGENTRT_MEMSET(&g_metering_ctx.quota, 0, sizeof(g_metering_ctx.quota));
 
-    agentos_license_level_t level = g_license_status.level;
+    agentrt_license_level_t level = g_license_status.level;
     metering_set_limits_for_level(level);
 
     g_metering_ctx.initialized = 1;
     return 0;
 }
 
-void agentos_metering_shutdown(void)
+void agentrt_metering_shutdown(void)
 {
     if (g_metering_ctx.persist_path[0] != '\0')
     {
-        agentos_metering_persist(g_metering_ctx.persist_path);
+        agentrt_metering_persist(g_metering_ctx.persist_path);
     }
-    AGENTOS_MEMSET(&g_metering_ctx, 0, sizeof(g_metering_ctx));
+    AGENTRT_MEMSET(&g_metering_ctx, 0, sizeof(g_metering_ctx));
 }
 
-int agentos_metering_increment(agentos_meter_type_t type, uint64_t count)
+int agentrt_metering_increment(agentrt_meter_type_t type, uint64_t count)
 {
     /* === S15 FIX: 计费未初始化时静默忽略（无许可证时允许自由使用） === */
     if (!g_metering_ctx.initialized)
         return 0;
-    if ((unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
-        return AGENTOS_EINVAL;
+    if ((unsigned) type >= AGENTRT_METERING_MAX_DIMENSIONS)
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
     g_metering_ctx.quota.usage[type] += count;
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
 
-int agentos_metering_check_quota(agentos_meter_type_t type)
+int agentrt_metering_check_quota(agentrt_meter_type_t type)
 {
     /* === S15 FIX: 计费未初始化时不强制执行配额限制 === */
     if (!g_metering_ctx.initialized)
         return 0;
-    if ((unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
-        return AGENTOS_EINVAL;
+    if ((unsigned) type >= AGENTRT_METERING_MAX_DIMENSIONS)
+        return AGENTRT_EINVAL;
 
-    if (g_metering_ctx.quota.limits[type] == AGENTOS_QUOTA_UNLIMITED)
+    if (g_metering_ctx.quota.limits[type] == AGENTRT_QUOTA_UNLIMITED)
         return 0;
 
     return (g_metering_ctx.quota.usage[type] >= g_metering_ctx.quota.limits[type]) ? -1 : 0;
 }
 
-uint64_t agentos_metering_get_usage(agentos_meter_type_t type)
+uint64_t agentrt_metering_get_usage(agentrt_meter_type_t type)
 {
-    if (!g_metering_ctx.initialized || (unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
+    if (!g_metering_ctx.initialized || (unsigned) type >= AGENTRT_METERING_MAX_DIMENSIONS)
         return 0;
     return g_metering_ctx.quota.usage[type];
 }
 
-uint64_t agentos_metering_get_limit(agentos_meter_type_t type)
+uint64_t agentrt_metering_get_limit(agentrt_meter_type_t type)
 {
-    if (!g_metering_ctx.initialized || (unsigned) type >= AGENTOS_METERING_MAX_DIMENSIONS)
+    if (!g_metering_ctx.initialized || (unsigned) type >= AGENTRT_METERING_MAX_DIMENSIONS)
         return 0;
     return g_metering_ctx.quota.limits[type];
 }
 
-const agentos_quota_t *agentos_metering_get_quota(void)
+const agentrt_quota_t *agentrt_metering_get_quota(void)
 {
     if (!g_metering_ctx.initialized)
         return NULL;
     return &g_metering_ctx.quota;
 }
 
-int agentos_metering_persist(const char *path)
+int agentrt_metering_persist(const char *path)
 {
     if (!path || !g_metering_ctx.initialized)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     FILE *fp = fopen(path, "w");
     if (!fp)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     char buf[512];
-    snprintf(buf, sizeof(buf), "# MemoryRovol Usage Metering v%d\n", AGENTOS_METERING_VERSION);
+    snprintf(buf, sizeof(buf), "# MemoryRovol Usage Metering v%d\n", AGENTRT_METERING_VERSION);
     fputs(buf, fp);
     fputs("# Auto-generated - do not edit manually\n", fp);
     snprintf(buf, sizeof(buf), "license_id=%s\n", g_license_status.license_id);
@@ -1281,7 +1281,7 @@ int agentos_metering_persist(const char *path)
                                         "forgetting_ops",
                                         "llm_calls"};
 
-    for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+    for (int i = 0; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
     {
         snprintf(buf, sizeof(buf), "usage_%s=%llu\n", meter_names[i],
                  (unsigned long long) g_metering_ctx.quota.usage[i]);
@@ -1298,7 +1298,7 @@ int agentos_metering_persist(const char *path)
         data_len = 0;
         data_len +=
             snprintf(data_buf + data_len, sizeof(data_buf) - data_len, "license_id=%s\n", g_license_status.license_id);
-        for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+        for (int i = 0; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
         {
             data_len += snprintf(data_buf + data_len,
                                  sizeof(data_buf) - data_len,
@@ -1313,7 +1313,7 @@ int agentos_metering_persist(const char *path)
     {
         snprintf(buf, sizeof(buf), "license_id=%s\n", g_license_status.license_id);
         fputs(buf, mem_fp);
-        for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+        for (int i = 0; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
         {
             snprintf(buf, sizeof(buf), "usage_%s=%llu\n", meter_names[i], (unsigned long long) g_metering_ctx.quota.usage[i]);
             fputs(buf, mem_fp);
@@ -1332,17 +1332,17 @@ int agentos_metering_persist(const char *path)
     return 0;
 }
 
-int agentos_metering_restore(const char *path)
+int agentrt_metering_restore(const char *path)
 {
     if (!path || !g_metering_ctx.initialized)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     FILE *fp = fopen(path, "r");
     if (!fp)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     char     line[256];
-    uint64_t restored_usage[AGENTOS_METERING_MAX_DIMENSIONS] = {0};
+    uint64_t restored_usage[AGENTRT_METERING_MAX_DIMENSIONS] = {0};
     char     stored_license_id[64]                           = {0};
     uint32_t stored_crc                                      = 0;
 
@@ -1394,7 +1394,7 @@ int agentos_metering_restore(const char *path)
         }
         else
         {
-            for (int i = 0; i < AGENTOS_METERING_MAX_DIMENSIONS; i++)
+            for (int i = 0; i < AGENTRT_METERING_MAX_DIMENSIONS; i++)
             {
                 char prefix_usage[64], prefix_limit[64];
                 snprintf(prefix_usage, sizeof(prefix_usage), "usage_%s=", meter_names[i]);
@@ -1431,7 +1431,7 @@ int agentos_metering_restore(const char *path)
         uint32_t actual_crc = crc32_compute((const unsigned char *) verify_buf, verify_len);
         if (actual_crc != stored_crc)
         {
-            return AGENTOS_EINVAL;
+            return AGENTRT_EINVAL;
         }
     }
 
@@ -1440,25 +1440,25 @@ int agentos_metering_restore(const char *path)
         return -4;
     }
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
-    AGENTOS_MEMCPY_SAFE(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage), sizeof(restored_usage));
+    AGENTRT_MEMCPY_SAFE(g_metering_ctx.quota.usage, restored_usage, sizeof(restored_usage), sizeof(restored_usage));
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
 
-int agentos_metering_reset(void)
+int agentrt_metering_reset(void)
 {
     if (!g_metering_ctx.initialized)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(&g_license_mutex);
+    agentrt_mutex_lock(&g_license_mutex);
 
-    AGENTOS_MEMSET(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
+    AGENTRT_MEMSET(g_metering_ctx.quota.usage, 0, sizeof(g_metering_ctx.quota.usage));
 
-    agentos_mutex_unlock(&g_license_mutex);
+    agentrt_mutex_unlock(&g_license_mutex);
 
     return 0;
 }
@@ -1468,12 +1468,12 @@ int agentos_metering_reset(void)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((constructor(101))) static void license_auto_init(void)
 {
-    agentos_license_init(NULL);
+    agentrt_license_init(NULL);
 }
 
 __attribute__((destructor(101))) static void license_auto_cleanup(void)
 {
-    agentos_license_shutdown();
+    agentrt_license_shutdown();
 }
 #elif defined(_WIN32)
 BOOL WINAPI DllMain(HINSTANCE hinst __attribute__((unused)), DWORD reason, LPVOID reserved __attribute__((unused)))
@@ -1481,10 +1481,10 @@ BOOL WINAPI DllMain(HINSTANCE hinst __attribute__((unused)), DWORD reason, LPVOI
     switch (reason)
     {
     case DLL_PROCESS_ATTACH:
-        agentos_license_init(NULL);
+        agentrt_license_init(NULL);
         break;
     case DLL_PROCESS_DETACH:
-        agentos_license_shutdown();
+        agentrt_license_shutdown();
         break;
     }
     return TRUE;

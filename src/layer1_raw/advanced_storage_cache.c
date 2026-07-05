@@ -6,7 +6,7 @@
 
 #include "advanced_storage_cache.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer1_raw.h"
 #include "logger.h"
 
@@ -21,12 +21,12 @@ struct shard_manager
     int                      shard_id;
     char                    *base_path;
     cache_manager_t         *cache;
-    void                    *storage; /* agentos_layer1_raw_t 类型 */
-    agentos_observability_t *obs;
+    void                    *storage; /* agentrt_layer1_raw_t 类型 */
+    agentrt_observability_t *obs;
     uint64_t                 write_count;
     uint64_t                 read_count;
     uint64_t                 error_count;
-    agentos_mutex_t         *stats_lock;
+    agentrt_mutex_t         *stats_lock;
 };
 
 /* ==================== 缓存条目管理 ==================== */
@@ -39,54 +39,54 @@ cache_entry_t *advanced_cache_entry_create(const char             *id,
 {
     if (!id || !data || data_size == 0)
     {
-        AGENTOS_LOG_ERROR("Invalid parameters for cache entry creation");
+        AGENTRT_LOG_ERROR("Invalid parameters for cache entry creation");
         return NULL;
     }
 
-    cache_entry_t *entry = (cache_entry_t *) AGENTOS_CALLOC(1, sizeof(cache_entry_t));
+    cache_entry_t *entry = (cache_entry_t *) AGENTRT_CALLOC(1, sizeof(cache_entry_t));
     if (!entry)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate cache entry");
+        AGENTRT_LOG_ERROR("Failed to allocate cache entry");
         return NULL;
     }
 
-    entry->id   = AGENTOS_STRDUP(id);
-    entry->data = AGENTOS_MALLOC(data_size);
+    entry->id   = AGENTRT_STRDUP(id);
+    entry->data = AGENTRT_MALLOC(data_size);
     if (!entry->id || !entry->data)
     {
         if (entry->id)
-            AGENTOS_FREE(entry->id);
+            AGENTRT_FREE(entry->id);
         if (entry->data)
-            AGENTOS_FREE(entry->data);
-        AGENTOS_FREE(entry);
-        AGENTOS_LOG_ERROR("Failed to allocate cache entry data");
+            AGENTRT_FREE(entry->data);
+        AGENTRT_FREE(entry);
+        AGENTRT_LOG_ERROR("Failed to allocate cache entry data");
         return NULL;
     }
 
-    AGENTOS_MEMCPY_SAFE(entry->data, data, data_size, data_size);
+    AGENTRT_MEMCPY_SAFE(entry->data, data, data_size, data_size);
     entry->data_size        = data_size;
     entry->compressed_size  = data_size;
     entry->access_count     = 1;
-    entry->last_access_time = agentos_get_monotonic_time_ns();
+    entry->last_access_time = agentrt_get_monotonic_time_ns();
     entry->creation_time    = entry->last_access_time;
     entry->state            = CACHE_ENTRY_CLEAN;
     entry->comp_algo        = comp_algo;
     entry->enc_algo         = enc_algo;
-    entry->lock             = agentos_mutex_create();
+    entry->lock             = agentrt_mutex_create();
 
     if (!entry->lock)
     {
-        AGENTOS_FREE(entry->id);
-        AGENTOS_FREE(entry->data);
-        AGENTOS_FREE(entry);
-        AGENTOS_LOG_ERROR("Failed to create mutex for cache entry");
+        AGENTRT_FREE(entry->id);
+        AGENTRT_FREE(entry->data);
+        AGENTRT_FREE(entry);
+        AGENTRT_LOG_ERROR("Failed to create mutex for cache entry");
         return NULL;
     }
 
     /* 生成完整性哈希 */
-    if (advanced_storage_generate_hash(data, data_size, &entry->integrity_hash) != AGENTOS_SUCCESS)
+    if (advanced_storage_generate_hash(data, data_size, &entry->integrity_hash) != AGENTRT_SUCCESS)
     {
-        AGENTOS_LOG_WARN("Failed to generate integrity hash for cache entry %s", id);
+        AGENTRT_LOG_WARN("Failed to generate integrity hash for cache entry %s", id);
         entry->integrity_hash = NULL;
     }
 
@@ -100,17 +100,17 @@ void advanced_cache_entry_destroy(cache_entry_t *entry)
 
     if (entry->lock)
     {
-        agentos_mutex_free(entry->lock);
+        agentrt_mutex_free(entry->lock);
     }
 
     if (entry->id)
-        AGENTOS_FREE(entry->id);
+        AGENTRT_FREE(entry->id);
     if (entry->data)
-        AGENTOS_FREE(entry->data);
+        AGENTRT_FREE(entry->data);
     if (entry->integrity_hash)
-        AGENTOS_FREE(entry->integrity_hash);
+        AGENTRT_FREE(entry->integrity_hash);
 
-    AGENTOS_FREE(entry);
+    AGENTRT_FREE(entry);
 }
 
 /* ==================== 缓存管理器 ==================== */
@@ -119,29 +119,29 @@ cache_manager_t *advanced_cache_manager_create(size_t max_memory)
 {
     if (max_memory == 0)
     {
-        AGENTOS_LOG_ERROR("Invalid max_memory for cache manager");
+        AGENTRT_LOG_ERROR("Invalid max_memory for cache manager");
         return NULL;
     }
 
-    cache_manager_t *cache = (cache_manager_t *) AGENTOS_CALLOC(1, sizeof(cache_manager_t));
+    cache_manager_t *cache = (cache_manager_t *) AGENTRT_CALLOC(1, sizeof(cache_manager_t));
     if (!cache)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate cache manager");
+        AGENTRT_LOG_ERROR("Failed to allocate cache manager");
         return NULL;
     }
 
     cache->max_memory = max_memory;
-    cache->lock       = agentos_mutex_create();
-    cache->evict_cond = agentos_condition_create();
+    cache->lock       = agentrt_mutex_create();
+    cache->evict_cond = agentrt_condition_create();
 
     if (!cache->lock || !cache->evict_cond)
     {
         if (cache->lock)
-            agentos_mutex_free(cache->lock);
+            agentrt_mutex_free(cache->lock);
         if (cache->evict_cond)
-            agentos_condition_destroy(cache->evict_cond);
-        AGENTOS_FREE(cache);
-        AGENTOS_LOG_ERROR("Failed to create cache manager synchronization primitives");
+            agentrt_condition_destroy(cache->evict_cond);
+        AGENTRT_FREE(cache);
+        AGENTRT_LOG_ERROR("Failed to create cache manager synchronization primitives");
         return NULL;
     }
 
@@ -165,11 +165,11 @@ void advanced_cache_manager_destroy(cache_manager_t *cache)
     advanced_cache_evict_lru(cache, SIZE_MAX);
 
     if (cache->lock)
-        agentos_mutex_free(cache->lock);
+        agentrt_mutex_free(cache->lock);
     if (cache->evict_cond)
-        agentos_condition_destroy(cache->evict_cond);
+        agentrt_condition_destroy(cache->evict_cond);
 
-    AGENTOS_FREE(cache);
+    AGENTRT_FREE(cache);
 }
 
 void advanced_cache_entry_access(cache_manager_t *cache, cache_entry_t *entry)
@@ -177,10 +177,10 @@ void advanced_cache_entry_access(cache_manager_t *cache, cache_entry_t *entry)
     if (!cache || !entry)
         return;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
 
     entry->access_count++;
-    entry->last_access_time = agentos_get_monotonic_time_ns();
+    entry->last_access_time = agentrt_get_monotonic_time_ns();
 
     /* 从当前位置移除 */
     if (entry->prev)
@@ -202,7 +202,7 @@ void advanced_cache_entry_access(cache_manager_t *cache, cache_entry_t *entry)
     if (!cache->lru_tail)
         cache->lru_tail = entry;
 
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
 }
 
 size_t advanced_cache_evict_lru(cache_manager_t *cache, size_t required_space)
@@ -210,7 +210,7 @@ size_t advanced_cache_evict_lru(cache_manager_t *cache, size_t required_space)
     if (!cache || required_space == 0)
         return 0;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
 
     size_t         freed_space = 0;
     cache_entry_t *current     = cache->lru_tail;
@@ -221,7 +221,7 @@ size_t advanced_cache_evict_lru(cache_manager_t *cache, size_t required_space)
         current                 = current->prev;
 
         /* 检查是否可以驱逐 */
-        agentos_mutex_lock(to_evict->lock);
+        agentrt_mutex_lock(to_evict->lock);
         if (to_evict->state == CACHE_ENTRY_CLEAN || to_evict->state == CACHE_ENTRY_EVICTED)
         {
             /* 从链表中移除 */
@@ -242,18 +242,18 @@ size_t advanced_cache_evict_lru(cache_manager_t *cache, size_t required_space)
 
             /* 标记为已驱逐 */
             to_evict->state = CACHE_ENTRY_EVICTED;
-            agentos_mutex_unlock(to_evict->lock);
+            agentrt_mutex_unlock(to_evict->lock);
 
             /* 同步销毁（线程句柄为NULL会导致无法join的资源泄漏） */
             advanced_cache_entry_destroy(to_evict);
         }
         else
         {
-            agentos_mutex_unlock(to_evict->lock);
+            agentrt_mutex_unlock(to_evict->lock);
         }
     }
 
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
     return freed_space;
 }
 
@@ -262,7 +262,7 @@ size_t advanced_cache_flush_dirty(cache_manager_t *cache, shard_manager_t *shard
     if (!cache || !shard)
         return 0;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
 
     size_t         flushed_count = 0;
     cache_entry_t *current       = cache->lru_head;
@@ -272,35 +272,35 @@ size_t advanced_cache_flush_dirty(cache_manager_t *cache, shard_manager_t *shard
         cache_entry_t *entry = current;
         current              = current->next;
 
-        agentos_mutex_lock(entry->lock);
+        agentrt_mutex_lock(entry->lock);
         if (entry->state == CACHE_ENTRY_DIRTY)
         {
             if (shard->storage && entry->data && entry->data_size > 0)
             {
-                agentos_error_t write_err =
-                    agentos_layer1_raw_write(shard->storage, entry->id, entry->data, entry->data_size);
-                if (write_err == AGENTOS_SUCCESS)
+                agentrt_error_t write_err =
+                    agentrt_layer1_raw_write(shard->storage, entry->id, entry->data, entry->data_size);
+                if (write_err == AGENTRT_SUCCESS)
                 {
                     entry->state = CACHE_ENTRY_CLEAN;
                     flushed_count++;
-                    agentos_mutex_lock(shard->stats_lock);
+                    agentrt_mutex_lock(shard->stats_lock);
                     shard->write_count++;
-                    agentos_mutex_unlock(shard->stats_lock);
+                    agentrt_mutex_unlock(shard->stats_lock);
                 }
                 else
                 {
-                    AGENTOS_LOG_WARN("Failed to flush dirty cache entry %s: error=%d", entry->id, write_err);
+                    AGENTRT_LOG_WARN("Failed to flush dirty cache entry %s: error=%d", entry->id, write_err);
                 }
             }
             else
             {
-                AGENTOS_LOG_WARN("Cannot write dirty cache entry %s: invalid storage or data", entry->id);
+                AGENTRT_LOG_WARN("Cannot write dirty cache entry %s: invalid storage or data", entry->id);
             }
         }
-        agentos_mutex_unlock(entry->lock);
+        agentrt_mutex_unlock(entry->lock);
     }
 
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
     return flushed_count;
 }
 

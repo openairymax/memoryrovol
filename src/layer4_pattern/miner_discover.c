@@ -8,7 +8,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer4_pattern.h"
 
 #include "memory_compat.h"
@@ -28,19 +28,19 @@ static int compare_pattern_by_size_desc(const void *a, const void *b)
     return 0;
 }
 
-agentos_error_t miner_discover_patterns(const int *labels, size_t n,
+agentrt_error_t miner_discover_patterns(const int *labels, size_t n,
                                          size_t top_k,
                                          miner_pattern_info_t **out_patterns,
                                          size_t *out_count)
 {
     if (!labels || n == 0 || !out_patterns || !out_count)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     *out_patterns = NULL;
     *out_count    = 0;
 
     if (n == 0)
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
 
     int max_label = -1;
     for (size_t i = 0; i < n; i++)
@@ -50,14 +50,14 @@ agentos_error_t miner_discover_patterns(const int *labels, size_t n,
     }
 
     if (max_label < 0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     size_t num_clusters = (size_t)(max_label + 1);
 
     miner_pattern_info_t *info =
-        (miner_pattern_info_t *)AGENTOS_CALLOC(num_clusters, sizeof(miner_pattern_info_t));
+        (miner_pattern_info_t *)AGENTRT_CALLOC(num_clusters, sizeof(miner_pattern_info_t));
     if (!info)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     for (size_t c = 0; c < num_clusters; c++)
         info[c].cluster_id = (int)c;
@@ -80,8 +80,8 @@ agentos_error_t miner_discover_patterns(const int *labels, size_t n,
 
     if (valid_count == 0)
     {
-        AGENTOS_FREE(info);
-        return AGENTOS_SUCCESS;
+        AGENTRT_FREE(info);
+        return AGENTRT_SUCCESS;
     }
 
     size_t result_count = valid_count;
@@ -91,11 +91,11 @@ agentos_error_t miner_discover_patterns(const int *labels, size_t n,
     miner_pattern_info_t *result = NULL;
     SAFE_MALLOC_ARRAY(result, result_count, sizeof(miner_pattern_info_t));
 
-    AGENTOS_MEMCPY_SAFE(result, info, result_count * sizeof(miner_pattern_info_t), result_count * sizeof(miner_pattern_info_t));
-    AGENTOS_FREE(info);
+    AGENTRT_MEMCPY_SAFE(result, info, result_count * sizeof(miner_pattern_info_t), result_count * sizeof(miner_pattern_info_t));
+    AGENTRT_FREE(info);
 
     *out_patterns = result;
     *out_count    = result_count;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

@@ -4,8 +4,8 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_PERSISTENCE_IMPL_H
-#define AGENTOS_PERSISTENCE_IMPL_H
+#ifndef AGENTRT_PERSISTENCE_IMPL_H
+#define AGENTRT_PERSISTENCE_IMPL_H
 
 #include "layer4_pattern.h"
 
@@ -17,19 +17,19 @@ extern "C"
 {
 #endif
 
-    struct agentos_persistence_calculator
+    struct agentrt_persistence_calculator
     {
         double           noise_factor;
         int              max_dim;
-        agentos_mutex_t *lock;
+        agentrt_mutex_t *lock;
     };
 
-    agentos_error_t agentos_persistence_calculator_create(const void                        *manager,
-                                                          agentos_persistence_calculator_t **out_calc);
+    agentrt_error_t agentrt_persistence_calculator_create(const void                        *manager,
+                                                          agentrt_persistence_calculator_t **out_calc);
 
-    void agentos_persistence_calculator_destroy(agentos_persistence_calculator_t *calc);
+    void agentrt_persistence_calculator_destroy(agentrt_persistence_calculator_t *calc);
 
-    void agentos_persistence_features_free(agentos_persistence_feature_t **features, size_t count);
+    void agentrt_persistence_features_free(agentrt_persistence_feature_t **features, size_t count);
 
 #ifdef __cplusplus
 }

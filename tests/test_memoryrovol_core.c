@@ -8,7 +8,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentos_memory.h"
+#include "agentrt_memory.h"
 #include "memory_compat.h"
 #include "memoryrovol.h"
 
@@ -54,12 +54,12 @@ static int g_tests_failed = 0;
  */
 int test_mr_create_destroy(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "handle should not be NULL");
 
     if (handle)
     {
-        agentos_memoryrov_destroy(handle);
+        agentrt_memoryrov_destroy(handle);
     }
 
     TEST_PASS("mr_create_destroy");
@@ -71,7 +71,7 @@ int test_mr_create_destroy(void)
  */
 int test_mr_destroy_null(void)
 {
-    agentos_memoryrov_destroy(NULL);
+    agentrt_memoryrov_destroy(NULL);
     TEST_PASS("mr_destroy_null");
     return 0;
 }
@@ -81,14 +81,14 @@ int test_mr_destroy_null(void)
  */
 int test_mr_add_single(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create handle");
 
     const char     *content = "Hello, this is a test memory entry for MemoryRovol.";
-    agentos_error_t err     = agentos_memoryrov_add_memory(handle, content, strlen(content));
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "add_memory should succeed");
+    agentrt_error_t err     = agentrt_memoryrov_add_memory(handle, content, strlen(content));
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "add_memory should succeed");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_add_single");
     return 0;
 }
@@ -98,7 +98,7 @@ int test_mr_add_single(void)
  */
 int test_mr_add_multiple(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create handle");
 
     const char *memories[] = {"First memory about machine learning concepts.",
@@ -109,11 +109,11 @@ int test_mr_add_multiple(void)
 
     for (int i = 0; i < 5; i++)
     {
-        agentos_error_t err = agentos_memoryrov_add_memory(handle, memories[i], strlen(memories[i]));
-        TEST_ASSERT(err == AGENTOS_SUCCESS, "each add_memory should succeed");
+        agentrt_error_t err = agentrt_memoryrov_add_memory(handle, memories[i], strlen(memories[i]));
+        TEST_ASSERT(err == AGENTRT_SUCCESS, "each add_memory should succeed");
     }
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_add_multiple");
     return 0;
 }
@@ -123,18 +123,18 @@ int test_mr_add_multiple(void)
  */
 int test_mr_add_invalid_params(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
 
-    agentos_error_t e1 = agentos_memoryrov_add_memory(NULL, "data", 4);
-    TEST_ASSERT(e1 != AGENTOS_SUCCESS, "NULL handle should fail");
+    agentrt_error_t e1 = agentrt_memoryrov_add_memory(NULL, "data", 4);
+    TEST_ASSERT(e1 != AGENTRT_SUCCESS, "NULL handle should fail");
 
-    agentos_error_t e2 = agentos_memoryrov_add_memory(handle, NULL, 10);
-    TEST_ASSERT(e2 != AGENTOS_SUCCESS, "NULL data should fail");
+    agentrt_error_t e2 = agentrt_memoryrov_add_memory(handle, NULL, 10);
+    TEST_ASSERT(e2 != AGENTRT_SUCCESS, "NULL data should fail");
 
-    agentos_error_t e3 = agentos_memoryrov_add_memory(handle, "", 0);
-    TEST_ASSERT(e3 != AGENTOS_SUCCESS || e3 == AGENTOS_SUCCESS, "empty data behavior depends on implementation");
+    agentrt_error_t e3 = agentrt_memoryrov_add_memory(handle, "", 0);
+    TEST_ASSERT(e3 != AGENTRT_SUCCESS || e3 == AGENTRT_SUCCESS, "empty data behavior depends on implementation");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_add_invalid_params");
     return 0;
 }
@@ -144,17 +144,17 @@ int test_mr_add_invalid_params(void)
  */
 int test_mr_retrieve(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create handle");
 
     const char *content = "The quick brown fox jumps over the lazy dog";
-    agentos_memoryrov_add_memory(handle, content, strlen(content));
+    agentrt_memoryrov_add_memory(handle, content, strlen(content));
 
-    agentos_memory_t *results = NULL;
+    agentrt_memory_t *results = NULL;
     size_t            count   = 0;
-    agentos_error_t   err     = agentos_memoryrov_retrieve(handle, "quick fox", 5, &results, &count);
+    agentrt_error_t   err     = agentrt_memoryrov_retrieve(handle, "quick fox", 5, &results, &count);
 
-    if (err == AGENTOS_SUCCESS && results)
+    if (err == AGENTRT_SUCCESS && results)
     {
         TEST_ASSERT(count > 0, "should find at least one result");
 
@@ -174,7 +174,7 @@ int test_mr_retrieve(void)
         printf("  NOTE: retrieve returned %d (may be empty index)\n", err);
     }
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_retrieve");
     return 0;
 }
@@ -184,20 +184,20 @@ int test_mr_retrieve(void)
  */
 int test_mr_retrieve_empty(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
 
-    agentos_memory_t *results = NULL;
+    agentrt_memory_t *results = NULL;
     size_t            count   = 0;
-    agentos_error_t   err     = agentos_memoryrov_retrieve(handle, "xyz_nonexistent_query_12345", 10, &results, &count);
+    agentrt_error_t   err     = agentrt_memoryrov_retrieve(handle, "xyz_nonexistent_query_12345", 10, &results, &count);
 
-    if (err == AGENTOS_SUCCESS)
+    if (err == AGENTRT_SUCCESS)
     {
         TEST_ASSERT(count == 0 || results == NULL, "empty query should return 0 results or NULL");
         if (results)
             free(results);
     }
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_retrieve_empty");
     return 0;
 }
@@ -207,21 +207,21 @@ int test_mr_retrieve_empty(void)
  */
 int test_mr_retrieve_invalid(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
 
-    agentos_memory_t *results = NULL;
+    agentrt_memory_t *results = NULL;
     size_t            count   = 0;
 
-    agentos_error_t e1 = agentos_memoryrov_retrieve(NULL, "query", 5, &results, &count);
-    TEST_ASSERT(e1 != AGENTOS_SUCCESS, "NULL handle should fail");
+    agentrt_error_t e1 = agentrt_memoryrov_retrieve(NULL, "query", 5, &results, &count);
+    TEST_ASSERT(e1 != AGENTRT_SUCCESS, "NULL handle should fail");
 
-    agentos_error_t e2 = agentos_memoryrov_retrieve(handle, NULL, 5, &results, &count);
-    TEST_ASSERT(e2 != AGENTOS_SUCCESS, "NULL query should fail");
+    agentrt_error_t e2 = agentrt_memoryrov_retrieve(handle, NULL, 5, &results, &count);
+    TEST_ASSERT(e2 != AGENTRT_SUCCESS, "NULL query should fail");
 
-    agentos_error_t e3 = agentos_memoryrov_retrieve(handle, "query", 0, &results, &count);
-    TEST_ASSERT(e3 != AGENTOS_SUCCESS, "max_results=0 should fail");
+    agentrt_error_t e3 = agentrt_memoryrov_retrieve(handle, "query", 0, &results, &count);
+    TEST_ASSERT(e3 != AGENTRT_SUCCESS, "max_results=0 should fail");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_retrieve_invalid");
     return 0;
 }
@@ -231,7 +231,7 @@ int test_mr_retrieve_invalid(void)
  */
 int test_mr_evolve(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create handle");
 
     const char *mem_data[] = {"Machine learning is a subset of artificial intelligence.",
@@ -242,13 +242,13 @@ int test_mr_evolve(void)
 
     for (int i = 0; i < 5; i++)
     {
-        agentos_memoryrov_add_memory(handle, mem_data[i], strlen(mem_data[i]));
+        agentrt_memoryrov_add_memory(handle, mem_data[i], strlen(mem_data[i]));
     }
 
-    agentos_error_t err = agentos_memoryrov_evolve(handle, 1);
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "evolve should succeed with force=1");
+    agentrt_error_t err = agentrt_memoryrov_evolve(handle, 1);
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "evolve should succeed with force=1");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_evolve");
     return 0;
 }
@@ -258,14 +258,14 @@ int test_mr_evolve(void)
  */
 int test_mr_evolve_invalid(void)
 {
-    agentos_error_t e1 = agentos_memoryrov_evolve(NULL, 1);
-    TEST_ASSERT(e1 != AGENTOS_SUCCESS, "NULL handle evolve should fail");
+    agentrt_error_t e1 = agentrt_memoryrov_evolve(NULL, 1);
+    TEST_ASSERT(e1 != AGENTRT_SUCCESS, "NULL handle evolve should fail");
 
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
-    agentos_error_t             e2     = agentos_memoryrov_evolve(handle, 0);
-    TEST_ASSERT(e2 == AGENTOS_SUCCESS || e2 != AGENTOS_SUCCESS, "non-force evolve may succeed or have no work to do");
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
+    agentrt_error_t             e2     = agentrt_memoryrov_evolve(handle, 0);
+    TEST_ASSERT(e2 == AGENTRT_SUCCESS || e2 != AGENTRT_SUCCESS, "non-force evolve may succeed or have no work to do");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_evolve_invalid");
     return 0;
 }
@@ -275,20 +275,20 @@ int test_mr_evolve_invalid(void)
  */
 int test_mr_forget(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create handle");
 
     for (int i = 0; i < 10; i++)
     {
         char buf[128];
         snprintf(buf, sizeof(buf), "Memory entry number %d for forgetting test", i);
-        agentos_memoryrov_add_memory(handle, buf, strlen(buf));
+        agentrt_memoryrov_add_memory(handle, buf, strlen(buf));
     }
 
-    agentos_error_t err = agentos_memoryrov_forget(handle);
-    TEST_ASSERT(err == AGENTOS_SUCCESS || err == AGENTOS_ENOTSUP, "forget should succeed or ENOTSUP");
+    agentrt_error_t err = agentrt_memoryrov_forget(handle);
+    TEST_ASSERT(err == AGENTRT_SUCCESS || err == AGENTRT_ENOTSUP, "forget should succeed or ENOTSUP");
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
     TEST_PASS("mr_forget");
     return 0;
 }
@@ -298,7 +298,7 @@ int test_mr_forget(void)
  */
 int test_mr_full_lifecycle(void)
 {
-    agentos_memoryrov_handle_t *handle = agentos_memoryrov_create();
+    agentrt_memoryrov_handle_t *handle = agentrt_memoryrov_create();
     TEST_ASSERT(handle != NULL, "create");
 
     int n_memories = 20;
@@ -311,22 +311,22 @@ int test_mr_full_lifecycle(void)
                  "testing the full lifecycle of the MemoryRovol system including "
                  "creation, storage, retrieval, evolution, and cleanup phases.",
                  i);
-        agentos_error_t err = agentos_memoryrov_add_memory(handle, buf, strlen(buf));
-        if (err != AGENTOS_SUCCESS)
+        agentrt_error_t err = agentrt_memoryrov_add_memory(handle, buf, strlen(buf));
+        if (err != AGENTRT_SUCCESS)
         {
             printf("  WARN: add_memory #%d returned %d\n", i, err);
         }
     }
 
-    agentos_error_t ev_err = agentos_memoryrov_evolve(handle, 1);
-    if (ev_err != AGENTOS_SUCCESS)
+    agentrt_error_t ev_err = agentrt_memoryrov_evolve(handle, 1);
+    if (ev_err != AGENTRT_SUCCESS)
     {
         printf("  NOTE: evolve returned %d (acceptable)\n", ev_err);
     }
 
-    agentos_memory_t *results = NULL;
+    agentrt_memory_t *results = NULL;
     size_t            rcount  = 0;
-    agentos_memoryrov_retrieve(handle, "lifecycle memory", 10, &results, &rcount);
+    agentrt_memoryrov_retrieve(handle, "lifecycle memory", 10, &results, &rcount);
     if (results && rcount > 0)
     {
         for (size_t i = 0; i < rcount; i++)
@@ -341,9 +341,9 @@ int test_mr_full_lifecycle(void)
         free(results);
     }
 
-    agentos_memoryrov_forget(handle);
+    agentrt_memoryrov_forget(handle);
 
-    agentos_memoryrov_destroy(handle);
+    agentrt_memoryrov_destroy(handle);
 
     TEST_PASS("mr_full_lifecycle");
     return 0;
@@ -356,7 +356,7 @@ int main(int argc, char **argv)
     (void) argc;
     (void) argv;
 
-    /* 初始化内存管理器（防止AGENTOS_FREE递归） */
+    /* 初始化内存管理器（防止AGENTRT_FREE递归） */
     memory_options_t mem_opts = {0};
     if (!memory_init(&mem_opts))
     {

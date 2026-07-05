@@ -48,13 +48,13 @@ typedef struct hnsw_index
     uint32_t          ef_search;
     struct hnsw_node *entry_point;
     uint32_t          max_level;
-    agentos_mutex_t   mutex;
+    agentrt_mutex_t   mutex;
 } hnsw_index_t;
 
-struct agentos_layer2_feature
+struct agentrt_layer2_feature
 {
     hnsw_index_t        *hnsw;
-    agentos_index_type_t index_type;
+    agentrt_index_type_t index_type;
     char                 index_path[256];
     char                 embedding_model[128];
     uint32_t             dimension;
@@ -103,7 +103,7 @@ static void search_layer(hnsw_index_t  *index,
         int          visited;
     }     *cand     = NULL;
     size_t cand_cap = ef + 64;
-    cand            = (void *) AGENTOS_CALLOC(cand_cap, sizeof(*cand));
+    cand            = (void *) AGENTRT_CALLOC(cand_cap, sizeof(*cand));
     if (!cand)
     {
         *out_candidates = NULL;
@@ -198,16 +198,16 @@ static void search_layer(hnsw_index_t  *index,
 
     size_t        result_count = cand_count < (size_t) ef ? cand_count : (size_t) ef;
     hnsw_node_t **results =
-        (hnsw_node_t **) agentos_malloc_array(result_count, sizeof(hnsw_node_t *));
+        (hnsw_node_t **) agentrt_malloc_array(result_count, sizeof(hnsw_node_t *));
     float        *dists        =
-        (float *) agentos_malloc_array(result_count, sizeof(float));
+        (float *) agentrt_malloc_array(result_count, sizeof(float));
     if (!results || !dists)
     {
         if (results)
-            AGENTOS_FREE(results);
+            AGENTRT_FREE(results);
         if (dists)
-            AGENTOS_FREE(dists);
-        AGENTOS_FREE(cand);
+            AGENTRT_FREE(dists);
+        AGENTRT_FREE(cand);
         *out_candidates = NULL;
         *out_dists      = NULL;
         *out_count      = 0;
@@ -233,7 +233,7 @@ static void search_layer(hnsw_index_t  *index,
         dists[i]              = -min_dist;
     }
 
-    AGENTOS_FREE(cand);
+    AGENTRT_FREE(cand);
     *out_candidates = results;
     *out_dists      = dists;
     *out_count      = result_count;
@@ -351,7 +351,7 @@ static void add_bidirectional_edge(hnsw_node_t *a, hnsw_node_t *b, uint32_t leve
 
     if (!a->neighbors[level])
     {
-        a->neighbors[level]           = (hnsw_node_t **) AGENTOS_CALLOC(m_max, sizeof(hnsw_node_t *));
+        a->neighbors[level]           = (hnsw_node_t **) AGENTRT_CALLOC(m_max, sizeof(hnsw_node_t *));
         a->neighbor_capacities[level] = m_max;
         a->neighbor_counts[level]     = 0;
     }
@@ -372,7 +372,7 @@ static void add_bidirectional_edge(hnsw_node_t *a, hnsw_node_t *b, uint32_t leve
 
     if (!b->neighbors[level])
     {
-        b->neighbors[level]           = (hnsw_node_t **) AGENTOS_CALLOC(m_max, sizeof(hnsw_node_t *));
+        b->neighbors[level]           = (hnsw_node_t **) AGENTRT_CALLOC(m_max, sizeof(hnsw_node_t *));
         b->neighbor_capacities[level] = m_max;
         b->neighbor_counts[level]     = 0;
     }
@@ -402,27 +402,27 @@ static float *generate_text_embedding(const char *text, uint32_t dim)
 
     float          *embedding = NULL;
     size_t          embed_dim = 0;
-    agentos_error_t err       = agentos_embedder_embed(text, &embedding, &embed_dim);
+    agentrt_error_t err       = agentrt_embedder_embed(text, &embedding, &embed_dim);
 
-    if (err == AGENTOS_SUCCESS && embedding && embed_dim > 0)
+    if (err == AGENTRT_SUCCESS && embedding && embed_dim > 0)
     {
         if (embed_dim == dim)
         {
             return embedding;
         }
-        float *vector = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+        float *vector = (float *) AGENTRT_CALLOC(dim, sizeof(float));
         if (!vector)
         {
-            AGENTOS_FREE(embedding);
+            AGENTRT_FREE(embedding);
             return NULL;
         }
         uint32_t copy_dim = embed_dim < dim ? (uint32_t) embed_dim : dim;
-        AGENTOS_MEMCPY_SAFE(vector, embedding, copy_dim * sizeof(float), copy_dim * sizeof(float));
-        AGENTOS_FREE(embedding);
+        AGENTRT_MEMCPY_SAFE(vector, embedding, copy_dim * sizeof(float), copy_dim * sizeof(float));
+        AGENTRT_FREE(embedding);
         return vector;
     }
 
-    float *vector = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    float *vector = (float *) AGENTRT_CALLOC(dim, sizeof(float));
     if (!vector)
         return NULL;
     size_t len = strlen(text);
@@ -440,7 +440,7 @@ static float *generate_text_embedding(const char *text, uint32_t dim)
  */
 static hnsw_index_t *hnsw_create(uint32_t dimension, uint32_t m)
 {
-    hnsw_index_t *index = (hnsw_index_t *) AGENTOS_CALLOC(1, sizeof(hnsw_index_t));
+    hnsw_index_t *index = (hnsw_index_t *) AGENTRT_CALLOC(1, sizeof(hnsw_index_t));
     if (!index)
         return NULL;
     index->dimension       = dimension;
@@ -451,14 +451,14 @@ static hnsw_index_t *hnsw_create(uint32_t dimension, uint32_t m)
     index->capacity        = 1024;
     index->entry_point     = NULL;
     index->max_level       = 0;
-    index->nodes           = (hnsw_node_t **) AGENTOS_CALLOC(index->capacity, sizeof(hnsw_node_t *));
+    index->nodes           = (hnsw_node_t **) AGENTRT_CALLOC(index->capacity, sizeof(hnsw_node_t *));
     if (!index->nodes)
     {
-        AGENTOS_FREE(index);
+        AGENTRT_FREE(index);
         return NULL;
     }
     srand((unsigned int) time(NULL));
-    agentos_mutex_init(&index->mutex);
+    agentrt_mutex_init(&index->mutex);
     return index;
 }
 
@@ -475,85 +475,85 @@ static void hnsw_destroy(hnsw_index_t *index)
         if (node)
         {
             if (node->id)
-                AGENTOS_FREE(node->id);
+                AGENTRT_FREE(node->id);
             if (node->vector)
-                AGENTOS_FREE(node->vector);
+                AGENTRT_FREE(node->vector);
             if (node->neighbors)
             {
                 for (uint32_t l = 0; l <= node->level; l++)
                 {
                     if (node->neighbors[l])
-                        AGENTOS_FREE(node->neighbors[l]);
+                        AGENTRT_FREE(node->neighbors[l]);
                 }
-                AGENTOS_FREE(node->neighbors);
+                AGENTRT_FREE(node->neighbors);
             }
             if (node->neighbor_counts)
-                AGENTOS_FREE(node->neighbor_counts);
+                AGENTRT_FREE(node->neighbor_counts);
             if (node->neighbor_capacities)
-                AGENTOS_FREE(node->neighbor_capacities);
-            AGENTOS_FREE(node);
+                AGENTRT_FREE(node->neighbor_capacities);
+            AGENTRT_FREE(node);
         }
     }
-    AGENTOS_FREE(index->nodes);
-    agentos_mutex_destroy(&index->mutex);
-    AGENTOS_FREE(index);
+    AGENTRT_FREE(index->nodes);
+    agentrt_mutex_destroy(&index->mutex);
+    AGENTRT_FREE(index);
 }
 
 /**
  * @brief 添加向量到索引
  */
-static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float *vector)
+static agentrt_error_t hnsw_add(hnsw_index_t *index, const char *id, const float *vector)
 {
     if (!index || !id || !vector)
     {
         LOG_ERROR("hnsw_add: NULL parameter (index=%p, id=%p, vector=%p)",
                   (void*)index, (void*)id, (void*)vector);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
-    agentos_mutex_lock(&index->mutex);
+    agentrt_mutex_lock(&index->mutex);
 
     if (index->node_count >= index->capacity)
     {
         size_t        new_cap   = index->capacity * 2;
-        hnsw_node_t **new_nodes = (hnsw_node_t **) AGENTOS_REALLOC(index->nodes, new_cap * sizeof(hnsw_node_t *));
+        hnsw_node_t **new_nodes = (hnsw_node_t **) AGENTRT_REALLOC(index->nodes, new_cap * sizeof(hnsw_node_t *));
         if (!new_nodes)
         {
             LOG_ERROR("hnsw_add: failed to expand node array (id=%s, new_cap=%zu)", id, new_cap);
-            agentos_mutex_unlock(&index->mutex);
-            return AGENTOS_ENOMEM;
+            agentrt_mutex_unlock(&index->mutex);
+            return AGENTRT_ENOMEM;
         }
         index->nodes    = new_nodes;
         index->capacity = new_cap;
     }
 
-    hnsw_node_t *node = (hnsw_node_t *) AGENTOS_CALLOC(1, sizeof(hnsw_node_t));
+    hnsw_node_t *node = (hnsw_node_t *) AGENTRT_CALLOC(1, sizeof(hnsw_node_t));
     if (!node)
     {
         LOG_ERROR("hnsw_add: failed to allocate node (id=%s)", id);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
 
-    node->id = AGENTOS_STRDUP(id);
+    node->id = AGENTRT_STRDUP(id);
     if (!node->id)
     {
         LOG_ERROR("hnsw_add: failed to duplicate id string (id=%s)", id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
     node->vector = NULL;
     SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
     if (!node->vector)
     {
         LOG_ERROR("hnsw_add: failed to allocate vector (id=%s, dimension=%u)", id, index->dimension);
-        AGENTOS_FREE(node->id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node->id);
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
-    AGENTOS_MEMCPY_SAFE(node->vector, vector, index->dimension * sizeof(float), index->dimension * sizeof(float));
+    AGENTRT_MEMCPY_SAFE(node->vector, vector, index->dimension * sizeof(float), index->dimension * sizeof(float));
 
     float norm_sq = 0.0f;
     for (uint32_t i = 0; i < index->dimension; i++)
@@ -565,57 +565,57 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     uint32_t new_level = random_level(index->m);
     node->level        = new_level;
 
-    node->neighbors = (hnsw_node_t ***) AGENTOS_CALLOC(new_level + 1, sizeof(hnsw_node_t **));
+    node->neighbors = (hnsw_node_t ***) AGENTRT_CALLOC(new_level + 1, sizeof(hnsw_node_t **));
     if (!node->neighbors)
     {
         LOG_ERROR("hnsw_add: failed to allocate neighbors array (id=%s, level=%u)", id, new_level);
-        AGENTOS_FREE(node->vector);
-        AGENTOS_FREE(node->id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node->vector);
+        AGENTRT_FREE(node->id);
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
-    node->neighbor_counts = (size_t *) AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
+    node->neighbor_counts = (size_t *) AGENTRT_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_counts)
     {
         LOG_ERROR("hnsw_add: failed to allocate neighbor_counts (id=%s, level=%u)", id, new_level);
-        AGENTOS_FREE(node->neighbors);
-        AGENTOS_FREE(node->vector);
-        AGENTOS_FREE(node->id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node->neighbors);
+        AGENTRT_FREE(node->vector);
+        AGENTRT_FREE(node->id);
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
-    node->neighbor_capacities = (size_t *) AGENTOS_CALLOC(new_level + 1, sizeof(size_t));
+    node->neighbor_capacities = (size_t *) AGENTRT_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_capacities)
     {
         LOG_ERROR("hnsw_add: failed to allocate neighbor_capacities (id=%s, level=%u)", id, new_level);
-        AGENTOS_FREE(node->neighbor_counts);
-        AGENTOS_FREE(node->neighbors);
-        AGENTOS_FREE(node->vector);
-        AGENTOS_FREE(node->id);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node->neighbor_counts);
+        AGENTRT_FREE(node->neighbors);
+        AGENTRT_FREE(node->vector);
+        AGENTRT_FREE(node->id);
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
 
     for (uint32_t l = 0; l <= new_level; l++)
     {
-        node->neighbors[l] = (hnsw_node_t **) AGENTOS_CALLOC(index->m_max, sizeof(hnsw_node_t *));
+        node->neighbors[l] = (hnsw_node_t **) AGENTRT_CALLOC(index->m_max, sizeof(hnsw_node_t *));
         if (!node->neighbors[l])
         {
             for (uint32_t kl = 0; kl < l; kl++)
             {
-                AGENTOS_FREE(node->neighbors[kl]);
+                AGENTRT_FREE(node->neighbors[kl]);
             }
-            AGENTOS_FREE(node->neighbor_capacities);
-            AGENTOS_FREE(node->neighbor_counts);
-            AGENTOS_FREE(node->neighbors);
-            AGENTOS_FREE(node->vector);
-            AGENTOS_FREE(node->id);
-            AGENTOS_FREE(node);
-            agentos_mutex_unlock(&index->mutex);
-            return AGENTOS_ENOMEM;
+            AGENTRT_FREE(node->neighbor_capacities);
+            AGENTRT_FREE(node->neighbor_counts);
+            AGENTRT_FREE(node->neighbors);
+            AGENTRT_FREE(node->vector);
+            AGENTRT_FREE(node->id);
+            AGENTRT_FREE(node);
+            agentrt_mutex_unlock(&index->mutex);
+            return AGENTRT_ENOMEM;
         }
         node->neighbor_capacities[l] = index->m_max;
     }
@@ -626,8 +626,8 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
     {
         index->entry_point = node;
         index->max_level   = new_level;
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_SUCCESS;
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_SUCCESS;
     }
 
     if (new_level > index->max_level)
@@ -648,8 +648,8 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
         if (cands && cand_count > 0)
         {
             ep = cands[0];
-            AGENTOS_FREE(cands);
-            AGENTOS_FREE(cand_dists);
+            AGENTRT_FREE(cands);
+            AGENTRT_FREE(cand_dists);
         }
     }
 
@@ -664,15 +664,15 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
 
         hnsw_node_t *next_ep = cands && cand_count > 0 ? cands[0] : ep;
 
-        hnsw_node_t **selected = (hnsw_node_t **) AGENTOS_CALLOC(index->m, sizeof(hnsw_node_t *));
+        hnsw_node_t **selected = (hnsw_node_t **) AGENTRT_CALLOC(index->m, sizeof(hnsw_node_t *));
         if (!selected)
         {
             if (cands)
-                AGENTOS_FREE(cands);
+                AGENTRT_FREE(cands);
             if (cand_dists)
-                AGENTOS_FREE(cand_dists);
-            agentos_mutex_unlock(&index->mutex);
-            return AGENTOS_ENOMEM;
+                AGENTRT_FREE(cand_dists);
+            agentrt_mutex_unlock(&index->mutex);
+            return AGENTRT_ENOMEM;
         }
 
         size_t selected_count =
@@ -686,11 +686,11 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
             }
         }
 
-        AGENTOS_FREE(selected);
+        AGENTRT_FREE(selected);
         if (cands)
-            AGENTOS_FREE(cands);
+            AGENTRT_FREE(cands);
         if (cand_dists)
-            AGENTOS_FREE(cand_dists);
+            AGENTRT_FREE(cand_dists);
 
         ep = next_ep;
     }
@@ -701,32 +701,32 @@ static agentos_error_t hnsw_add(hnsw_index_t *index, const char *id, const float
         index->entry_point = node;
     }
 
-    agentos_mutex_unlock(&index->mutex);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(&index->mutex);
+    return AGENTRT_SUCCESS;
 }
 
 /**
  * @brief 搜索最近邻
  */
-static agentos_error_t hnsw_search(
+static agentrt_error_t hnsw_search(
     hnsw_index_t *index, const float *query, uint32_t k, char ***out_ids, float **out_scores, size_t *out_count)
 {
     if (!index || !query || !out_ids || !out_scores || !out_count)
     {
         LOG_ERROR("hnsw_search: NULL parameter (index=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)index, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
-    agentos_mutex_lock(&index->mutex);
+    agentrt_mutex_lock(&index->mutex);
 
     if (index->node_count == 0 || index->entry_point == NULL)
     {
-        agentos_mutex_unlock(&index->mutex);
+        agentrt_mutex_unlock(&index->mutex);
         *out_ids    = NULL;
         *out_scores = NULL;
         *out_count  = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     size_t active_count = 0;
@@ -737,11 +737,11 @@ static agentos_error_t hnsw_search(
     }
     if (active_count == 0)
     {
-        agentos_mutex_unlock(&index->mutex);
+        agentrt_mutex_unlock(&index->mutex);
         *out_ids    = NULL;
         *out_scores = NULL;
         *out_count  = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     float query_norm_sq = 0.0f;
@@ -765,9 +765,9 @@ static agentos_error_t hnsw_search(
             ep = candidates[0];
         }
         if (candidates)
-            AGENTOS_FREE(candidates);
+            AGENTRT_FREE(candidates);
         if (candidate_dists)
-            AGENTOS_FREE(candidate_dists);
+            AGENTRT_FREE(candidate_dists);
     }
 
     hnsw_node_t **layer0_candidates = NULL;
@@ -778,65 +778,65 @@ static agentos_error_t hnsw_search(
         index, query, query_norm_sq, ep, 0, index->ef_search, &layer0_candidates, &layer0_dists, &layer0_count);
 
     size_t result_count = k < layer0_count ? k : layer0_count;
-    char **ids          = (char **) AGENTOS_CALLOC(result_count, sizeof(char *));
-    float *scores       = (float *) AGENTOS_CALLOC(result_count, sizeof(float));
+    char **ids          = (char **) AGENTRT_CALLOC(result_count, sizeof(char *));
+    float *scores       = (float *) AGENTRT_CALLOC(result_count, sizeof(float));
 
     if (!ids || !scores)
     {
         LOG_ERROR("hnsw_search: failed to allocate result arrays (result_count=%zu)", result_count);
         if (ids)
-            AGENTOS_FREE(ids);
+            AGENTRT_FREE(ids);
         if (scores)
-            AGENTOS_FREE(scores);
+            AGENTRT_FREE(scores);
         if (layer0_candidates)
-            AGENTOS_FREE(layer0_candidates);
+            AGENTRT_FREE(layer0_candidates);
         if (layer0_dists)
-            AGENTOS_FREE(layer0_dists);
-        agentos_mutex_unlock(&index->mutex);
-        return AGENTOS_ENOMEM;
+            AGENTRT_FREE(layer0_dists);
+        agentrt_mutex_unlock(&index->mutex);
+        return AGENTRT_ENOMEM;
     }
 
     for (size_t i = 0; i < result_count; i++)
     {
-        ids[i]    = AGENTOS_STRDUP(layer0_candidates[i]->id);
+        ids[i]    = AGENTRT_STRDUP(layer0_candidates[i]->id);
         scores[i] = layer0_dists[i];
         if (!ids[i])
         {
-            AGENTOS_LOG_WARN("STRDUP failed in HNSW search result, result may be incomplete");
+            AGENTRT_LOG_WARN("STRDUP failed in HNSW search result, result may be incomplete");
         }
     }
 
     if (layer0_candidates)
-        AGENTOS_FREE(layer0_candidates);
+        AGENTRT_FREE(layer0_candidates);
     if (layer0_dists)
-        AGENTOS_FREE(layer0_dists);
+        AGENTRT_FREE(layer0_dists);
 
-    agentos_mutex_unlock(&index->mutex);
+    agentrt_mutex_unlock(&index->mutex);
 
     *out_ids    = ids;
     *out_scores = scores;
     *out_count  = result_count;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_layer2_feature_create(const agentos_layer2_feature_config_t *manager,
-                                              agentos_layer2_feature_t             **out)
+agentrt_error_t agentrt_layer2_feature_create(const agentrt_layer2_feature_config_t *manager,
+                                              agentrt_layer2_feature_t             **out)
 {
     if (!out)
     {
-        LOG_ERROR("agentos_layer2_feature_create: NULL output parameter");
-        return AGENTOS_EINVAL;
+        LOG_ERROR("agentrt_layer2_feature_create: NULL output parameter");
+        return AGENTRT_EINVAL;
     }
 
-    agentos_layer2_feature_t *l2 = (agentos_layer2_feature_t *) AGENTOS_CALLOC(1, sizeof(agentos_layer2_feature_t));
+    agentrt_layer2_feature_t *l2 = (agentrt_layer2_feature_t *) AGENTRT_CALLOC(1, sizeof(agentrt_layer2_feature_t));
     if (!l2)
     {
-        LOG_ERROR("agentos_layer2_feature_create: failed to allocate layer2 feature structure");
-        return AGENTOS_ENOMEM;
+        LOG_ERROR("agentrt_layer2_feature_create: failed to allocate layer2 feature structure");
+        return AGENTRT_ENOMEM;
     }
 
-    l2->index_type = manager && manager->index_type ? manager->index_type : AGENTOS_INDEX_HNSW;
+    l2->index_type = manager && manager->index_type ? manager->index_type : AGENTRT_INDEX_HNSW;
     l2->dimension  = manager && manager->dimension ? manager->dimension : 128;
     l2->m          = manager && manager->hnsw_m ? manager->hnsw_m : DEFAULT_HNSW_M;
 
@@ -852,16 +852,16 @@ agentos_error_t agentos_layer2_feature_create(const agentos_layer2_feature_confi
     l2->hnsw = hnsw_create(l2->dimension, l2->m);
     if (!l2->hnsw)
     {
-        LOG_ERROR("agentos_layer2_feature_create: failed to create HNSW index (dimension=%u, m=%u)", l2->dimension, l2->m);
-        AGENTOS_FREE(l2);
-        return AGENTOS_ENOMEM;
+        LOG_ERROR("agentrt_layer2_feature_create: failed to create HNSW index (dimension=%u, m=%u)", l2->dimension, l2->m);
+        AGENTRT_FREE(l2);
+        return AGENTRT_ENOMEM;
     }
 
     *out = l2;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_layer2_feature_destroy(agentos_layer2_feature_t *l2)
+void agentrt_layer2_feature_destroy(agentrt_layer2_feature_t *l2)
 {
     if (!l2)
         return;
@@ -869,112 +869,112 @@ void agentos_layer2_feature_destroy(agentos_layer2_feature_t *l2)
     {
         hnsw_destroy(l2->hnsw);
     }
-    AGENTOS_FREE(l2);
+    AGENTRT_FREE(l2);
 }
 
-agentos_error_t agentos_layer2_feature_add(agentos_layer2_feature_t *l2, const char *id, const char *text)
+agentrt_error_t agentrt_layer2_feature_add(agentrt_layer2_feature_t *l2, const char *id, const char *text)
 {
     if (!l2 || !id || !text)
     {
-        LOG_ERROR("agentos_layer2_feature_add: NULL parameter (l2=%p, id=%p, text=%p)",
+        LOG_ERROR("agentrt_layer2_feature_add: NULL parameter (l2=%p, id=%p, text=%p)",
                   (void*)l2, (void*)id, (void*)text);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     float *vector = generate_text_embedding(text, l2->dimension);
     if (!vector)
     {
-        LOG_ERROR("agentos_layer2_feature_add: failed to generate embedding (id=%s, dimension=%u)", id, l2->dimension);
-        return AGENTOS_ENOMEM;
+        LOG_ERROR("agentrt_layer2_feature_add: failed to generate embedding (id=%s, dimension=%u)", id, l2->dimension);
+        return AGENTRT_ENOMEM;
     }
 
-    agentos_error_t err = hnsw_add(l2->hnsw, id, vector);
-    AGENTOS_FREE(vector);
+    agentrt_error_t err = hnsw_add(l2->hnsw, id, vector);
+    AGENTRT_FREE(vector);
 
     return err;
 }
 
-agentos_error_t agentos_layer2_feature_remove(agentos_layer2_feature_t *l2, const char *id)
+agentrt_error_t agentrt_layer2_feature_remove(agentrt_layer2_feature_t *l2, const char *id)
 {
     if (!l2 || !id)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     hnsw_index_t *index = l2->hnsw;
     if (!index)
-        return AGENTOS_ENOENT;
+        return AGENTRT_ENOENT;
 
-    agentos_mutex_lock(&index->mutex);
+    agentrt_mutex_lock(&index->mutex);
 
     for (size_t i = 0; i < index->node_count; i++)
     {
         if (!index->nodes[i]->deleted && strcmp(index->nodes[i]->id, id) == 0)
         {
             index->nodes[i]->deleted = 1;
-            agentos_mutex_unlock(&index->mutex);
-            return AGENTOS_SUCCESS;
+            agentrt_mutex_unlock(&index->mutex);
+            return AGENTRT_SUCCESS;
         }
     }
 
-    agentos_mutex_unlock(&index->mutex);
-    return AGENTOS_ENOENT;
+    agentrt_mutex_unlock(&index->mutex);
+    return AGENTRT_ENOENT;
 }
 
-agentos_error_t agentos_layer2_feature_search(
-    agentos_layer2_feature_t *l2, const char *query, uint32_t k, char ***out_ids, float **out_scores, size_t *out_count)
+agentrt_error_t agentrt_layer2_feature_search(
+    agentrt_layer2_feature_t *l2, const char *query, uint32_t k, char ***out_ids, float **out_scores, size_t *out_count)
 {
     if (!l2 || !query || !out_ids || !out_scores || !out_count)
     {
-        LOG_ERROR("agentos_layer2_feature_search: NULL parameter (l2=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
+        LOG_ERROR("agentrt_layer2_feature_search: NULL parameter (l2=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)l2, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     float *vector = generate_text_embedding(query, l2->dimension);
     if (!vector)
     {
-        LOG_ERROR("agentos_layer2_feature_search: failed to generate query embedding (dimension=%u)", l2->dimension);
-        return AGENTOS_ENOMEM;
+        LOG_ERROR("agentrt_layer2_feature_search: failed to generate query embedding (dimension=%u)", l2->dimension);
+        return AGENTRT_ENOMEM;
     }
 
-    agentos_error_t err = hnsw_search(l2->hnsw, vector, k, out_ids, out_scores, out_count);
-    AGENTOS_FREE(vector);
+    agentrt_error_t err = hnsw_search(l2->hnsw, vector, k, out_ids, out_scores, out_count);
+    AGENTRT_FREE(vector);
 
     return err;
 }
 
-agentos_error_t agentos_layer2_feature_stats(agentos_layer2_feature_t *l2, size_t *out_count)
+agentrt_error_t agentrt_layer2_feature_stats(agentrt_layer2_feature_t *l2, size_t *out_count)
 {
     if (!l2 || !out_count)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (!l2->hnsw)
     {
         *out_count = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
-    agentos_mutex_lock(&l2->hnsw->mutex);
+    agentrt_mutex_lock(&l2->hnsw->mutex);
     size_t active = 0;
     for (size_t i = 0; i < l2->hnsw->node_count; i++)
     {
         if (!l2->hnsw->nodes[i]->deleted)
             active++;
     }
-    agentos_mutex_unlock(&l2->hnsw->mutex);
+    agentrt_mutex_unlock(&l2->hnsw->mutex);
     *out_count = active;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_layer2_feature_get_vector_by_id(agentos_layer2_feature_t *l2,
+agentrt_error_t agentrt_layer2_feature_get_vector_by_id(agentrt_layer2_feature_t *l2,
                                                         const char               *id,
                                                         float                   **out_vector,
                                                         size_t                   *out_dim)
 {
 
     if (!l2 || !id || !out_vector || !out_dim)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (!l2->hnsw)
-        return AGENTOS_ENOENT;
+        return AGENTRT_ENOENT;
 
-    agentos_mutex_lock(&l2->hnsw->mutex);
+    agentrt_mutex_lock(&l2->hnsw->mutex);
 
     for (size_t i = 0; i < l2->hnsw->node_count; i++)
     {
@@ -983,14 +983,14 @@ agentos_error_t agentos_layer2_feature_get_vector_by_id(agentos_layer2_feature_t
             size_t dim = l2->hnsw->dimension;
             float *vec = NULL;
             SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
-            AGENTOS_MEMCPY_SAFE(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float), dim * sizeof(float));
+            AGENTRT_MEMCPY_SAFE(vec, l2->hnsw->nodes[i]->vector, dim * sizeof(float), dim * sizeof(float));
             *out_vector = vec;
             *out_dim    = dim;
-            agentos_mutex_unlock(&l2->hnsw->mutex);
-            return AGENTOS_SUCCESS;
+            agentrt_mutex_unlock(&l2->hnsw->mutex);
+            return AGENTRT_SUCCESS;
         }
     }
 
-    agentos_mutex_unlock(&l2->hnsw->mutex);
-    return AGENTOS_ENOENT;
+    agentrt_mutex_unlock(&l2->hnsw->mutex);
+    return AGENTRT_ENOENT;
 }

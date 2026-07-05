@@ -19,7 +19,7 @@
 
 static float *sinusoidal_position(size_t index, size_t dim)
 {
-    float *vec = (float *) agentos_malloc_array(dim, sizeof(float));
+    float *vec = (float *) agentrt_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
     for (size_t i = 0; i < dim; i++)
@@ -55,7 +55,7 @@ static float *sinusoidal_position(size_t index, size_t dim)
  */
 static float *linear_position(size_t index, size_t dim)
 {
-    float *vec = (float *) agentos_malloc_array(dim, sizeof(float));
+    float *vec = (float *) agentrt_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
 
@@ -70,31 +70,31 @@ static float *linear_position(size_t index, size_t dim)
     return vec;
 }
 
-agentos_sequence_encoder_t *agentos_sequence_encoder_create(agentos_binder_t *binder, int position_encoding)
+agentrt_sequence_encoder_t *agentrt_sequence_encoder_create(agentrt_binder_t *binder, int position_encoding)
 {
 
     if (!binder)
         return NULL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
         return NULL;
-    agentos_sequence_encoder_t *enc =
-        (agentos_sequence_encoder_t *) AGENTOS_CALLOC(1, sizeof(agentos_sequence_encoder_t));
+    agentrt_sequence_encoder_t *enc =
+        (agentrt_sequence_encoder_t *) AGENTRT_CALLOC(1, sizeof(agentrt_sequence_encoder_t));
     if (!enc)
         return NULL;
 
     enc->binder            = binder;
     enc->position_encoding = position_encoding;
     enc->max_len           = 1024; // 预分配最�?024个位置向�?
-    enc->position_vectors  = (float **) AGENTOS_CALLOC(enc->max_len, sizeof(float *));
-    enc->lock              = agentos_mutex_create();
+    enc->position_vectors  = (float **) AGENTRT_CALLOC(enc->max_len, sizeof(float *));
+    enc->lock              = agentrt_mutex_create();
 
     if (!enc->position_vectors || !enc->lock)
     {
         if (enc->position_vectors)
-            AGENTOS_FREE(enc->position_vectors);
+            AGENTRT_FREE(enc->position_vectors);
         if (enc->lock)
-            agentos_mutex_free(enc->lock);
-        AGENTOS_FREE(enc);
+            agentrt_mutex_free(enc->lock);
+        AGENTRT_FREE(enc);
         return NULL;
     }
 
@@ -113,10 +113,10 @@ agentos_sequence_encoder_t *agentos_sequence_encoder_create(agentos_binder_t *bi
         if (!enc->position_vectors[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTOS_FREE(enc->position_vectors[j]);
-            AGENTOS_FREE(enc->position_vectors);
-            agentos_mutex_free(enc->lock);
-            AGENTOS_FREE(enc);
+                AGENTRT_FREE(enc->position_vectors[j]);
+            AGENTRT_FREE(enc->position_vectors);
+            agentrt_mutex_free(enc->lock);
+            AGENTRT_FREE(enc);
             return NULL;
         }
     }
@@ -124,7 +124,7 @@ agentos_sequence_encoder_t *agentos_sequence_encoder_create(agentos_binder_t *bi
     return enc;
 }
 
-void agentos_sequence_encoder_destroy(agentos_sequence_encoder_t *enc)
+void agentrt_sequence_encoder_destroy(agentrt_sequence_encoder_t *enc)
 {
     if (!enc)
         return;
@@ -132,45 +132,45 @@ void agentos_sequence_encoder_destroy(agentos_sequence_encoder_t *enc)
     {
         for (size_t i = 0; i < enc->max_len; i++)
         {
-            AGENTOS_FREE(enc->position_vectors[i]);
+            AGENTRT_FREE(enc->position_vectors[i]);
         }
-        AGENTOS_FREE(enc->position_vectors);
+        AGENTRT_FREE(enc->position_vectors);
     }
     if (enc->lock)
-        agentos_mutex_free(enc->lock);
-    AGENTOS_FREE(enc);
+        agentrt_mutex_free(enc->lock);
+    AGENTRT_FREE(enc);
 }
 
-agentos_error_t agentos_sequence_encode(agentos_sequence_encoder_t *enc,
+agentrt_error_t agentrt_sequence_encode(agentrt_sequence_encoder_t *enc,
                                         const float               **items,
                                         size_t                      count,
                                         float                     **out_sequence)
 {
 
     if (!enc || !items || count == 0 || !out_sequence)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (count > enc->max_len)
-        return AGENTOS_EOVERFLOW;
+        return AGENTRT_EOVERFLOW;
 
     size_t dim = enc->binder->dimension;
-    float *sum = (float *) AGENTOS_CALLOC(dim, sizeof(float));
+    float *sum = (float *) AGENTRT_CALLOC(dim, sizeof(float));
     if (!sum)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     for (size_t i = 0; i < count; i++)
     {
         const float    *pos_vec    = enc->position_vectors[i];
         const float    *vectors[2] = {pos_vec, items[i]};
         float          *bound      = NULL;
-        agentos_error_t err        = agentos_binder_bind(enc->binder, vectors, 2, &bound);
-        if (err != AGENTOS_SUCCESS)
+        agentrt_error_t err        = agentrt_binder_bind(enc->binder, vectors, 2, &bound);
+        if (err != AGENTRT_SUCCESS)
         {
-            AGENTOS_FREE(sum);
+            AGENTRT_FREE(sum);
             return err;
         }
         for (size_t j = 0; j < dim; j++)
             sum[j] += bound[j];
-        AGENTOS_FREE(bound);
+        AGENTRT_FREE(bound);
     }
 
     // 归一�?
@@ -185,22 +185,22 @@ agentos_error_t agentos_sequence_encode(agentos_sequence_encoder_t *enc,
     }
 
     *out_sequence = sum;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_sequence_get_position(agentos_sequence_encoder_t *enc, size_t index, float **out_vec)
+agentrt_error_t agentrt_sequence_get_position(agentrt_sequence_encoder_t *enc, size_t index, float **out_vec)
 {
 
     if (!enc || !out_vec)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     if (index >= enc->max_len)
-        return AGENTOS_EOVERFLOW;
+        return AGENTRT_EOVERFLOW;
 
     size_t dim = enc->binder->dimension;
     float *vec = NULL;
     SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
-    AGENTOS_MEMCPY_SAFE(vec, enc->position_vectors[index], dim * sizeof(float), dim * sizeof(float));
+    AGENTRT_MEMCPY_SAFE(vec, enc->position_vectors[index], dim * sizeof(float), dim * sizeof(float));
 
     *out_vec = vec;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

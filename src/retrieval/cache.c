@@ -5,7 +5,7 @@
  */
 
 #include "../include/retrieval.h"
-#include "agentos.h"
+#include "agentrt.h"
 
 #include <stdlib.h>
 #include <time.h>
@@ -53,7 +53,7 @@ typedef struct cache_stats
     uint64_t last_stats_reset;   /**< 上次重置统计的时间 */
 } cache_stats_t;
 
-struct agentos_retrieval_cache
+struct agentrt_retrieval_cache
 {
     cache_node_t    *head;          /**< LRU 链表头（最近使用） */
     cache_node_t    *tail;          /**< LRU 链表尾（最久未用） */
@@ -68,24 +68,24 @@ struct agentos_retrieval_cache
     int              enable_stats;  /**< 是否启用统计 */
     int              enable_lfu;    /**< 是否启用LFU辅助 */
     cache_stats_t    stats;         /**< 性能统计 */
-    agentos_mutex_t *lock;
+    agentrt_mutex_t *lock;
 };
 
-agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieval_cache_t **out_cache)
+agentrt_error_t agentrt_retrieval_cache_create(size_t max_size, agentrt_retrieval_cache_t **out_cache)
 {
 
     if (!out_cache)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: invalid parameters, out_cache=%p", (void *)out_cache);
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_create: invalid parameters, out_cache=%p", (void *)out_cache);
+        return AGENTRT_EINVAL;
     }
 
-    agentos_retrieval_cache_t *cache =
-        (agentos_retrieval_cache_t *) AGENTOS_CALLOC(1, sizeof(agentos_retrieval_cache_t));
+    agentrt_retrieval_cache_t *cache =
+        (agentrt_retrieval_cache_t *) AGENTRT_CALLOC(1, sizeof(agentrt_retrieval_cache_t));
     if (!cache)
     {
-        AGENTOS_LOG_ERROR("Failed to allocate cache");
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("Failed to allocate cache");
+        return AGENTRT_ENOMEM;
     }
 
     cache->max_size     = max_size;
@@ -96,55 +96,55 @@ agentos_error_t agentos_retrieval_cache_create(size_t max_size, agentos_retrieva
     /* === O10: 初始化哈希表，负载因子 0.5 === */
     cache->ht_size = cache_next_pow2((size_t)(max_size / CACHE_HT_LOAD_FACTOR) + 1);
     cache->ht_mask = cache->ht_size - 1;
-    cache->ht_nodes = (cache_node_t **) AGENTOS_CALLOC(cache->ht_size, sizeof(cache_node_t *));
+    cache->ht_nodes = (cache_node_t **) AGENTRT_CALLOC(cache->ht_size, sizeof(cache_node_t *));
     if (!cache->ht_nodes)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: failed to allocate hash table, ht_size=%zu", cache->ht_size);
-        AGENTOS_FREE(cache);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_create: failed to allocate hash table, ht_size=%zu", cache->ht_size);
+        AGENTRT_FREE(cache);
+        return AGENTRT_ENOMEM;
     }
 
     /* 初始化统计信息 */
-    AGENTOS_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
-    cache->stats.last_stats_reset = agentos_time_monotonic_ns();
+    AGENTRT_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
+    cache->stats.last_stats_reset = agentrt_time_monotonic_ns();
 
-    cache->lock = agentos_mutex_create();
+    cache->lock = agentrt_mutex_create();
     if (!cache->lock)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_create: failed to create mutex");
-        AGENTOS_FREE(cache);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_create: failed to create mutex");
+        AGENTRT_FREE(cache);
+        return AGENTRT_ENOMEM;
     }
 
     *out_cache = cache;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_retrieval_cache_destroy(agentos_retrieval_cache_t *cache)
+void agentrt_retrieval_cache_destroy(agentrt_retrieval_cache_t *cache)
 {
     if (!cache)
         return;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
     cache_node_t *node = cache->head;
     while (node)
     {
         cache_node_t *next = node->next;
-        AGENTOS_FREE(node->key);
+        AGENTRT_FREE(node->key);
         if (node->result_ids)
         {
             for (size_t i = 0; i < node->result_count; i++)
-                AGENTOS_FREE(node->result_ids[i]);
-            AGENTOS_FREE(node->result_ids);
+                AGENTRT_FREE(node->result_ids[i]);
+            AGENTRT_FREE(node->result_ids);
         }
-        AGENTOS_FREE(node);
+        AGENTRT_FREE(node);
         node = next;
     }
     /* O10: 释放哈希表 */
-    AGENTOS_FREE(cache->ht_nodes);
-    agentos_mutex_unlock(cache->lock);
-    agentos_mutex_free(cache->lock);
-    AGENTOS_FREE(cache);
+    AGENTRT_FREE(cache->ht_nodes);
+    agentrt_mutex_unlock(cache->lock);
+    agentrt_mutex_free(cache->lock);
+    AGENTRT_FREE(cache);
 }
 
 /* djb2 hash */
@@ -161,7 +161,7 @@ static unsigned long hash_key(const char *str)
 
 static size_t cache_next_pow2(size_t n) { size_t p = 1; while (p < n) p <<= 1; return p; }
 
-static cache_node_t *cache_ht_find(agentos_retrieval_cache_t *c, const char *key)
+static cache_node_t *cache_ht_find(agentrt_retrieval_cache_t *c, const char *key)
 {
     if (!c->ht_nodes || !c->ht_size) return NULL;
     unsigned long h = hash_key(key); size_t p = h & c->ht_mask, s = p;
@@ -172,7 +172,7 @@ static cache_node_t *cache_ht_find(agentos_retrieval_cache_t *c, const char *key
     return NULL;
 }
 
-static void cache_ht_insert(agentos_retrieval_cache_t *c, cache_node_t *n)
+static void cache_ht_insert(agentrt_retrieval_cache_t *c, cache_node_t *n)
 {
     if (!c->ht_nodes || !c->ht_size || !n || !n->key) return;
     unsigned long h = hash_key(n->key); size_t p = h & c->ht_mask;
@@ -180,7 +180,7 @@ static void cache_ht_insert(agentos_retrieval_cache_t *c, cache_node_t *n)
     c->ht_nodes[p] = n;
 }
 
-static void cache_ht_remove(agentos_retrieval_cache_t *c, cache_node_t *n)
+static void cache_ht_remove(agentrt_retrieval_cache_t *c, cache_node_t *n)
 {
     if (!c->ht_nodes || !c->ht_size || !n || !n->key) return;
     unsigned long h = hash_key(n->key); size_t p = h & c->ht_mask, s = p;
@@ -200,7 +200,7 @@ static void cache_ht_remove(agentos_retrieval_cache_t *c, cache_node_t *n)
 }
 
 /* 将节点移动到链表头部 */
-static void move_to_head(cache_node_t *node, agentos_retrieval_cache_t *cache)
+static void move_to_head(cache_node_t *node, agentrt_retrieval_cache_t *cache)
 {
     if (node == cache->head)
         return;
@@ -223,7 +223,7 @@ static void move_to_head(cache_node_t *node, agentos_retrieval_cache_t *cache)
         cache->tail = node;
 }
 
-agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
+agentrt_error_t agentrt_retrieval_cache_get(agentrt_retrieval_cache_t *cache,
                                             const char                *query,
                                             char                    ***out_result_ids,
                                             size_t                    *out_count)
@@ -231,10 +231,10 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
 
     if (!cache || !query || !out_result_ids || !out_count)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_get: invalid parameters, cache=%p query=%p out_result_ids=%p out_count=%p",
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_get: invalid parameters, cache=%p query=%p out_result_ids=%p out_count=%p",
                           (const void *)cache, (const void *)query,
                           (void *)out_result_ids, (void *)out_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     char key_buf[32];
@@ -243,16 +243,16 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
     uint64_t start_time = 0;
     if (cache->enable_stats)
     {
-        start_time = agentos_time_monotonic_ns();
+        start_time = agentrt_time_monotonic_ns();
     }
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
 
     /* === O10: O(1) 哈希表查找替代 O(n) 链表扫描 === */
     cache_node_t *node = cache_ht_find(cache, key_buf);
 
     /* 检查 TTL 过期 */
-    uint64_t now = agentos_time_monotonic_ns();
+    uint64_t now = agentrt_time_monotonic_ns();
     if (node && node->ttl_seconds > 0)
     {
         uint64_t age_sec = (now - node->created_at) / 1000000000ULL;
@@ -264,14 +264,14 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
             else cache->head = node->next;
             if (node->next) node->next->prev = node->prev;
             else cache->tail = node->prev;
-            AGENTOS_FREE(node->key);
+            AGENTRT_FREE(node->key);
             if (node->result_ids)
             {
                 for (size_t i = 0; i < node->result_count; i++)
-                    AGENTOS_FREE(node->result_ids[i]);
-                AGENTOS_FREE(node->result_ids);
+                    AGENTRT_FREE(node->result_ids[i]);
+                AGENTRT_FREE(node->result_ids);
             }
-            AGENTOS_FREE(node);
+            AGENTRT_FREE(node);
             cache->current_size--;
             if (cache->enable_stats) cache->stats.expirations++;
             node = NULL; /* 视为未命中 */
@@ -289,7 +289,7 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
         {
             cache->stats.hits++;
             cache->stats.total_accesses++;
-            uint64_t elapsed = agentos_time_monotonic_ns() - start_time;
+            uint64_t elapsed = agentrt_time_monotonic_ns() - start_time;
             double alpha = 0.1;
             cache->stats.avg_access_time_ns =
                 alpha * (double) elapsed + (1.0 - alpha) * cache->stats.avg_access_time_ns;
@@ -300,26 +300,26 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
         char **ids = NULL;
         SAFE_MALLOC_ARRAY(ids, node->result_count, sizeof(char *));
         if (!ids) {
-            AGENTOS_LOG_ERROR("agentos_retrieval_cache_get: failed to allocate ids, result_count=%zu",
+            AGENTRT_LOG_ERROR("agentrt_retrieval_cache_get: failed to allocate ids, result_count=%zu",
                               node->result_count);
-            agentos_mutex_unlock(cache->lock);
-            return AGENTOS_ENOMEM;
+            agentrt_mutex_unlock(cache->lock);
+            return AGENTRT_ENOMEM;
         }
         for (size_t i = 0; i < node->result_count; i++)
         {
-            ids[i] = AGENTOS_STRDUP(node->result_ids[i]);
+            ids[i] = AGENTRT_STRDUP(node->result_ids[i]);
             if (!ids[i])
             {
-                for (size_t j = 0; j < i; j++) AGENTOS_FREE(ids[j]);
-                AGENTOS_FREE(ids);
-                agentos_mutex_unlock(cache->lock);
-                return AGENTOS_ENOMEM;
+                for (size_t j = 0; j < i; j++) AGENTRT_FREE(ids[j]);
+                AGENTRT_FREE(ids);
+                agentrt_mutex_unlock(cache->lock);
+                return AGENTRT_ENOMEM;
             }
         }
         *out_result_ids = ids;
         *out_count      = node->result_count;
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_SUCCESS;
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_SUCCESS;
     }
 
     /* 未命中 */
@@ -328,16 +328,16 @@ agentos_error_t agentos_retrieval_cache_get(agentos_retrieval_cache_t *cache,
         cache->stats.misses++;
         cache->stats.total_accesses++;
         cache->stats.hit_rate = (double) cache->stats.hits / (double) cache->stats.total_accesses;
-        uint64_t elapsed = agentos_time_monotonic_ns() - start_time;
+        uint64_t elapsed = agentrt_time_monotonic_ns() - start_time;
         double alpha = 0.1;
         cache->stats.avg_access_time_ns = alpha * (double) elapsed + (1.0 - alpha) * cache->stats.avg_access_time_ns;
     }
 
-    agentos_mutex_unlock(cache->lock);
-    return AGENTOS_ENOENT;
+    agentrt_mutex_unlock(cache->lock);
+    return AGENTRT_ENOENT;
 }
 
-agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
+agentrt_error_t agentrt_retrieval_cache_put(agentrt_retrieval_cache_t *cache,
                                             const char                *query,
                                             const char               **result_ids,
                                             size_t                     result_count)
@@ -345,16 +345,16 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
 
     if (!cache || !query || !result_ids || result_count == 0)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: invalid parameters, cache=%p query=%p result_ids=%p result_count=%zu",
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_put: invalid parameters, cache=%p query=%p result_ids=%p result_count=%zu",
                           (const void *)cache, (const void *)query,
                           (const void *)result_ids, result_count);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     char key_buf[32];
     snprintf(key_buf, sizeof(key_buf), "%lx", hash_key(query));
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
 
     /* === O10: O(1) 哈希表查找替代 O(n) 链表扫描 === */
     cache_node_t *node = cache_ht_find(cache, key_buf);
@@ -364,81 +364,81 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
     {
         // 释放旧结�?
         for (size_t i = 0; i < node->result_count; i++)
-            AGENTOS_FREE(node->result_ids[i]);
-        AGENTOS_FREE(node->result_ids);
+            AGENTRT_FREE(node->result_ids[i]);
+        AGENTRT_FREE(node->result_ids);
         // 复制新结?
         node->result_ids = NULL;
         SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
         if (!node->result_ids) {
-            AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate result_ids for existing node, result_count=%zu",
+            AGENTRT_LOG_ERROR("agentrt_retrieval_cache_put: failed to allocate result_ids for existing node, result_count=%zu",
                               result_count);
-            agentos_mutex_unlock(cache->lock);
-            return AGENTOS_ENOMEM;
+            agentrt_mutex_unlock(cache->lock);
+            return AGENTRT_ENOMEM;
         }
         for (size_t i = 0; i < result_count; i++)
         {
-            node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
+            node->result_ids[i] = AGENTRT_STRDUP(result_ids[i]);
             if (!node->result_ids[i])
             {
                 for (size_t j = 0; j < i; j++)
-                    AGENTOS_FREE(node->result_ids[j]);
-                AGENTOS_FREE(node->result_ids);
+                    AGENTRT_FREE(node->result_ids[j]);
+                AGENTRT_FREE(node->result_ids);
                 node->result_ids   = NULL;
                 node->result_count = 0;
-                agentos_mutex_unlock(cache->lock);
-                return AGENTOS_ENOMEM;
+                agentrt_mutex_unlock(cache->lock);
+                return AGENTRT_ENOMEM;
             }
         }
         node->result_count = result_count;
-        node->timestamp    = agentos_time_monotonic_ns();
+        node->timestamp    = agentrt_time_monotonic_ns();
         move_to_head(node, cache);
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_SUCCESS;
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_SUCCESS;
     }
 
     // 创建新节�?
-    node = (cache_node_t *) AGENTOS_CALLOC(1, sizeof(cache_node_t));
+    node = (cache_node_t *) AGENTRT_CALLOC(1, sizeof(cache_node_t));
     if (!node)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate cache node");
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_put: failed to allocate cache node");
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_ENOMEM;
     }
-    node->key = AGENTOS_STRDUP(key_buf);
+    node->key = AGENTRT_STRDUP(key_buf);
     if (!node->key)
     {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to duplicate key");
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_put: failed to duplicate key");
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_ENOMEM;
     }
     node->result_ids = NULL;
     SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
     if (!node->result_ids) {
-        AGENTOS_LOG_ERROR("agentos_retrieval_cache_put: failed to allocate result_ids for new node, result_count=%zu",
+        AGENTRT_LOG_ERROR("agentrt_retrieval_cache_put: failed to allocate result_ids for new node, result_count=%zu",
                           result_count);
-        AGENTOS_FREE(node->key);
-        AGENTOS_FREE(node);
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(node->key);
+        AGENTRT_FREE(node);
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_ENOMEM;
     }
     for (size_t i = 0; i < result_count; i++)
     {
-        node->result_ids[i] = AGENTOS_STRDUP(result_ids[i]);
+        node->result_ids[i] = AGENTRT_STRDUP(result_ids[i]);
         if (!node->result_ids[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTOS_FREE(node->result_ids[j]);
-            AGENTOS_FREE(node->result_ids);
-            AGENTOS_FREE(node->key);
-            AGENTOS_FREE(node);
-            agentos_mutex_unlock(cache->lock);
-            return AGENTOS_ENOMEM;
+                AGENTRT_FREE(node->result_ids[j]);
+            AGENTRT_FREE(node->result_ids);
+            AGENTRT_FREE(node->key);
+            AGENTRT_FREE(node);
+            agentrt_mutex_unlock(cache->lock);
+            return AGENTRT_ENOMEM;
         }
     }
     node->result_count = result_count;
-    node->timestamp    = agentos_time_monotonic_ns();
-    node->created_at   = agentos_time_monotonic_ns(); /* 设置创建时间 */
+    node->timestamp    = agentrt_time_monotonic_ns();
+    node->created_at   = agentrt_time_monotonic_ns(); /* 设置创建时间 */
     node->access_count = 1;                           /* 初始访问次数为1 */
     node->ttl_seconds  = cache->default_ttl;          /* 使用默认TTL */
 
@@ -466,11 +466,11 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
             cache->tail = tail->prev;
             if (cache->tail)
                 cache->tail->next = NULL;
-            AGENTOS_FREE(tail->key);
+            AGENTRT_FREE(tail->key);
             for (size_t i = 0; i < tail->result_count; i++)
-                AGENTOS_FREE(tail->result_ids[i]);
-            AGENTOS_FREE(tail->result_ids);
-            AGENTOS_FREE(tail);
+                AGENTRT_FREE(tail->result_ids[i]);
+            AGENTRT_FREE(tail->result_ids);
+            AGENTRT_FREE(tail);
             cache->current_size--;
 
             if (cache->enable_stats)
@@ -480,8 +480,8 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
         }
     }
 
-    agentos_mutex_unlock(cache->lock);
-    return AGENTOS_SUCCESS;
+    agentrt_mutex_unlock(cache->lock);
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -490,31 +490,31 @@ agentos_error_t agentos_retrieval_cache_put(agentos_retrieval_cache_t *cache,
  * @param[out] stats 输出的统计信息结构体
  * @return 错误码
  */
-agentos_error_t agentos_retrieval_cache_get_stats(agentos_retrieval_cache_t *cache, cache_stats_t **stats)
+agentrt_error_t agentrt_retrieval_cache_get_stats(agentrt_retrieval_cache_t *cache, cache_stats_t **stats)
 {
 
     if (!cache || !stats)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     if (!cache->enable_stats)
     {
         /* 统计未启用 */
         *stats = NULL;
-        return AGENTOS_EPERM;
+        return AGENTRT_EPERM;
     }
 
-    agentos_mutex_lock(cache->lock);
-    cache_stats_t *copy = (cache_stats_t *) AGENTOS_MALLOC(sizeof(cache_stats_t));
+    agentrt_mutex_lock(cache->lock);
+    cache_stats_t *copy = (cache_stats_t *) AGENTRT_MALLOC(sizeof(cache_stats_t));
     if (!copy)
     {
-        agentos_mutex_unlock(cache->lock);
-        return AGENTOS_ENOMEM;
+        agentrt_mutex_unlock(cache->lock);
+        return AGENTRT_ENOMEM;
     }
-    AGENTOS_MEMCPY_SAFE(copy, &cache->stats, sizeof(cache_stats_t), sizeof(cache_stats_t));
+    AGENTRT_MEMCPY_SAFE(copy, &cache->stats, sizeof(cache_stats_t), sizeof(cache_stats_t));
     *stats = copy;
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -522,17 +522,17 @@ agentos_error_t agentos_retrieval_cache_get_stats(agentos_retrieval_cache_t *cac
  * @param cache 缓存实例
  * @return 错误码
  */
-agentos_error_t agentos_retrieval_cache_reset_stats(agentos_retrieval_cache_t *cache)
+agentrt_error_t agentrt_retrieval_cache_reset_stats(agentrt_retrieval_cache_t *cache)
 {
     if (!cache)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(cache->lock);
-    AGENTOS_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
-    cache->stats.last_stats_reset = agentos_time_monotonic_ns();
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
+    AGENTRT_MEMSET(&cache->stats, 0, sizeof(cache_stats_t));
+    cache->stats.last_stats_reset = agentrt_time_monotonic_ns();
+    agentrt_mutex_unlock(cache->lock);
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -541,17 +541,17 @@ agentos_error_t agentos_retrieval_cache_reset_stats(agentos_retrieval_cache_t *c
  * @param ttl_seconds TTL值（秒），0表示永不过期
  * @return 错误码
  */
-agentos_error_t agentos_retrieval_cache_set_default_ttl(agentos_retrieval_cache_t *cache, uint32_t ttl_seconds)
+agentrt_error_t agentrt_retrieval_cache_set_default_ttl(agentrt_retrieval_cache_t *cache, uint32_t ttl_seconds)
 {
 
     if (!cache)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
     cache->default_ttl = ttl_seconds;
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -560,17 +560,17 @@ agentos_error_t agentos_retrieval_cache_set_default_ttl(agentos_retrieval_cache_
  * @param enable 是否启用（1=启用，0=禁用）
  * @return 错误码
  */
-agentos_error_t agentos_retrieval_cache_enable_lfu(agentos_retrieval_cache_t *cache, int enable)
+agentrt_error_t agentrt_retrieval_cache_enable_lfu(agentrt_retrieval_cache_t *cache, int enable)
 {
 
     if (!cache)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
     cache->enable_lfu = enable;
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 /**
@@ -579,16 +579,16 @@ agentos_error_t agentos_retrieval_cache_enable_lfu(agentos_retrieval_cache_t *ca
  * @param[out] cleared_count 清除的条目数（可选）
  * @return 错误码
  */
-agentos_error_t agentos_retrieval_cache_purge_expired(agentos_retrieval_cache_t *cache, size_t *cleared_count)
+agentrt_error_t agentrt_retrieval_cache_purge_expired(agentrt_retrieval_cache_t *cache, size_t *cleared_count)
 {
 
     if (!cache)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     size_t   cleared = 0;
-    uint64_t now     = agentos_time_monotonic_ns();
+    uint64_t now     = agentrt_time_monotonic_ns();
 
-    agentos_mutex_lock(cache->lock);
+    agentrt_mutex_lock(cache->lock);
     cache_node_t *node = cache->head;
 
     while (node)
@@ -612,16 +612,16 @@ agentos_error_t agentos_retrieval_cache_purge_expired(agentos_retrieval_cache_t 
                 if (cache->tail == node)
                     cache->tail = node->prev;
 
-                AGENTOS_FREE(node->key);
+                AGENTRT_FREE(node->key);
                 if (node->result_ids)
                 {
                     for (size_t i = 0; i < node->result_count; i++)
                     {
-                        AGENTOS_FREE(node->result_ids[i]);
+                        AGENTRT_FREE(node->result_ids[i]);
                     }
-                    AGENTOS_FREE(node->result_ids);
+                    AGENTRT_FREE(node->result_ids);
                 }
-                AGENTOS_FREE(node);
+                AGENTRT_FREE(node);
                 cache->current_size--;
                 cleared++;
 
@@ -635,12 +635,12 @@ agentos_error_t agentos_retrieval_cache_purge_expired(agentos_retrieval_cache_t 
         node = next_node;
     }
 
-    agentos_mutex_unlock(cache->lock);
+    agentrt_mutex_unlock(cache->lock);
 
     if (cleared_count)
     {
         *cleared_count = cleared;
     }
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

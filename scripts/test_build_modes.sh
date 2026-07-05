@@ -19,7 +19,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MR_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-AGENTOS_ROOT="${AGENTOS_ROOT:-$MR_ROOT/../AgentRT-stubs}"
+AGENTRT_ROOT="${AGENTRT_ROOT:-$MR_ROOT/../AgentRT-stubs}"
 BASE_BUILD_DIR="${MR_ROOT}/../MemoryRovol-build-modes"
 
 PASSED=0

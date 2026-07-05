@@ -4,17 +4,17 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_LLM_CLIENT_H
-#define AGENTOS_LLM_CLIENT_H
+#ifndef AGENTRT_LLM_CLIENT_H
+#define AGENTRT_LLM_CLIENT_H
 
-#include "agentos.h"
+#include "agentrt.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct agentos_llm_service agentos_llm_service_t;
+typedef struct agentrt_llm_service agentrt_llm_service_t;
 
-typedef struct agentos_llm_config
+typedef struct agentrt_llm_config
 {
     const char *model_name;
     const char *api_key;
@@ -22,46 +22,46 @@ typedef struct agentos_llm_config
     uint32_t    timeout_ms;
     float       temperature;
     uint32_t    max_tokens;
-} agentos_llm_config_t;
+} agentrt_llm_config_t;
 
-typedef struct agentos_llm_request
+typedef struct agentrt_llm_request
 {
     const char *model;
     const char *prompt;
     float       temperature;
     uint32_t    max_tokens;
     const char *system_prompt;
-} agentos_llm_request_t;
+} agentrt_llm_request_t;
 
-typedef struct agentos_llm_response
+typedef struct agentrt_llm_response
 {
     char    *text;
     uint32_t usage_tokens;
     uint32_t total_tokens;
     uint32_t finish_reason;
-} agentos_llm_response_t;
+} agentrt_llm_response_t;
 
-typedef struct agentos_dual_think_config agentos_dual_think_config_t;
-typedef struct agentos_dual_think_result agentos_dual_think_result_t;
+typedef struct agentrt_dual_think_config agentrt_dual_think_config_t;
+typedef struct agentrt_dual_think_result agentrt_dual_think_result_t;
 
-agentos_error_t agentos_llm_service_create(const agentos_llm_config_t *config, agentos_llm_service_t **out_service);
-void            agentos_llm_service_destroy(agentos_llm_service_t *service);
-agentos_error_t agentos_llm_service_call(agentos_llm_service_t *service, const char *prompt, char **out_response);
-int             agentos_llm_service_is_available(const agentos_llm_service_t *service);
-agentos_error_t agentos_llm_complete(agentos_llm_service_t       *service,
-                                     const agentos_llm_request_t *request,
-                                     agentos_llm_response_t     **out_response);
-void            agentos_llm_response_free(agentos_llm_response_t *response);
+agentrt_error_t agentrt_llm_service_create(const agentrt_llm_config_t *config, agentrt_llm_service_t **out_service);
+void            agentrt_llm_service_destroy(agentrt_llm_service_t *service);
+agentrt_error_t agentrt_llm_service_call(agentrt_llm_service_t *service, const char *prompt, char **out_response);
+int             agentrt_llm_service_is_available(const agentrt_llm_service_t *service);
+agentrt_error_t agentrt_llm_complete(agentrt_llm_service_t       *service,
+                                     const agentrt_llm_request_t *request,
+                                     agentrt_llm_response_t     **out_response);
+void            agentrt_llm_response_free(agentrt_llm_response_t *response);
 
-agentos_error_t agentos_llm_dual_think(agentos_llm_service_t             *service,
-                                       const agentos_dual_think_config_t *config,
+agentrt_error_t agentrt_llm_dual_think(agentrt_llm_service_t             *service,
+                                       const agentrt_dual_think_config_t *config,
                                        const char                        *user_prompt,
-                                       agentos_dual_think_result_t      **out_result);
-void            agentos_llm_dual_result_free(agentos_dual_think_result_t *result);
-agentos_error_t agentos_llm_dual_think_simple(agentos_llm_service_t *service,
+                                       agentrt_dual_think_result_t      **out_result);
+void            agentrt_llm_dual_result_free(agentrt_dual_think_result_t *result);
+agentrt_error_t agentrt_llm_dual_think_simple(agentrt_llm_service_t *service,
                                               const char            *user_prompt,
                                               char                 **out_response);
 
-const agentos_dual_think_config_t *agentos_dual_think_config_default(void);
+const agentrt_dual_think_config_t *agentrt_dual_think_config_default(void);
 
 #endif

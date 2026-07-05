@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTOS_LAYER4_INTERNAL_H
-#define AGENTOS_LAYER4_INTERNAL_H
+#ifndef AGENTRT_LAYER4_INTERNAL_H
+#define AGENTRT_LAYER4_INTERNAL_H
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer4_pattern.h"
 #include "llm_client.h"
 

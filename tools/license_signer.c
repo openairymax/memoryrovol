@@ -34,7 +34,7 @@
 #include <string.h>
 #include <time.h>
 
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     #include <openssl/bio.h>
     #include <openssl/buffer.h>
     #include <openssl/err.h>
@@ -146,7 +146,7 @@ static int validate_config(const char *json, size_t len)
 
 static char *base64_encode(const unsigned char *data, size_t len)
 {
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     BIO *b64 = BIO_new(BIO_f_base64());
     BIO *mem = BIO_new(BIO_s_mem());
     b64      = BIO_push(b64, mem);
@@ -193,7 +193,7 @@ static char *base64_encode(const unsigned char *data, size_t len)
 static int sign_license(
     const char *json_data, size_t json_len, const char *pem_path, unsigned char **out_sig, size_t *out_sig_len)
 {
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     FILE *key_fp = fopen(pem_path, "r");
     if (!key_fp)
     {
@@ -257,7 +257,7 @@ static int sign_license(
     (void) pem_path;
     (void) out_sig;
     (void) out_sig_len;
-    fprintf(stderr, "ERROR: This tool requires OpenSSL. Rebuild with -DAGENTOS_USE_OPENSSL.\n");
+    fprintf(stderr, "ERROR: This tool requires OpenSSL. Rebuild with -DAGENTRT_USE_OPENSSL.\n");
     return -99;
 #endif
 }
@@ -329,7 +329,7 @@ int main(int argc, char **argv)
     if (!sig_b64)
     {
         fprintf(stderr, "ERROR: Base64 encoding failed\n");
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
         OPENSSL_free(signature);
 #endif
         free(config_data);
@@ -341,7 +341,7 @@ int main(int argc, char **argv)
     int result = write_license(output_path, config_data, (size_t) config_size, sig_b64);
 
     free(sig_b64);
-#ifdef AGENTOS_USE_OPENSSL
+#ifdef AGENTRT_USE_OPENSSL
     OPENSSL_free(signature);
 #else
     free(signature);

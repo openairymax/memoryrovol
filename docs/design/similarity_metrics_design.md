@@ -39,7 +39,7 @@ $$
 #### 实现（src/layer2_feature/similarity.c:11-23）
 
 ```c
-float agentos_similarity_cosine(const float *a, const float *b, size_t dim)
+float agentrt_similarity_cosine(const float *a, const float *b, size_t dim)
 {
     float dot = 0.0f, na = 0.0f, nb = 0.0f;
     for (size_t i = 0; i < dim; i++)
@@ -80,7 +80,7 @@ $$
 #### 实现（src/layer2_feature/similarity.c:25-34）
 
 ```c
-float agentos_similarity_l2_squared(const float *a, const float *b, size_t dim)
+float agentrt_similarity_l2_squared(const float *a, const float *b, size_t dim)
 {
     float dist = 0.0f;
     for (size_t i = 0; i < dim; i++)
@@ -121,7 +121,7 @@ $$
 #### 实现（src/layer2_feature/similarity.c:36-51）
 
 ```c
-float agentos_distance_to_score(float distance, const char *metric)
+float agentrt_distance_to_score(float distance, const char *metric)
 {
     if (strcmp(metric, "cosine") == 0)
         return 1.0f - distance;      // d ∈ [0,2] → score ∈ [-1,1]
@@ -163,7 +163,7 @@ $$
 #### 实现（src/layer2_feature/similarity.c:53-68）
 
 ```c
-void agentos_similarity_normalize(float *vec, size_t dim)
+void agentrt_similarity_normalize(float *vec, size_t dim)
 {
     float norm = 0.0f;
     for (size_t i = 0; i < dim; i++)
@@ -204,7 +204,7 @@ void agentos_similarity_normalize(float *vec, size_t dim)
     │
     ├─ FAISS 搜索 → 返回 (record_id, distance) 列表
     │
-    ├─ agentos_distance_to_score(distance, metric)
+    ├─ agentrt_distance_to_score(distance, metric)
     │     ├─ cosine → 1 - distance
     │     ├─ l2     → exp(-distance)
     │     └─ ip     → distance (直通)
@@ -227,7 +227,7 @@ void agentos_similarity_normalize(float *vec, size_t dim)
     │
     ├─ 嵌入模型生成 raw_embedding (384维 float 数组)
     │
-    ├─ agentos_similarity_normalize(raw_embedding, 384)
+    ├─ agentrt_similarity_normalize(raw_embedding, 384)
     │     └─ 原地 L2 归一化
     │
     └─ FAISS.add(normalized_embedding)

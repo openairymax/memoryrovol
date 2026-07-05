@@ -11,7 +11,7 @@
 
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
-#include "agentos.h"
+#include "agentrt.h"
 #include "forgetting_internal.h"
 #include "license.h"
 
@@ -37,13 +37,13 @@ typedef struct
 
 static prune_heap_t *heap_create(size_t capacity)
 {
-    prune_heap_t *h = (prune_heap_t *)AGENTOS_CALLOC(1, sizeof(prune_heap_t));
+    prune_heap_t *h = (prune_heap_t *)AGENTRT_CALLOC(1, sizeof(prune_heap_t));
     if (!h)
         return NULL;
-    h->data = (prune_candidate_t *)AGENTOS_CALLOC(capacity, sizeof(prune_candidate_t));
+    h->data = (prune_candidate_t *)AGENTRT_CALLOC(capacity, sizeof(prune_candidate_t));
     if (!h->data)
     {
-        AGENTOS_FREE(h);
+        AGENTRT_FREE(h);
         return NULL;
     }
     h->capacity = capacity;
@@ -56,8 +56,8 @@ static void heap_destroy(prune_heap_t *h)
     if (!h)
         return;
     /* 注意：id 指针指向外部 all_ids 数组，不在此释放 */
-    AGENTOS_FREE(h->data);
-    AGENTOS_FREE(h);
+    AGENTRT_FREE(h->data);
+    AGENTRT_FREE(h);
 }
 
 static void heap_push(prune_heap_t *h, char *id, float weight)
@@ -131,14 +131,14 @@ static int heap_pop(prune_heap_t *h, prune_candidate_t *out)
  * @param ids 记录 ID 数组
  * @param count 记录数量
  * @param out_weights 输出权重数组（调用方分配，大小 >= count）
- * @return AGENTOS_SUCCESS 成功
+ * @return AGENTRT_SUCCESS 成功
  */
-static agentos_error_t compute_weights_batch(agentos_forgetting_engine_t *engine,
+static agentrt_error_t compute_weights_batch(agentrt_forgetting_engine_t *engine,
                                               char                      **ids,
                                               size_t                      count,
                                               float                      *out_weights)
 {
-    uint64_t now = agentos_time_monotonic_ns();
+    uint64_t now = agentrt_time_monotonic_ns();
 
     for (size_t i = 0; i < count; i++)
     {
@@ -146,9 +146,9 @@ static agentos_error_t compute_weights_batch(agentos_forgetting_engine_t *engine
 
         if (engine->meta_db && ids[i])
         {
-            agentos_raw_metadata_t *meta = NULL;
-            agentos_error_t         err  = agentos_raw_metadata_db_query(engine->meta_db, ids[i], &meta);
-            if (err == AGENTOS_SUCCESS && meta)
+            agentrt_raw_metadata_t *meta = NULL;
+            agentrt_error_t         err  = agentrt_raw_metadata_db_query(engine->meta_db, ids[i], &meta);
+            if (err == AGENTRT_SUCCESS && meta)
             {
                 /* === S22: 使用 last_access 作为最后访问时间 === */
                 uint64_t last_access = meta->last_access > 0 ? meta->last_access
@@ -158,20 +158,20 @@ static agentos_error_t compute_weights_batch(agentos_forgetting_engine_t *engine
 
                 switch (engine->manager.strategy)
                 {
-                case AGENTOS_FORGET_EBBINGHAUS:
+                case AGENTRT_FORGET_EBBINGHAUS:
                 {
                     /* 使用预计算查表 (O12) */
                     double x = engine->manager.lambda * age_sec;
                     weight   = (float)exp_table_lookup(x);
                     break;
                 }
-                case AGENTOS_FORGET_LINEAR:
+                case AGENTRT_FORGET_LINEAR:
                 {
                     double w = 1.0 - engine->manager.lambda * age_sec;
                     weight   = (float)(w < 0.0 ? 0.0 : w);
                     break;
                 }
-                case AGENTOS_FORGET_ACCESS_BASED:
+                case AGENTRT_FORGET_ACCESS_BASED:
                     weight = (meta->access_count >= engine->manager.min_access)
                                  ? 1.0f
                                  : (float)meta->access_count / (float)engine->manager.min_access;
@@ -180,49 +180,49 @@ static agentos_error_t compute_weights_batch(agentos_forgetting_engine_t *engine
                     weight = 1.0f;
                     break;
                 }
-                agentos_raw_metadata_free(meta);
+                agentrt_raw_metadata_free(meta);
             }
         }
         out_weights[i] = weight;
     }
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_forgetting_prune(agentos_forgetting_engine_t *engine, uint32_t *out_pruned_count)
+agentrt_error_t agentrt_forgetting_prune(agentrt_forgetting_engine_t *engine, uint32_t *out_pruned_count)
 {
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_FORGETTING))
-        return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
+        return AGENTRT_ELICENSE;
     if (!engine)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    agentos_mutex_lock(engine->lock);
+    agentrt_mutex_lock(engine->lock);
 
     if (!engine->meta_db)
     {
-        agentos_mutex_unlock(engine->lock);
+        agentrt_mutex_unlock(engine->lock);
         if (out_pruned_count)
             *out_pruned_count = 0;
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
     }
 
     char          **all_ids = NULL;
     size_t          count   = 0;
-    agentos_error_t err     = agentos_layer1_raw_list_ids(engine->layer1, &all_ids, &count);
-    if (err != AGENTOS_SUCCESS || count == 0)
+    agentrt_error_t err     = agentrt_layer1_raw_list_ids(engine->layer1, &all_ids, &count);
+    if (err != AGENTRT_SUCCESS || count == 0)
     {
-        agentos_mutex_unlock(engine->lock);
+        agentrt_mutex_unlock(engine->lock);
         if (out_pruned_count)
             *out_pruned_count = 0;
         return err;
     }
 
     /* === O13: 批量计算所有权重（单次遍历） === */
-    float *weights = (float *)AGENTOS_CALLOC(count, sizeof(float));
+    float *weights = (float *)AGENTRT_CALLOC(count, sizeof(float));
     if (!weights)
     {
-        agentos_free_string_array(all_ids, count);
-        agentos_mutex_unlock(engine->lock);
-        return AGENTOS_ENOMEM;
+        agentrt_free_string_array(all_ids, count);
+        agentrt_mutex_unlock(engine->lock);
+        return AGENTRT_ENOMEM;
     }
     compute_weights_batch(engine, all_ids, count, weights);
 
@@ -230,10 +230,10 @@ agentos_error_t agentos_forgetting_prune(agentos_forgetting_engine_t *engine, ui
     prune_heap_t *heap = heap_create(count);
     if (!heap)
     {
-        AGENTOS_FREE(weights);
-        agentos_free_string_array(all_ids, count);
-        agentos_mutex_unlock(engine->lock);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(weights);
+        agentrt_free_string_array(all_ids, count);
+        agentrt_mutex_unlock(engine->lock);
+        return AGENTRT_ENOMEM;
     }
 
     for (size_t i = 0; i < count; i++)
@@ -252,20 +252,20 @@ agentos_error_t agentos_forgetting_prune(agentos_forgetting_engine_t *engine, ui
     {
         if (engine->layer2)
         {
-            agentos_layer2_feature_remove(engine->layer2, candidate.id);
+            agentrt_layer2_feature_remove(engine->layer2, candidate.id);
         }
-        if (agentos_layer1_raw_purge(engine->layer1, candidate.id) == AGENTOS_SUCCESS)
+        if (agentrt_layer1_raw_purge(engine->layer1, candidate.id) == AGENTRT_SUCCESS)
         {
             pruned++;
         }
     }
 
     heap_destroy(heap);
-    AGENTOS_FREE(weights);
-    agentos_free_string_array(all_ids, count);
-    agentos_mutex_unlock(engine->lock);
+    AGENTRT_FREE(weights);
+    agentrt_free_string_array(all_ids, count);
+    agentrt_mutex_unlock(engine->lock);
 
     if (out_pruned_count)
         *out_pruned_count = pruned;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

@@ -12,7 +12,7 @@
 
 #include "lru_cache.h"
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "logger.h"
 
 #include <stdlib.h>
@@ -72,27 +72,27 @@ static void shard_evict_lru(lru_cache_shard_t *shard)
     shard->evict_count++;
 
     if (to_evict->key)
-        AGENTOS_FREE(to_evict->key);
+        AGENTRT_FREE(to_evict->key);
     if (to_evict->value)
-        AGENTOS_FREE(to_evict->value);
-    AGENTOS_FREE(to_evict);
+        AGENTRT_FREE(to_evict->value);
+    AGENTRT_FREE(to_evict);
 }
 
 /* === O14: 初始化单个分片 === */
 static int shard_init(lru_cache_shard_t *shard, size_t hash_size)
 {
-    AGENTOS_MEMSET(shard, 0, sizeof(lru_cache_shard_t));
+    AGENTRT_MEMSET(shard, 0, sizeof(lru_cache_shard_t));
 
     shard->hash_table_size = hash_size > 0 ? hash_size : 1024;
-    shard->hash_table = (cache_entry_t **)AGENTOS_CALLOC(shard->hash_table_size, sizeof(cache_entry_t *));
+    shard->hash_table = (cache_entry_t **)AGENTRT_CALLOC(shard->hash_table_size, sizeof(cache_entry_t *));
     if (!shard->hash_table)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
-    shard->lock = agentos_mutex_create();
+    shard->lock = agentrt_mutex_create();
     if (!shard->lock)
     {
-        AGENTOS_FREE(shard->hash_table);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(shard->hash_table);
+        return AGENTRT_ENOMEM;
     }
 
     return 0;
@@ -109,35 +109,35 @@ static void shard_destroy(lru_cache_shard_t *shard)
     {
         cache_entry_t *next = entry->next;
         if (entry->key)
-            AGENTOS_FREE(entry->key);
+            AGENTRT_FREE(entry->key);
         if (entry->value)
-            AGENTOS_FREE(entry->value);
-        AGENTOS_FREE(entry);
+            AGENTRT_FREE(entry->value);
+        AGENTRT_FREE(entry);
         entry = next;
     }
 
-    AGENTOS_FREE(shard->hash_table);
+    AGENTRT_FREE(shard->hash_table);
     if (shard->lock)
-        agentos_mutex_free(shard->lock);
+        agentrt_mutex_free(shard->lock);
 }
 
 lru_cache_t *lru_cache_create(const char *name, uint64_t max_size, size_t hash_size)
 {
-    lru_cache_t *cache = (lru_cache_t *)AGENTOS_CALLOC(1, sizeof(lru_cache_t));
+    lru_cache_t *cache = (lru_cache_t *)AGENTRT_CALLOC(1, sizeof(lru_cache_t));
     if (!cache)
         return NULL;
 
-    cache->cache_name          = name ? AGENTOS_STRDUP(name) : NULL;
+    cache->cache_name          = name ? AGENTRT_STRDUP(name) : NULL;
     cache->max_size            = max_size;
     cache->default_ttl_seconds = DEFAULT_CACHE_TTL_SECONDS;
     cache->num_shards          = LRU_CACHE_DEFAULT_SHARDS;
 
-    cache->shards = (lru_cache_shard_t *)AGENTOS_CALLOC(cache->num_shards, sizeof(lru_cache_shard_t));
+    cache->shards = (lru_cache_shard_t *)AGENTRT_CALLOC(cache->num_shards, sizeof(lru_cache_shard_t));
     if (!cache->shards)
     {
         if (cache->cache_name)
-            AGENTOS_FREE(cache->cache_name);
-        AGENTOS_FREE(cache);
+            AGENTRT_FREE(cache->cache_name);
+        AGENTRT_FREE(cache);
         return NULL;
     }
 
@@ -148,10 +148,10 @@ lru_cache_t *lru_cache_create(const char *name, uint64_t max_size, size_t hash_s
             /* 回滚已初始化的分片 */
             for (uint32_t j = 0; j < i; j++)
                 shard_destroy(&cache->shards[j]);
-            AGENTOS_FREE(cache->shards);
+            AGENTRT_FREE(cache->shards);
             if (cache->cache_name)
-                AGENTOS_FREE(cache->cache_name);
-            AGENTOS_FREE(cache);
+                AGENTRT_FREE(cache->cache_name);
+            AGENTRT_FREE(cache);
             return NULL;
         }
     }
@@ -168,11 +168,11 @@ void lru_cache_destroy(lru_cache_t *cache)
     {
         shard_destroy(&cache->shards[i]);
     }
-    AGENTOS_FREE(cache->shards);
+    AGENTRT_FREE(cache->shards);
 
     if (cache->cache_name)
-        AGENTOS_FREE(cache->cache_name);
-    AGENTOS_FREE(cache);
+        AGENTRT_FREE(cache->cache_name);
+    AGENTRT_FREE(cache);
 }
 
 /* === O14: 选择分片 === */
@@ -189,7 +189,7 @@ void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
     uint32_t           si    = shard_index(cache, key);
     lru_cache_shard_t *shard = &cache->shards[si];
 
-    agentos_mutex_lock(shard->lock);
+    agentrt_mutex_lock(shard->lock);
 
     uint64_t       hash  = hash_string(key);
     size_t         index = hash % shard->hash_table_size;
@@ -232,13 +232,13 @@ void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
                 shard->entry_count--;
 
                 if (expired->key)
-                    AGENTOS_FREE(expired->key);
+                    AGENTRT_FREE(expired->key);
                 if (expired->value)
-                    AGENTOS_FREE(expired->value);
-                AGENTOS_FREE(expired);
+                    AGENTRT_FREE(expired->value);
+                AGENTRT_FREE(expired);
 
                 shard->miss_count++;
-                agentos_mutex_unlock(shard->lock);
+                agentrt_mutex_unlock(shard->lock);
                 return NULL;
             }
 
@@ -266,26 +266,26 @@ void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
             if (out_size)
                 *out_size = entry->value_size;
             void *result = entry->value;
-            agentos_mutex_unlock(shard->lock);
+            agentrt_mutex_unlock(shard->lock);
             return result;
         }
         entry = entry->hash_next;
     }
 
     shard->miss_count++;
-    agentos_mutex_unlock(shard->lock);
+    agentrt_mutex_unlock(shard->lock);
     return NULL;
 }
 
 int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t size, uint32_t ttl_seconds)
 {
     if (!cache || !key || !value)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     uint32_t           si    = shard_index(cache, key);
     lru_cache_shard_t *shard = &cache->shards[si];
 
-    agentos_mutex_lock(shard->lock);
+    agentrt_mutex_lock(shard->lock);
 
     uint64_t shard_max = cache->max_size / cache->num_shards;
     while (shard->current_size + size > shard_max && shard->tail)
@@ -303,17 +303,17 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
         if (strcmp(entry->key, key) == 0)
         {
             if (entry->value)
-                AGENTOS_FREE(entry->value);
+                AGENTRT_FREE(entry->value);
             if (entry->value_size <= shard->current_size)
                 shard->current_size -= entry->value_size;
 
-            entry->value = AGENTOS_MALLOC(size);
+            entry->value = AGENTRT_MALLOC(size);
             if (!entry->value)
             {
-                agentos_mutex_unlock(shard->lock);
-                return AGENTOS_EINVAL;
+                agentrt_mutex_unlock(shard->lock);
+                return AGENTRT_EINVAL;
             }
-            AGENTOS_MEMCPY_SAFE(entry->value, value, size, size);
+            AGENTRT_MEMCPY_SAFE(entry->value, value, size, size);
             entry->value_size = size;
             shard->current_size += size;
             entry->access_count++;
@@ -340,37 +340,37 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
                 shard->head = entry;
             }
 
-            agentos_mutex_unlock(shard->lock);
+            agentrt_mutex_unlock(shard->lock);
             return 0;
         }
         entry = entry->hash_next;
     }
 
     /* 新建条目 */
-    cache_entry_t *new_entry = (cache_entry_t *)AGENTOS_CALLOC(1, sizeof(cache_entry_t));
+    cache_entry_t *new_entry = (cache_entry_t *)AGENTRT_CALLOC(1, sizeof(cache_entry_t));
     if (!new_entry)
     {
-        agentos_mutex_unlock(shard->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(shard->lock);
+        return AGENTRT_EINVAL;
     }
 
-    new_entry->key = AGENTOS_STRDUP(key);
+    new_entry->key = AGENTRT_STRDUP(key);
     if (!new_entry->key)
     {
-        AGENTOS_FREE(new_entry);
-        agentos_mutex_unlock(shard->lock);
-        return AGENTOS_EINVAL;
+        AGENTRT_FREE(new_entry);
+        agentrt_mutex_unlock(shard->lock);
+        return AGENTRT_EINVAL;
     }
-    new_entry->value = AGENTOS_MALLOC(size);
+    new_entry->value = AGENTRT_MALLOC(size);
     if (!new_entry->value)
     {
-        AGENTOS_FREE(new_entry->key);
-        AGENTOS_FREE(new_entry);
-        agentos_mutex_unlock(shard->lock);
-        return AGENTOS_EINVAL;
+        AGENTRT_FREE(new_entry->key);
+        AGENTRT_FREE(new_entry);
+        agentrt_mutex_unlock(shard->lock);
+        return AGENTRT_EINVAL;
     }
 
-    AGENTOS_MEMCPY_SAFE(new_entry->value, value, size, size);
+    AGENTRT_MEMCPY_SAFE(new_entry->value, value, size, size);
     new_entry->value_size     = size;
     new_entry->create_time_ns = get_timestamp_ns();
     new_entry->last_access_ns = new_entry->create_time_ns;
@@ -395,19 +395,19 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
     shard->current_size += size;
     shard->entry_count++;
 
-    agentos_mutex_unlock(shard->lock);
+    agentrt_mutex_unlock(shard->lock);
     return 0;
 }
 
 int lru_cache_remove(lru_cache_t *cache, const char *key)
 {
     if (!cache || !key)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     uint32_t           si    = shard_index(cache, key);
     lru_cache_shard_t *shard = &cache->shards[si];
 
-    agentos_mutex_lock(shard->lock);
+    agentrt_mutex_lock(shard->lock);
 
     uint64_t hash  = hash_string(key);
     size_t   index = hash % shard->hash_table_size;
@@ -433,19 +433,19 @@ int lru_cache_remove(lru_cache_t *cache, const char *key)
             shard->entry_count--;
 
             if (entry->key)
-                AGENTOS_FREE(entry->key);
+                AGENTRT_FREE(entry->key);
             if (entry->value)
-                AGENTOS_FREE(entry->value);
-            AGENTOS_FREE(entry);
+                AGENTRT_FREE(entry->value);
+            AGENTRT_FREE(entry);
 
-            agentos_mutex_unlock(shard->lock);
+            agentrt_mutex_unlock(shard->lock);
             return 0;
         }
         pp = &(*pp)->hash_next;
     }
 
-    agentos_mutex_unlock(shard->lock);
-    return AGENTOS_EINVAL;
+    agentrt_mutex_unlock(shard->lock);
+    return AGENTRT_EINVAL;
 }
 
 void lru_cache_clear(lru_cache_t *cache)
@@ -456,27 +456,27 @@ void lru_cache_clear(lru_cache_t *cache)
     for (uint32_t i = 0; i < cache->num_shards; i++)
     {
         lru_cache_shard_t *shard = &cache->shards[i];
-        agentos_mutex_lock(shard->lock);
+        agentrt_mutex_lock(shard->lock);
 
         cache_entry_t *entry = shard->head;
         while (entry)
         {
             cache_entry_t *next = entry->next;
             if (entry->key)
-                AGENTOS_FREE(entry->key);
+                AGENTRT_FREE(entry->key);
             if (entry->value)
-                AGENTOS_FREE(entry->value);
-            AGENTOS_FREE(entry);
+                AGENTRT_FREE(entry->value);
+            AGENTRT_FREE(entry);
             entry = next;
         }
 
-        AGENTOS_MEMSET(shard->hash_table, 0, shard->hash_table_size * sizeof(cache_entry_t *));
+        AGENTRT_MEMSET(shard->hash_table, 0, shard->hash_table_size * sizeof(cache_entry_t *));
         shard->head         = NULL;
         shard->tail         = NULL;
         shard->current_size = 0;
         shard->entry_count  = 0;
 
-        agentos_mutex_unlock(shard->lock);
+        agentrt_mutex_unlock(shard->lock);
     }
 }
 

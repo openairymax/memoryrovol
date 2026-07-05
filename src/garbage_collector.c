@@ -50,7 +50,7 @@ struct garbage_collector
 
     gc_pool_tracker_t *pools;
 
-    agentos_mutex_t *lock;
+    agentrt_mutex_t *lock;
     uint64_t         alloc_count_since_gc;
     uint64_t         last_time_gc_ns;
     int              collecting;
@@ -67,16 +67,16 @@ static const gc_config_t gc_default_config = {.young_pressure_threshold = 0.75,
 
 garbage_collector_t *gc_create(const gc_config_t *config)
 {
-    garbage_collector_t *gc = (garbage_collector_t *) AGENTOS_CALLOC(1, sizeof(garbage_collector_t));
+    garbage_collector_t *gc = (garbage_collector_t *) AGENTRT_CALLOC(1, sizeof(garbage_collector_t));
     if (!gc)
         return NULL;
 
     gc->config = config ? *config : gc_default_config;
-    AGENTOS_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
-    gc->lock = agentos_mutex_create();
+    AGENTRT_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
+    gc->lock = agentrt_mutex_create();
     if (!gc->lock)
     {
-        AGENTOS_FREE(gc);
+        AGENTRT_FREE(gc);
         return NULL;
     }
 
@@ -105,7 +105,7 @@ void gc_destroy(garbage_collector_t *gc)
     if (!gc)
         return;
 
-    agentos_mutex_lock(gc->lock);
+    agentrt_mutex_lock(gc->lock);
 
     for (int gen = 0; gen < GC_GEN_COUNT; gen++)
     {
@@ -117,7 +117,7 @@ void gc_destroy(garbage_collector_t *gc)
             {
                 obj->finalizer(obj->user_data);
             }
-            AGENTOS_FREE(obj);
+            AGENTRT_FREE(obj);
             obj = next;
         }
     }
@@ -126,7 +126,7 @@ void gc_destroy(garbage_collector_t *gc)
     while (root)
     {
         gc_root_t *next = root->next;
-        AGENTOS_FREE(root);
+        AGENTRT_FREE(root);
         root = next;
     }
 
@@ -134,7 +134,7 @@ void gc_destroy(garbage_collector_t *gc)
     while (wr)
     {
         gc_weak_ref_t *next = wr->next;
-        AGENTOS_FREE(wr);
+        AGENTRT_FREE(wr);
         wr = next;
     }
 
@@ -142,13 +142,13 @@ void gc_destroy(garbage_collector_t *gc)
     while (pt)
     {
         gc_pool_tracker_t *next = pt->next;
-        AGENTOS_FREE(pt);
+        AGENTRT_FREE(pt);
         pt = next;
     }
 
-    agentos_mutex_unlock(gc->lock);
-    agentos_mutex_free(gc->lock);
-    AGENTOS_FREE(gc);
+    agentrt_mutex_unlock(gc->lock);
+    agentrt_mutex_free(gc->lock);
+    AGENTRT_FREE(gc);
 }
 
 static gc_object_header_t *gc_lookup(garbage_collector_t *gc, void *ptr)
@@ -171,52 +171,52 @@ static gc_object_header_t *gc_lookup(garbage_collector_t *gc, void *ptr)
 int gc_retain(garbage_collector_t *gc, void *ptr)
 {
     if (!gc || !ptr)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
     gc_object_header_t *hdr = gc_lookup(gc, ptr);
     if (!hdr || hdr->magic != GC_MAGIC_ALIVE)
     {
-        agentos_mutex_unlock(gc->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(gc->lock);
+        return AGENTRT_EINVAL;
     }
     hdr->ref_count++;
     hdr->last_access_ns = gc_time_ns();
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return (int) hdr->ref_count;
 }
 
 int gc_release(garbage_collector_t *gc, void *ptr)
 {
     if (!gc || !ptr)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
     gc_object_header_t *hdr = gc_lookup(gc, ptr);
     if (!hdr || hdr->magic != GC_MAGIC_ALIVE)
     {
-        agentos_mutex_unlock(gc->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(gc->lock);
+        return AGENTRT_EINVAL;
     }
 
     if (hdr->ref_count > 0)
         hdr->ref_count--;
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return (int) hdr->ref_count;
 }
 
 int gc_add_root(garbage_collector_t *gc, void **root_loc, const char *name)
 {
     if (!gc || !root_loc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
     if (gc->root_count >= GC_MAX_ROOTS)
     {
-        agentos_mutex_unlock(gc->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(gc->lock);
+        return AGENTRT_EINVAL;
     }
 
     gc_root_t *existing = gc->roots;
@@ -224,17 +224,17 @@ int gc_add_root(garbage_collector_t *gc, void **root_loc, const char *name)
     {
         if (existing->location == root_loc)
         {
-            agentos_mutex_unlock(gc->lock);
+            agentrt_mutex_unlock(gc->lock);
             return 0;
         }
         existing = existing->next;
     }
 
-    gc_root_t *root = (gc_root_t *) AGENTOS_CALLOC(1, sizeof(gc_root_t));
+    gc_root_t *root = (gc_root_t *) AGENTRT_CALLOC(1, sizeof(gc_root_t));
     if (!root)
     {
-        agentos_mutex_unlock(gc->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(gc->lock);
+        return AGENTRT_EINVAL;
     }
 
     root->location = root_loc;
@@ -243,15 +243,15 @@ int gc_add_root(garbage_collector_t *gc, void **root_loc, const char *name)
     gc->roots      = root;
     gc->root_count++;
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return 0;
 }
 
 int gc_remove_root(garbage_collector_t *gc, void **root_loc)
 {
     if (!gc || !root_loc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
     gc_root_t **pp = &gc->roots;
     while (*pp)
@@ -260,16 +260,16 @@ int gc_remove_root(garbage_collector_t *gc, void **root_loc)
         {
             gc_root_t *doomed = *pp;
             *pp               = doomed->next;
-            AGENTOS_FREE(doomed);
+            AGENTRT_FREE(doomed);
             gc->root_count--;
-            agentos_mutex_unlock(gc->lock);
+            agentrt_mutex_unlock(gc->lock);
             return 0;
         }
         pp = &(*pp)->next;
     }
 
-    agentos_mutex_unlock(gc->lock);
-    return AGENTOS_EINVAL;
+    agentrt_mutex_unlock(gc->lock);
+    return AGENTRT_EINVAL;
 }
 
 size_t gc_get_root_count(garbage_collector_t *gc)
@@ -283,7 +283,7 @@ gc_weak_ref_t *gc_add_weak_ref(garbage_collector_t *gc, void *target, void **slo
 {
     if (!gc || !target || !slot)
         return NULL;
-    agentos_mutex_lock(gc->lock);
+    agentrt_mutex_lock(gc->lock);
 
     gc_object_header_t *hdr = gc_lookup(gc, target);
     if (hdr && hdr->magic == GC_MAGIC_ALIVE)
@@ -291,10 +291,10 @@ gc_weak_ref_t *gc_add_weak_ref(garbage_collector_t *gc, void *target, void **slo
         hdr->weak_ref_count++;
     }
 
-    gc_weak_ref_t *wref = (gc_weak_ref_t *) AGENTOS_CALLOC(1, sizeof(gc_weak_ref_t));
+    gc_weak_ref_t *wref = (gc_weak_ref_t *) AGENTRT_CALLOC(1, sizeof(gc_weak_ref_t));
     if (!wref)
     {
-        agentos_mutex_unlock(gc->lock);
+        agentrt_mutex_unlock(gc->lock);
         return NULL;
     }
 
@@ -303,7 +303,7 @@ gc_weak_ref_t *gc_add_weak_ref(garbage_collector_t *gc, void *target, void **slo
     wref->next    = gc->weak_refs;
     gc->weak_refs = wref;
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return wref;
 }
 
@@ -311,7 +311,7 @@ void gc_remove_weak_ref(garbage_collector_t *gc, gc_weak_ref_t *wref)
 {
     if (!gc || !wref)
         return;
-    agentos_mutex_lock(gc->lock);
+    agentrt_mutex_lock(gc->lock);
 
     gc_object_header_t *hdr = gc_lookup(gc, wref->target);
     if (hdr && hdr->magic == GC_MAGIC_ALIVE && hdr->weak_ref_count > 0)
@@ -329,9 +329,9 @@ void gc_remove_weak_ref(garbage_collector_t *gc, gc_weak_ref_t *wref)
         }
         pp = &(*pp)->next;
     }
-    AGENTOS_FREE(wref);
+    AGENTRT_FREE(wref);
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
 }
 
 void *gc_resolve_weak_ref(gc_weak_ref_t *wref)
@@ -416,7 +416,7 @@ static uint64_t gc_sweep_generation(garbage_collector_t *gc, int gen)
             }
 
             obj->magic = GC_MAGIC_COLLECTED;
-            AGENTOS_FREE(obj);
+            AGENTRT_FREE(obj);
 
             gc->live_count[gen]--;
         }
@@ -464,7 +464,7 @@ static int gc_run_collect(garbage_collector_t *gc, int target_gen, gc_trigger_t 
     (void)target_gen;
     (void)trigger;
     if (!gc || gc->collecting)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     gc->collecting = 1;
 
     uint64_t t_start = gc_time_ns();
@@ -536,30 +536,30 @@ static int gc_run_collect(garbage_collector_t *gc, int target_gen, gc_trigger_t 
 int gc_collect(garbage_collector_t *gc, gc_trigger_t trigger)
 {
     if (!gc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
     int ret = gc_run_collect(gc, -1, trigger);
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return ret;
 }
 
 int gc_collect_young(garbage_collector_t *gc)
 {
     if (!gc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
     int ret = gc_run_collect(gc, GC_GEN_YOUNG, GC_TRIGGER_TIME);
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return ret;
 }
 
 int gc_collect_old(garbage_collector_t *gc)
 {
     if (!gc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
     int ret = gc_run_collect(gc, GC_GEN_OLD, GC_TRIGGER_TIME);
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return ret;
 }
 
@@ -573,11 +573,11 @@ const gc_stats_t *gc_get_stats(garbage_collector_t *gc)
 int gc_reset_stats(garbage_collector_t *gc)
 {
     if (!gc)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
-    AGENTOS_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
+    AGENTRT_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
     gc->last_time_gc_ns = gc_time_ns();
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return 0;
 }
 
@@ -586,10 +586,10 @@ uint64_t gc_get_live_bytes(garbage_collector_t *gc)
     if (!gc)
         return 0;
     uint64_t total = 0;
-    agentos_mutex_lock(gc->lock);
+    agentrt_mutex_lock(gc->lock);
     for (int i = 0; i < GC_GEN_COUNT; i++)
         total += gc->live_bytes[i];
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return total;
 }
 
@@ -598,7 +598,7 @@ uint64_t gc_get_total_bytes(garbage_collector_t *gc)
     if (!gc)
         return 0;
     uint64_t total = 0;
-    agentos_mutex_lock(gc->lock);
+    agentrt_mutex_lock(gc->lock);
 
     gc_pool_tracker_t *pt = gc->pools;
     while (pt)
@@ -610,7 +610,7 @@ uint64_t gc_get_total_bytes(garbage_collector_t *gc)
     for (int i = 0; i < GC_GEN_COUNT; i++)
         total += gc->live_bytes[i];
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return total;
 }
 
@@ -642,14 +642,14 @@ int gc_register_pool(garbage_collector_t *gc,
                      uint64_t (*pool_total_fn)(void *))
 {
     if (!gc || !pool)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
-    gc_pool_tracker_t *pt = (gc_pool_tracker_t *) AGENTOS_CALLOC(1, sizeof(gc_pool_tracker_t));
+    gc_pool_tracker_t *pt = (gc_pool_tracker_t *) AGENTRT_CALLOC(1, sizeof(gc_pool_tracker_t));
     if (!pt)
     {
-        agentos_mutex_unlock(gc->lock);
-        return AGENTOS_EINVAL;
+        agentrt_mutex_unlock(gc->lock);
+        return AGENTRT_EINVAL;
     }
 
     pt->pool     = pool;
@@ -658,15 +658,15 @@ int gc_register_pool(garbage_collector_t *gc,
     pt->next     = gc->pools;
     gc->pools    = pt;
 
-    agentos_mutex_unlock(gc->lock);
+    agentrt_mutex_unlock(gc->lock);
     return 0;
 }
 
 int gc_unregister_pool(garbage_collector_t *gc, void *pool)
 {
     if (!gc || !pool)
-        return AGENTOS_EINVAL;
-    agentos_mutex_lock(gc->lock);
+        return AGENTRT_EINVAL;
+    agentrt_mutex_lock(gc->lock);
 
     gc_pool_tracker_t **pp = &gc->pools;
     while (*pp)
@@ -675,13 +675,13 @@ int gc_unregister_pool(garbage_collector_t *gc, void *pool)
         {
             gc_pool_tracker_t *doomed = *pp;
             *pp                       = doomed->next;
-            AGENTOS_FREE(doomed);
-            agentos_mutex_unlock(gc->lock);
+            AGENTRT_FREE(doomed);
+            agentrt_mutex_unlock(gc->lock);
             return 0;
         }
         pp = &(*pp)->next;
     }
 
-    agentos_mutex_unlock(gc->lock);
-    return AGENTOS_EINVAL;
+    agentrt_mutex_unlock(gc->lock);
+    return AGENTRT_EINVAL;
 }

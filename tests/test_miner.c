@@ -54,9 +54,9 @@ TEST(basic_two_clusters)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 10, 0,
+    agentrt_error_t rc = miner_discover_patterns(labels, 10, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)2);
 
@@ -75,9 +75,9 @@ TEST(topk_truncation)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 10, 2,
+    agentrt_error_t rc = miner_discover_patterns(labels, 10, 2,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)2);
 
@@ -94,9 +94,9 @@ TEST(single_cluster_all_same)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 5, 0,
+    agentrt_error_t rc = miner_discover_patterns(labels, 5, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)1);
 
@@ -112,15 +112,15 @@ TEST(null_params_reject)
     miner_pattern_info_t *patterns = NULL;
     size_t               count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(NULL, 3, 0,
+    agentrt_error_t rc = miner_discover_patterns(NULL, 3, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 
     rc = miner_discover_patterns(labels, 3, 0, NULL, &count);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 
     rc = miner_discover_patterns(labels, 3, 0, &patterns, NULL);
-    ASSERT_EQ(rc, AGENTOS_EINVAL);
+    ASSERT_EQ(rc, AGENTRT_EINVAL);
 }
 
 TEST(descending_order)
@@ -131,9 +131,9 @@ TEST(descending_order)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 20, 0,
+    agentrt_error_t rc = miner_discover_patterns(labels, 20, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)4);
 
@@ -156,9 +156,9 @@ TEST(topk_greater_than_count)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 5, 100,
+    agentrt_error_t rc = miner_discover_patterns(labels, 5, 100,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)2);
 
@@ -172,9 +172,9 @@ TEST(negative_labels_ignored)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 10, 0,
+    agentrt_error_t rc = miner_discover_patterns(labels, 10, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)2);
 
@@ -192,9 +192,9 @@ TEST(topk_zero_returns_all)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentos_error_t rc = miner_discover_patterns(labels, 20, 0,
+    agentrt_error_t rc = miner_discover_patterns(labels, 20, 0,
                                                   &patterns, &count);
-    ASSERT_EQ(rc, AGENTOS_SUCCESS);
+    ASSERT_EQ(rc, AGENTRT_SUCCESS);
     ASSERT_NOT_NULL(patterns);
     ASSERT_EQ(count, (size_t)4);
 

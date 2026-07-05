@@ -18,43 +18,43 @@
 #include <math.h>
 #include <string.h>
 
-agentos_error_t agentos_pattern_validator_create(const void                   *manager __attribute__((unused)),
-                                                 agentos_pattern_validator_t **out_validator)
+agentrt_error_t agentrt_pattern_validator_create(const void                   *manager __attribute__((unused)),
+                                                 agentrt_pattern_validator_t **out_validator)
 {
 
     if (!out_validator)
-        return AGENTOS_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L4_PATTERN))
-        return AGENTOS_ELICENSE;
-    agentos_pattern_validator_t *val =
-        (agentos_pattern_validator_t *) AGENTOS_CALLOC(1, sizeof(agentos_pattern_validator_t));
+        return AGENTRT_EINVAL;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
+        return AGENTRT_ELICENSE;
+    agentrt_pattern_validator_t *val =
+        (agentrt_pattern_validator_t *) AGENTRT_CALLOC(1, sizeof(agentrt_pattern_validator_t));
     if (!val)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
     val->min_confidence = 0.5;
     val->min_support    = 3;
-    val->lock           = agentos_mutex_create();
+    val->lock           = agentrt_mutex_create();
     if (!val->lock)
     {
-        AGENTOS_FREE(val);
-        return AGENTOS_ENOMEM;
+        AGENTRT_FREE(val);
+        return AGENTRT_ENOMEM;
     }
 
     *out_validator = val;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_pattern_validator_destroy(agentos_pattern_validator_t *validator)
+void agentrt_pattern_validator_destroy(agentrt_pattern_validator_t *validator)
 {
     if (!validator)
         return;
     if (validator->lock)
-        agentos_mutex_free(validator->lock);
-    AGENTOS_FREE(validator);
+        agentrt_mutex_free(validator->lock);
+    AGENTRT_FREE(validator);
 }
 
-agentos_error_t agentos_pattern_validator_validate(agentos_pattern_validator_t *validator,
-                                                   const agentos_pattern_t     *pattern,
+agentrt_error_t agentrt_pattern_validator_validate(agentrt_pattern_validator_t *validator,
+                                                   const agentrt_pattern_t     *pattern,
                                                    const float                 *test_vectors,
                                                    size_t                       test_count,
                                                    int                         *out_valid,
@@ -62,7 +62,7 @@ agentos_error_t agentos_pattern_validator_validate(agentos_pattern_validator_t *
 {
 
     if (!validator || !pattern || !out_valid)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     int   valid      = 1;
     float confidence = pattern->confidence;
@@ -95,5 +95,5 @@ agentos_error_t agentos_pattern_validator_validate(agentos_pattern_validator_t *
     *out_valid = valid;
     if (out_confidence)
         *out_confidence = confidence;
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

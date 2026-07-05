@@ -97,14 +97,14 @@ jobs:
       - name: BAN-60 Stub/Fake Implementation Scan
         run: |
           echo "=== BAN-60: No stub functions returning SUCCESS with NULL ==="
-          grep -rn 'return.*AGENTOS_SUCCESS\|return 0' --include='*.c' src/ | \
+          grep -rn 'return.*AGENTRT_SUCCESS\|return 0' --include='*.c' src/ | \
             grep -i 'null\|empty\|stub' && \
             echo "::error::Found stub returning SUCCESS (BAN-60)" || \
             echo "  [OK] No stub/fake implementations"
 
           echo ""
           echo "=== BAN-18: No ENOSYS stubs in PRO code ==="
-          grep -rn 'return.*AGENTOS_ENOSYS\|return.*ENOSYS' --include='*.c' src/ | \
+          grep -rn 'return.*AGENTRT_ENOSYS\|return.*ENOSYS' --include='*.c' src/ | \
             grep -v '#ifdef\|#ifndef\|MEMORYROVOL_OSS\|_oss_' && \
             echo "::warning::ENOSYS stubs found in non-OSS code (BAN-18)" || \
             echo "  [OK] No ENOSYS stubs in PRO code"
@@ -167,7 +167,7 @@ jobs:
           for header in include/layer3_structure.h include/layer4_pattern.h \
                         include/forgetting.h include/llm_client.h; do
             if [ -f "$header" ]; then
-              DECLARED=$(grep -c 'agentos_.*(' "$header" 2>/dev/null || echo "0")
+              DECLARED=$(grep -c 'agentrt_.*(' "$header" 2>/dev/null || echo "0")
               echo "  $header: $DECLARED function declarations"
             fi
           done
@@ -191,7 +191,7 @@ jobs:
           FAIL=0
           for func in malloc free realloc calloc; do
             COUNT=$(grep -rn "\b${func}\b" src/ include/ --include='*.c' --include='*.h' \
-              2>/dev/null | grep -v '/test/' | grep -v 'AGENTOS_' | \
+              2>/dev/null | grep -v '/test/' | grep -v 'AGENTRT_' | \
               grep -v 'MEMORYROVOL_' | wc -l) || true
             if [ "$COUNT" -gt 0 ]; then
               echo "::error::BAN-MR02: $COUNT raw $func() calls"

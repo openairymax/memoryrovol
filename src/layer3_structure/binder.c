@@ -42,15 +42,15 @@ static float binder_rand_normal(void)
  * 等效于Haar测度下的随机正交矩阵。
  *
  * @param binder Binder实例（须已设置dimension且Q字段为NULL）
- * @return AGENTOS_SUCCESS 成功初始化
+ * @return AGENTRT_SUCCESS 成功初始化
  */
-agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
+agentrt_error_t agentrt_binder_init_random_Q(agentrt_binder_t *binder)
 {
     if (!binder || binder->dimension == 0)
     {
-        AGENTOS_LOG_ERROR("agentos_binder_init_random_Q: invalid parameter (binder=%p, dimension=%u)",
+        AGENTRT_LOG_ERROR("agentrt_binder_init_random_Q: invalid parameter (binder=%p, dimension=%u)",
                           (void*)binder, binder ? binder->dimension : 0);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
 
     uint32_t dim = binder->dimension;
@@ -58,7 +58,7 @@ agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
 
     /* 释放旧的Q（如果有） */
     if (binder->Q)
-        AGENTOS_FREE(binder->Q);
+        AGENTRT_FREE(binder->Q);
 
     /* === O3: Modified Gram-Schmidt with Reorthogonalization (MGSR) ===
      * 步骤1: 生成随机高斯矩阵
@@ -68,11 +68,11 @@ agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
      *         MGSR 产生的正交矩阵在 ||Q^T Q - I|| 上比纯 MGS 好 1-2 个数量级。
      *
      * 参考: Giraud et al., Numer. Math. 2005; Björck, SIAM 1994 */
-    float *Q = (float *) AGENTOS_MALLOC(sz * sizeof(float));
+    float *Q = (float *) AGENTRT_MALLOC(sz * sizeof(float));
     if (!Q)
     {
-        AGENTOS_LOG_ERROR("agentos_binder_init_random_Q: failed to allocate Q matrix (dim=%u, size=%zu)", dim, sz);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_binder_init_random_Q: failed to allocate Q matrix (dim=%u, size=%zu)", dim, sz);
+        return AGENTRT_ENOMEM;
     }
 
     binder_rand_state = (uint32_t)(time(NULL) ^ (uintptr_t)binder);
@@ -152,20 +152,20 @@ agentos_error_t agentos_binder_init_random_Q(agentos_binder_t *binder)
 
     if (ortho_error > 1e-3)
     {
-        AGENTOS_LOG_WARN("Binder Q orthogonality quality suboptimal: ||Q^T Q - I||_F / dim = %.6f "
+        AGENTRT_LOG_WARN("Binder Q orthogonality quality suboptimal: ||Q^T Q - I||_F / dim = %.6f "
                          "(threshold: 1e-3). Consider increasing reorthogonalization threshold.",
                          ortho_error);
     }
     else if (ortho_error > 1e-6)
     {
-        AGENTOS_LOG_INFO("Binder Q orthogonality acceptable: ||Q^T Q - I||_F / dim = %.6f", ortho_error);
+        AGENTRT_LOG_INFO("Binder Q orthogonality acceptable: ||Q^T Q - I||_F / dim = %.6f", ortho_error);
     }
     else
     {
-        AGENTOS_LOG_DEBUG("Binder Q orthogonality excellent: ||Q^T Q - I||_F / dim = %.6e", ortho_error);
+        AGENTRT_LOG_DEBUG("Binder Q orthogonality excellent: ||Q^T Q - I||_F / dim = %.6e", ortho_error);
     }
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
 typedef struct binder_config
@@ -176,25 +176,25 @@ typedef struct binder_config
 
 typedef struct binding_context
 {
-    agentos_knowledge_graph_t *kg;
+    agentrt_knowledge_graph_t *kg;
     binder_config_t            manager;
 } binding_context_t;
 
 static binding_context_t *g_binding_ctx = NULL;
 
-static agentos_error_t ensure_binding_context(void)
+static agentrt_error_t ensure_binding_context(void)
 {
     if (g_binding_ctx)
-        return AGENTOS_SUCCESS;
+        return AGENTRT_SUCCESS;
 
-    g_binding_ctx = (binding_context_t *) AGENTOS_CALLOC(1, sizeof(binding_context_t));
+    g_binding_ctx = (binding_context_t *) AGENTRT_CALLOC(1, sizeof(binding_context_t));
     if (!g_binding_ctx)
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
 
-    agentos_error_t err = agentos_knowledge_graph_create(&g_binding_ctx->kg);
-    if (err != AGENTOS_SUCCESS)
+    agentrt_error_t err = agentrt_knowledge_graph_create(&g_binding_ctx->kg);
+    if (err != AGENTRT_SUCCESS)
     {
-        AGENTOS_FREE(g_binding_ctx);
+        AGENTRT_FREE(g_binding_ctx);
         g_binding_ctx = NULL;
         return err;
     }
@@ -202,25 +202,25 @@ static agentos_error_t ensure_binding_context(void)
     g_binding_ctx->manager.similarity_threshold    = 0.7f;
     g_binding_ctx->manager.max_bindings_per_entity = 100;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_layer3_bind_entities(const char             *entity_a,
+agentrt_error_t agentrt_layer3_bind_entities(const char             *entity_a,
                                              const char             *entity_b,
-                                             agentos_relation_type_t relation_type,
+                                             agentrt_relation_type_t relation_type,
                                              float                   weight)
 {
     if (!entity_a || !entity_b)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
-    if (MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE) != AGENTOS_SUCCESS)
-        return AGENTOS_ELICENSE;
+    if (MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE) != AGENTRT_SUCCESS)
+        return AGENTRT_ELICENSE;
 
-    agentos_error_t err = ensure_binding_context();
-    if (err != AGENTOS_SUCCESS)
+    agentrt_error_t err = ensure_binding_context();
+    if (err != AGENTRT_SUCCESS)
         return err;
 
-    return agentos_knowledge_graph_add_relation(g_binding_ctx->kg, entity_a, entity_b, relation_type, weight);
+    return agentrt_knowledge_graph_add_relation(g_binding_ctx->kg, entity_a, entity_b, relation_type, weight);
 }
 
 /**
@@ -230,21 +230,21 @@ agentos_error_t agentos_layer3_bind_entities(const char             *entity_a,
  * 通过 Q 矩阵进行线性变换后输出结果矩阵。
  * 同时在知识图谱中建立实体间的绑定关系。
  */
-agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vectors, size_t count, float **out_result)
+agentrt_error_t agentrt_binder_bind(agentrt_binder_t *binder, const float **vectors, size_t count, float **out_result)
 {
 
     if (!binder || !vectors || count == 0 || !out_result)
     {
-        AGENTOS_LOG_ERROR("agentos_binder_bind: NULL/empty parameter (binder=%p, vectors=%p, count=%zu, out_result=%p)",
+        AGENTRT_LOG_ERROR("agentrt_binder_bind: NULL/empty parameter (binder=%p, vectors=%p, count=%zu, out_result=%p)",
                           (void*)binder, (void*)vectors, count, (void*)out_result);
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTOS_FEATURE_L3_STRUCTURE))
-        return AGENTOS_ELICENSE;
+    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
+        return AGENTRT_ELICENSE;
     if (binder->dimension == 0)
     {
-        AGENTOS_LOG_ERROR("agentos_binder_bind: binder dimension is 0");
-        return AGENTOS_EINVAL;
+        AGENTRT_LOG_ERROR("agentrt_binder_bind: binder dimension is 0");
+        return AGENTRT_EINVAL;
     }
 
     uint32_t dim         = binder->dimension;
@@ -254,18 +254,18 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
     SAFE_MALLOC_ARRAY(*out_result, result_size, sizeof(float));
     if (!*out_result)
     {
-        AGENTOS_LOG_ERROR("agentos_binder_bind: failed to allocate result (result_size=%zu)", result_size);
-        return AGENTOS_ENOMEM;
+        AGENTRT_LOG_ERROR("agentrt_binder_bind: failed to allocate result (result_size=%zu)", result_size);
+        return AGENTRT_ENOMEM;
     }
 
     /* === A5 FIX: 延迟初始化Q矩阵 ===
      * 如果bind_matrices已设置但Q为NULL，自动初始化随机正交Q矩阵 */
     if (binder->bind_matrices && !binder->Q)
     {
-        agentos_error_t qerr = agentos_binder_init_random_Q(binder);
-        if (qerr != AGENTOS_SUCCESS)
+        agentrt_error_t qerr = agentrt_binder_init_random_Q(binder);
+        if (qerr != AGENTRT_SUCCESS)
         {
-            AGENTOS_FREE(*out_result);
+            AGENTRT_FREE(*out_result);
             *out_result = NULL;
             return qerr;
         }
@@ -320,23 +320,23 @@ agentos_error_t agentos_binder_bind(agentos_binder_t *binder, const float **vect
             const float *v = vectors[i];
             if (!v)
                 continue;
-            AGENTOS_MEMCPY_SAFE((*out_result) + i * dim, v, dim * sizeof(float), dim * sizeof(float));
+            AGENTRT_MEMCPY_SAFE((*out_result) + i * dim, v, dim * sizeof(float), dim * sizeof(float));
         }
     }
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-void agentos_binder_cleanup(void)
+void agentrt_binder_cleanup(void)
 {
     if (!g_binding_ctx)
         return;
 
     if (g_binding_ctx->kg)
     {
-        agentos_knowledge_graph_destroy(g_binding_ctx->kg);
+        agentrt_knowledge_graph_destroy(g_binding_ctx->kg);
     }
 
-    AGENTOS_FREE(g_binding_ctx);
+    AGENTRT_FREE(g_binding_ctx);
     g_binding_ctx = NULL;
 }

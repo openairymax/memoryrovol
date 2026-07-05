@@ -8,7 +8,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentos_memory.h"
+#include "agentrt_memory.h"
 #include "forgetting.h"
 #include "layer1_raw.h"
 #include "license.h"
@@ -51,14 +51,14 @@ static int g_tests_failed = 0;
 
 /* ========== 辅助函数 ========== */
 
-static agentos_layer1_raw_t *create_test_l1(void)
+static agentrt_layer1_raw_t *create_test_l1(void)
 {
-    agentos_layer1_raw_t *l1  = NULL;
-    agentos_error_t       err = agentos_layer1_raw_create_async(NULL, 1024, 2, &l1);
-    return (err == AGENTOS_SUCCESS) ? l1 : NULL;
+    agentrt_layer1_raw_t *l1  = NULL;
+    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 1024, 2, &l1);
+    return (err == AGENTRT_SUCCESS) ? l1 : NULL;
 }
 
-static void add_test_records(agentos_layer1_raw_t *l1, int count)
+static void add_test_records(agentrt_layer1_raw_t *l1, int count)
 {
     for (int i = 0; i < count; i++)
     {
@@ -69,7 +69,7 @@ static void add_test_records(agentos_layer1_raw_t *l1, int count)
                  "Test memory record #%d for forgetting engine testing. "
                  "Contains sample content about machine learning and AI.",
                  i);
-        agentos_layer1_raw_write(l1, key, val, strlen(val));
+        agentrt_layer1_raw_write(l1, key, val, strlen(val));
     }
 }
 
@@ -80,23 +80,23 @@ static void add_test_records(agentos_layer1_raw_t *l1, int count)
  */
 int test_fg_create_destroy(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
-    agentos_forgetting_config_t config = {.strategy           = AGENTOS_FORGET_EBBINGHAUS,
+    agentrt_forgetting_config_t config = {.strategy           = AGENTRT_FORGET_EBBINGHAUS,
                                           .lambda             = 0.1,
                                           .threshold          = 0.15,
                                           .min_access         = 2,
                                           .check_interval_sec = 3600,
                                           .archive_path       = NULL};
 
-    agentos_forgetting_engine_t *engine = NULL;
-    agentos_error_t              err    = agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
-    TEST_ASSERT(err == AGENTOS_SUCCESS, "create should succeed");
+    agentrt_forgetting_engine_t *engine = NULL;
+    agentrt_error_t              err    = agentrt_forgetting_create(&config, l1, NULL, NULL, &engine);
+    TEST_ASSERT(err == AGENTRT_SUCCESS, "create should succeed");
     TEST_ASSERT(engine != NULL, "engine should not be NULL");
 
-    agentos_forgetting_destroy(engine);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_forgetting_destroy(engine);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_create_destroy");
     return 0;
 }
@@ -106,15 +106,15 @@ int test_fg_create_destroy(void)
  */
 int test_fg_create_default(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
 
-    agentos_forgetting_engine_t *engine = NULL;
-    agentos_error_t              err    = agentos_forgetting_create(NULL, l1, NULL, NULL, &engine);
-    TEST_ASSERT(err == AGENTOS_SUCCESS || engine != NULL, "create with default config should work");
+    agentrt_forgetting_engine_t *engine = NULL;
+    agentrt_error_t              err    = agentrt_forgetting_create(NULL, l1, NULL, NULL, &engine);
+    TEST_ASSERT(err == AGENTRT_SUCCESS || engine != NULL, "create with default config should work");
 
     if (engine)
-        agentos_forgetting_destroy(engine);
-    agentos_layer1_raw_destroy(l1);
+        agentrt_forgetting_destroy(engine);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_create_default");
     return 0;
 }
@@ -124,29 +124,29 @@ int test_fg_create_default(void)
  */
 int test_fg_prune(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
     add_test_records(l1, 20);
 
-    agentos_forgetting_config_t config = {.strategy           = AGENTOS_FORGET_EBBINGHAUS,
+    agentrt_forgetting_config_t config = {.strategy           = AGENTRT_FORGET_EBBINGHAUS,
                                           .lambda             = 0.5,
                                           .threshold          = 0.3,
                                           .min_access         = 1,
                                           .check_interval_sec = 60,
                                           .archive_path       = NULL};
 
-    agentos_forgetting_engine_t *engine = NULL;
-    agentos_error_t              c_err  = agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
-    TEST_ASSERT(c_err == AGENTOS_SUCCESS, "create engine for prune test");
+    agentrt_forgetting_engine_t *engine = NULL;
+    agentrt_error_t              c_err  = agentrt_forgetting_create(&config, l1, NULL, NULL, &engine);
+    TEST_ASSERT(c_err == AGENTRT_SUCCESS, "create engine for prune test");
 
     uint32_t        pruned = 0;
-    agentos_error_t p_err  = agentos_forgetting_prune(engine, &pruned);
-    TEST_ASSERT(p_err == AGENTOS_SUCCESS || p_err == AGENTOS_ELICENSE, "prune should succeed or license");
+    agentrt_error_t p_err  = agentrt_forgetting_prune(engine, &pruned);
+    TEST_ASSERT(p_err == AGENTRT_SUCCESS || p_err == AGENTRT_ELICENSE, "prune should succeed or license");
     printf("    (pruned=%u records, err=%d)\n", pruned, (int) p_err);
 
-    agentos_forgetting_destroy(engine);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_forgetting_destroy(engine);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_prune");
     return 0;
 }
@@ -156,25 +156,25 @@ int test_fg_prune(void)
  */
 int test_fg_get_weight(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
 
     const char *id = "weight_test_id";
-    agentos_layer1_raw_write(l1, id, "test content for weight check", 28);
+    agentrt_layer1_raw_write(l1, id, "test content for weight check", 28);
 
-    agentos_forgetting_config_t config = {.strategy           = AGENTOS_FORGET_EBBINGHAUS,
+    agentrt_forgetting_config_t config = {.strategy           = AGENTRT_FORGET_EBBINGHAUS,
                                           .lambda             = 0.05,
                                           .threshold          = 0.1,
                                           .min_access         = 1,
                                           .check_interval_sec = 300,
                                           .archive_path       = NULL};
 
-    agentos_forgetting_engine_t *engine = NULL;
-    agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
+    agentrt_forgetting_engine_t *engine = NULL;
+    agentrt_forgetting_create(&config, l1, NULL, NULL, &engine);
 
     float           weight = 0.0f;
-    agentos_error_t w_err  = agentos_forgetting_get_weight(engine, id, &weight);
+    agentrt_error_t w_err  = agentrt_forgetting_get_weight(engine, id, &weight);
 
-    if (w_err == AGENTOS_SUCCESS)
+    if (w_err == AGENTRT_SUCCESS)
     {
         TEST_ASSERT(weight >= 0.0f && weight <= 1.0f, "weight should be in [0, 1]");
         printf("    (weight=%.4f)\n", weight);
@@ -184,8 +184,8 @@ int test_fg_get_weight(void)
         printf("  NOTE: get_weight returned %d\n", w_err);
     }
 
-    agentos_forgetting_destroy(engine);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_forgetting_destroy(engine);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_get_weight");
     return 0;
 }
@@ -195,37 +195,37 @@ int test_fg_get_weight(void)
  */
 int test_fg_strategies(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
     add_test_records(l1, 10);
 
-    agentos_forget_strategy_t strategies[] = {
-        AGENTOS_FORGET_EBBINGHAUS, AGENTOS_FORGET_LINEAR, AGENTOS_FORGET_ACCESS_BASED};
+    agentrt_forget_strategy_t strategies[] = {
+        AGENTRT_FORGET_EBBINGHAUS, AGENTRT_FORGET_LINEAR, AGENTRT_FORGET_ACCESS_BASED};
 
     const char *strategy_names[] = {"Ebbinghaus", "Linear", "Access-Based"};
 
     for (size_t s = 0; s < sizeof(strategies) / sizeof(strategies[0]); s++)
     {
-        agentos_forgetting_config_t cfg = {.strategy           = strategies[s],
+        agentrt_forgetting_config_t cfg = {.strategy           = strategies[s],
                                            .lambda             = 0.1,
                                            .threshold          = 0.2,
                                            .min_access         = 1,
                                            .check_interval_sec = 100,
                                            .archive_path       = NULL};
 
-        agentos_forgetting_engine_t *eng = NULL;
-        agentos_error_t              err = agentos_forgetting_create(&cfg, l1, NULL, NULL, &eng);
-        TEST_ASSERT(err == AGENTOS_SUCCESS || eng != NULL, "each strategy should be creatable");
+        agentrt_forgetting_engine_t *eng = NULL;
+        agentrt_error_t              err = agentrt_forgetting_create(&cfg, l1, NULL, NULL, &eng);
+        TEST_ASSERT(err == AGENTRT_SUCCESS || eng != NULL, "each strategy should be creatable");
 
         if (eng)
         {
             uint32_t p = 0;
-            agentos_forgetting_prune(eng, &p);
-            agentos_forgetting_destroy(eng);
+            agentrt_forgetting_prune(eng, &p);
+            agentrt_forgetting_destroy(eng);
         }
         printf("    strategy[%s]: OK\n", strategy_names[s]);
     }
 
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_strategies");
     return 0;
 }
@@ -235,25 +235,25 @@ int test_fg_strategies(void)
  */
 int test_fg_invalid_params(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
 
-    agentos_forgetting_engine_t *eng = NULL;
+    agentrt_forgetting_engine_t *eng = NULL;
 
-    agentos_error_t e1 = agentos_forgetting_create(NULL, NULL, NULL, NULL, &eng);
-    TEST_ASSERT(e1 != AGENTOS_SUCCESS, "NULL layer1 should fail or handle gracefully");
+    agentrt_error_t e1 = agentrt_forgetting_create(NULL, NULL, NULL, NULL, &eng);
+    TEST_ASSERT(e1 != AGENTRT_SUCCESS, "NULL layer1 should fail or handle gracefully");
 
     uint32_t        pruned = 0;
-    agentos_error_t e2     = agentos_forgetting_prune(NULL, &pruned);
-    TEST_ASSERT(e2 != AGENTOS_SUCCESS, "prune NULL should fail");
+    agentrt_error_t e2     = agentrt_forgetting_prune(NULL, &pruned);
+    TEST_ASSERT(e2 != AGENTRT_SUCCESS, "prune NULL should fail");
 
     float           w  = 0;
-    agentos_error_t e3 = agentos_forgetting_get_weight(NULL, "id", &w);
-    TEST_ASSERT(e3 != AGENTOS_SUCCESS, "get_weight NULL should fail");
+    agentrt_error_t e3 = agentrt_forgetting_get_weight(NULL, "id", &w);
+    TEST_ASSERT(e3 != AGENTRT_SUCCESS, "get_weight NULL should fail");
 
-    agentos_forgetting_stop_auto(NULL);
-    agentos_forgetting_destroy(NULL);
+    agentrt_forgetting_stop_auto(NULL);
+    agentrt_forgetting_destroy(NULL);
 
-    agentos_layer1_raw_destroy(l1);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_invalid_params");
     return 0;
 }
@@ -263,30 +263,30 @@ int test_fg_invalid_params(void)
  */
 int test_fg_no_prune_high_threshold(void)
 {
-    agentos_layer1_raw_t *l1 = create_test_l1();
+    agentrt_layer1_raw_t *l1 = create_test_l1();
     add_test_records(l1, 10);
 
-    agentos_forgetting_config_t config = {.strategy           = AGENTOS_FORGET_EBBINGHAUS,
+    agentrt_forgetting_config_t config = {.strategy           = AGENTRT_FORGET_EBBINGHAUS,
                                           .lambda             = 0.001,
                                           .threshold          = 1.01,
                                           .min_access         = 1,
                                           .check_interval_sec = 9999,
                                           .archive_path       = NULL};
 
-    agentos_forgetting_engine_t *engine = NULL;
-    agentos_forgetting_create(&config, l1, NULL, NULL, &engine);
+    agentrt_forgetting_engine_t *engine = NULL;
+    agentrt_forgetting_create(&config, l1, NULL, NULL, &engine);
 
     uint32_t        pruned = 999;
-    agentos_error_t p_err  = agentos_forgetting_prune(engine, &pruned);
+    agentrt_error_t p_err  = agentrt_forgetting_prune(engine, &pruned);
 
-    TEST_ASSERT(p_err == AGENTOS_SUCCESS || p_err == AGENTOS_ELICENSE, "prune should succeed or license");
-    if (p_err == AGENTOS_SUCCESS)
+    TEST_ASSERT(p_err == AGENTRT_SUCCESS || p_err == AGENTRT_ELICENSE, "prune should succeed or license");
+    if (p_err == AGENTRT_SUCCESS)
     {
         TEST_ASSERT(pruned == 0, "high threshold should prune 0 records");
     }
 
-    agentos_forgetting_destroy(engine);
-    agentos_layer1_raw_destroy(l1);
+    agentrt_forgetting_destroy(engine);
+    agentrt_layer1_raw_destroy(l1);
     TEST_PASS("fg_no_prune_high_threshold");
     return 0;
 }
@@ -310,7 +310,7 @@ int test_fg_energy_weight_consistency(void)
     query[0] /= qn; query[1] /= qn; query[2] /= qn;
 
     /* 能量越低，记忆越稳定（与遗忘权重相反） */
-    float energy = agentos_energy_hopfield(query, patterns, 3, 3, 1.0f);
+    float energy = agentrt_energy_hopfield(query, patterns, 3, 3, 1.0f);
 
     /* 能量应为有限值 */
     TEST_ASSERT(isfinite(energy), "Energy should be finite");
@@ -335,7 +335,7 @@ int main(int argc, char **argv)
         printf("  WARN: memory_init failed\n");
     }
 
-    agentos_license_init(NULL);
+    agentrt_license_init(NULL);
 
     printf("\n========================================\n");
     printf("  MemoryRovol Forgetting Engine Unit Tests\n");

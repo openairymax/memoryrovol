@@ -8,7 +8,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentos.h"
+#include "agentrt.h"
 #include "layer4_pattern.h"
 
 #include "memory_compat.h"
@@ -17,39 +17,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-agentos_error_t agentos_persistence_save(const char *file,
+agentrt_error_t agentrt_persistence_save(const char *file,
                                          const void *data,
                                          size_t      len)
 {
     if (!file || !data || len == 0)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     FILE *fp = fopen(file, "wb");
     if (!fp)
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
 
     size_t written = fwrite(data, 1, len, fp);
     fclose(fp);
 
     if (written != len)
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }
 
-agentos_error_t agentos_persistence_load(const char  *file,
+agentrt_error_t agentrt_persistence_load(const char  *file,
                                          void       **out_data,
                                          size_t      *out_len)
 {
     if (!file || !out_data || !out_len)
-        return AGENTOS_EINVAL;
+        return AGENTRT_EINVAL;
 
     *out_data = NULL;
     *out_len  = 0;
 
     FILE *fp = fopen(file, "rb");
     if (!fp)
-        return AGENTOS_ENOENT;
+        return AGENTRT_ENOENT;
 
     fseek(fp, 0, SEEK_END);
     long fsize = ftell(fp);
@@ -58,15 +58,15 @@ agentos_error_t agentos_persistence_load(const char  *file,
     if (fsize <= 0)
     {
         fclose(fp);
-        return AGENTOS_EIO;
+        return AGENTRT_EIO;
     }
 
     size_t size = (size_t)fsize;
-    void  *buf  = AGENTOS_MALLOC(size);
+    void  *buf  = AGENTRT_MALLOC(size);
     if (!buf)
     {
         fclose(fp);
-        return AGENTOS_ENOMEM;
+        return AGENTRT_ENOMEM;
     }
 
     size_t nread = fread(buf, 1, size, fp);
@@ -74,12 +74,12 @@ agentos_error_t agentos_persistence_load(const char  *file,
 
     if (nread != size)
     {
-        AGENTOS_FREE(buf);
-        return AGENTOS_EIO;
+        AGENTRT_FREE(buf);
+        return AGENTRT_EIO;
     }
 
     *out_data = buf;
     *out_len  = size;
 
-    return AGENTOS_SUCCESS;
+    return AGENTRT_SUCCESS;
 }

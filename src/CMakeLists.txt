@@ -97,8 +97,8 @@ if(MEMORYROVOL_OSS)
         ${RETRIEVAL_SOURCES}
     )
 elseif(MEMORYROVOL_PRO_MODE)
-    add_library(agentos_memoryrovol STATIC IMPORTED)
-    set_target_properties(agentos_memoryrovol PROPERTIES
+    add_library(agentrt_memoryrovol STATIC IMPORTED)
+    set_target_properties(agentrt_memoryrovol PROPERTIES
         IMPORTED_LOCATION "${MEMORYROVOL_PRO_LIB}"
     )
     return()
@@ -116,26 +116,26 @@ else()
     )
 endif()
 
-add_library(agentos_memoryrovol STATIC ${MR_SOURCES})
+add_library(agentrt_memoryrovol STATIC ${MR_SOURCES})
 
 # 独立构建模式：编译 AgentRT 平台工具源文件
-if(NOT TARGET agentos_atoms)
-    # AGENTOS_INCLUDE_DIR 已在顶层 CMakeLists.txt 中正确设置
-    #（指向 AgentRT/agentos 或 AgentRT-stubs/agentos）
-    # 从 AGENTOS_INCLUDE_DIR 推导平台源文件路径
-    set(_PLATFORM_SRC_BASE "${AGENTOS_INCLUDE_DIR}")
-    set(AGENTOS_PLATFORM_SOURCES
+if(NOT TARGET agentrt_atoms)
+    # AGENTRT_INCLUDE_DIR 已在顶层 CMakeLists.txt 中正确设置
+    #（指向 AgentRT/agentrt 或 AgentRT-stubs/agentrt）
+    # 从 AGENTRT_INCLUDE_DIR 推导平台源文件路径
+    set(_PLATFORM_SRC_BASE "${AGENTRT_INCLUDE_DIR}")
+    set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
         logging_stub.c
     )
-    target_sources(agentos_memoryrovol PRIVATE ${AGENTOS_PLATFORM_SOURCES})
-    if(AGENTOS_COMPLIANCE_STRICT)
+    target_sources(agentrt_memoryrovol PRIVATE ${AGENTRT_PLATFORM_SOURCES})
+    if(AGENTRT_COMPLIANCE_STRICT)
         set_source_files_properties(
             ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
             ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
-            PROPERTIES COMPILE_DEFINITIONS "AGENTOS_COMPLIANCE_IMPL"
+            PROPERTIES COMPILE_DEFINITIONS "AGENTRT_COMPLIANCE_IMPL"
         )
     endif()
     # 对平台源文件放宽编译警告（第三方代码）
@@ -149,50 +149,50 @@ endif()
 
 # OSS 模式添加编译定义
 if(MEMORYROVOL_OSS)
-    target_compile_definitions(agentos_memoryrovol PUBLIC MEMORYROVOL_OSS)
+    target_compile_definitions(agentrt_memoryrovol PUBLIC MEMORYROVOL_OSS)
 endif()
 
-if(TARGET agentos_atoms)
-    target_link_libraries(agentos_memoryrovol PUBLIC agentos_atoms)
+if(TARGET agentrt_atoms)
+    target_link_libraries(agentrt_memoryrovol PUBLIC agentrt_atoms)
 endif()
 
-target_include_directories(agentos_memoryrovol PUBLIC
+target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/memory/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/logging/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/string/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/sync/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/types/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/error/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/io/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/security/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/compat/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/observability/include>
-     $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/execution/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cognition/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/cache/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/resource/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/ipc/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/network/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/utils/strategy/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/commons/platform/include>
-    $<BUILD_INTERFACE:${AGENTOS_INCLUDE_DIR}/daemon/common/include>
-    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}>
-    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory>
-    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/memory/src>
-    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/taskflow/include>
-    $<BUILD_INTERFACE:${AGENTOS_ATOMS_DIR}/corekern/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/memory/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/logging/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/string/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/sync/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/error/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/io/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/security/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/compat/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/observability/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/execution/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cognition/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cache/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/resource/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/ipc/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/network/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/strategy/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/platform/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/daemons/common/include>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/src>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/taskflow/include>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>
 )
 
-target_link_libraries(agentos_memoryrovol PRIVATE
-    $<TARGET_NAME_IF_EXISTS:agentos_core>
+target_link_libraries(agentrt_memoryrovol PRIVATE
+    $<TARGET_NAME_IF_EXISTS:agentrt_core>
     ${FAISS_LIBRARIES}
     ${LIBCURL_LIBRARIES}
     ${CJSON_LIBRARIES}
@@ -204,9 +204,9 @@ target_link_libraries(agentos_memoryrovol PRIVATE
 )
 
 if(OpenSSL_FOUND)
-    target_compile_definitions(agentos_memoryrovol PRIVATE AGENTOS_USE_OPENSSL)
+    target_compile_definitions(agentrt_memoryrovol PRIVATE AGENTRT_USE_OPENSSL)
 endif()
 
 if(USE_SENTENCE_TRANSFORMERS AND SENTENCE_TRANSFORMERS_FOUND)
-    target_link_libraries(agentos_memoryrovol ${SENTENCE_TRANSFORMERS_LIBRARIES})
+    target_link_libraries(agentrt_memoryrovol ${SENTENCE_TRANSFORMERS_LIBRARIES})
 endif()
