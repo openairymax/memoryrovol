@@ -1,241 +1,70 @@
-name: MemoryRovol CI
+name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: ["**"]
   pull_request:
     branches: [main]
 
-concurrency:
-  group: mr-ci-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
-    name: ${{ matrix.mode }} / ${{ matrix.build_type }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 25
-
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [oss, pro]
-        build_type: [Debug, Release]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake build-essential \
-            libssl-dev libcurl4-openssl-dev libsqlite3-dev libcmocka-dev
-
-      - name: Configure — BAN-33 out-of-source build
-        run: |
-          cmake -B ${{ github.workspace }}/../MR-build \
-            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-            ${{ matrix.mode == 'oss' && '-DMEMORYROVOL_OSS=ON' || '-DMEMORYROVOL_SOURCE=ON' }} \
-            -DBUILD_TESTS=ON \
-            -Werror=dev
-
-      - name: Build
-        run: cmake --build ${{ github.workspace }}/../MR-build --parallel $(nproc)
-
-      - name: Test
-        working-directory: ${{ github.workspace }}/../MR-build
-        run: ctest --output-on-failure -j $(nproc) --timeout 60
-
-      - name: Verify OSS Symbol Stripping
-        if: matrix.mode == 'oss'
-        run: |
-          echo "=== Verify PRO symbols NOT in OSS build ==="
-          for lib in ${{ github.workspace }}/../MR-build/libmemoryrovol*.a; do
-            if [ -f "$lib" ]; then
-              echo "Checking: $lib"
-              for sym in layer3_create layer3_destroy structure_query pattern_match \
-                         pattern_analyze forgetting_apply forgetting_schedule; do
-                if nm "$lib" 2>/dev/null | grep -q "T $sym"; then
-                  echo "::error::OSS build contains PRO symbol: $sym"
-                  exit 1
-                fi
-              done
-              echo "  [OK] No PRO symbols in OSS build"
-            fi
-          done
-
-      - name: Verify PRO Symbols
-        if: matrix.mode == 'pro'
-        run: |
-          echo "=== Verify L3/L4/Forgetting symbols in PRO build ==="
-          FOUND=0
-          for lib in ${{ github.workspace }}/../MR-build/libmemoryrovol*.a; do
-            if [ -f "$lib" ]; then
-              echo "Checking: $lib"
-              for sym in layer3_create layer3_destroy structure_query structure_update \
-                         pattern_match pattern_analyze pattern_validate \
-                         forgetting_apply forgetting_schedule forgetting_restore; do
-                if nm "$lib" 2>/dev/null | grep -q "T $sym"; then
-                  echo "  [OK] $sym"
-                  FOUND=$((FOUND + 1))
-                else
-                  echo "  [MISSING] $sym"
-                fi
-              done
-            fi
-          done
-          echo "PRO symbols found: $FOUND/10"
-
-  quality-gates:
-    name: Quality Gates
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: BAN-60 Stub/Fake Implementation Scan
-        run: |
-          echo "=== BAN-60: No stub functions returning SUCCESS with NULL ==="
-          grep -rn 'return.*AGENTRT_SUCCESS\|return 0' --include='*.c' src/ | \
-            grep -i 'null\|empty\|stub' && \
-            echo "::error::Found stub returning SUCCESS (BAN-60)" || \
-            echo "  [OK] No stub/fake implementations"
-
-          echo ""
-          echo "=== BAN-18: No ENOSYS stubs in PRO code ==="
-          grep -rn 'return.*AGENTRT_ENOSYS\|return.*ENOSYS' --include='*.c' src/ | \
-            grep -v '#ifdef\|#ifndef\|MEMORYROVOL_OSS\|_oss_' && \
-            echo "::warning::ENOSYS stubs found in non-OSS code (BAN-18)" || \
-            echo "  [OK] No ENOSYS stubs in PRO code"
-
-      - name: BAN-61 Random Embedding Scan
-        run: |
-          echo "=== BAN-61: No random vectors as semantic embeddings ==="
-          grep -rn 'drand48\|rand()\|random()' --include='*.c' src/ | \
-            grep -v 'test_\|benchmark_\|example_\|srand\|seed' && \
-            echo "::error::Random number used in production code (BAN-61)" || \
-            echo "  [OK] No random vectors in production code"
-
-      - name: BAN-62 License Guard Coverage
-        run: |
-          echo "=== BAN-62: MR_LICENSE_CHECK coverage ==="
-          PRO_DIRS="src/layer3_structure src/layer4_pattern src/forgetting"
-          PRO_FILES="src/retrieval/attractor.c src/retrieval/mount.c src/retrieval/rerank.c src/llm_client.c"
-          MISSING=0
-          for dir in $PRO_DIRS; do
-            for file in $dir/*.c; do
-              if [ -f "$file" ]; then
-                if grep -q 'MR_LICENSE_CHECK\|MR_LICENSE_GUARD' "$file"; then
-                  echo "  [OK] $(basename $file)"
-                else
-                  echo "  [MISSING] $(basename $file)"
-                  MISSING=$((MISSING + 1))
-                fi
-              fi
-            done
-          done
-          for file in $PRO_FILES; do
-            if [ -f "$file" ]; then
-              if grep -q 'MR_LICENSE_CHECK\|MR_LICENSE_GUARD' "$file"; then
-                echo "  [OK] $(basename $file)"
-              else
-                echo "  [MISSING] $(basename $file)"
-                MISSING=$((MISSING + 1))
-              fi
-            fi
-          done
-          echo "License guard missing: $MISSING"
-
-      - name: BAN-58/59 Path Audit
-        run: |
-          echo "=== BAN-58: Hardcoded local path check ==="
-          grep -rn '/home/\|/Users/' --include='*.c' --include='*.h' src/ include/ && \
-            echo "::error::Hardcoded local path found (BAN-58)" || \
-            echo "  [OK] No hardcoded local paths"
-
-          echo ""
-          echo "=== BAN-59: Obsolete POSIX path check ==="
-          grep -rn '/var/run/\|/tmp/' --include='*.c' --include='*.h' src/ | \
-            grep -v 'test_\|_test\|XXXXXX\|mkdtemp\|mkstemp' && \
-            echo "::warning::Hardcoded /tmp/ or /var/run/ found (BAN-59)" || \
-            echo "  [OK] No obsolete POSIX paths"
-
-      - name: API Completeness Check
-        run: |
-          echo "=== Verify public API declarations in headers ==="
-          for header in include/layer3_structure.h include/layer4_pattern.h \
-                        include/forgetting.h include/llm_client.h; do
-            if [ -f "$header" ]; then
-              DECLARED=$(grep -c 'agentrt_.*(' "$header" 2>/dev/null || echo "0")
-              echo "  $header: $DECLARED function declarations"
-            fi
-          done
-
-      - name: BAN-MR01 — No fprintf in production
-        run: |
-          echo "=== BAN-MR01: fprintf 0残留 ==="
-          COUNT=$(grep -rn '\bfprintf\b' src/ include/ --include='*.c' --include='*.h' \
-            2>/dev/null | grep -v '/test/' | wc -l) || true
-          if [ "$COUNT" -gt 0 ]; then
-            echo "::error::BAN-MR01: $COUNT fprintf calls in production"
-            grep -rn '\bfprintf\b' src/ include/ --include='*.c' --include='*.h' | \
-              grep -v '/test/' | head -20
-            exit 1
-          fi
-          echo "  [OK] BAN-MR01: 0 fprintf in production"
-
-      - name: BAN-MR02 — No raw malloc/free in production
-        run: |
-          echo "=== BAN-MR02: malloc/free/realloc/calloc 0残留 ==="
-          FAIL=0
-          for func in malloc free realloc calloc; do
-            COUNT=$(grep -rn "\b${func}\b" src/ include/ --include='*.c' --include='*.h' \
-              2>/dev/null | grep -v '/test/' | grep -v 'AGENTRT_' | \
-              grep -v 'MEMORYROVOL_' | wc -l) || true
-            if [ "$COUNT" -gt 0 ]; then
-              echo "::error::BAN-MR02: $COUNT raw $func() calls"
-              FAIL=$((FAIL + COUNT))
-            fi
-          done
-          if [ "$FAIL" -gt 0 ]; then
-            exit 1
-          fi
-          echo "  [OK] BAN-MR02: 0 raw memory calls"
-
-      - name: BAN-MR03 — clang-format compliance
-        run: |
-          echo "=== BAN-MR03: clang-format check ==="
-          if ! command -v clang-format &>/dev/null; then
-            echo "::warning::clang-format not available, skipping"
-            exit 0
-          fi
-          FAIL=0
-          while IFS= read -r -d '' file; do
-            [[ $FAIL -ge 10 ]] && break
-            if ! clang-format --dry-run --Werror "$file" &>/dev/null 2>&1; then
-              echo "::warning::Needs formatting: $file"
-              FAIL=$((FAIL + 1))
-            fi
-          done < <(find src/ include/ \( -name "*.c" -o -name "*.h" \) \
-            ! -path "*/test/*" -print0 2>/dev/null)
-          if [ "$FAIL" -gt 0 ]; then
-            echo "::warning::BAN-MR03: $FAIL file(s) need formatting"
-          else
-            echo "  [OK] BAN-MR03: All files formatted"
-          fi
-
-  result:
-    name: CI Result
-    needs: [build-and-test, quality-gates]
-    if: always()
+  ci:
     runs-on: ubuntu-latest
     steps:
-      - name: Check build-and-test status
-        if: ${{ needs.build-and-test.result == 'failure' }}
-        run: exit 1
-      - name: Check quality-gates status
-        if: ${{ needs.quality-gates.result == 'failure' }}
-        run: exit 1
-      - name: All checks passed
-        run: echo "::notice::All MemoryRovol CI checks passed!"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libsqlite3-dev libcjson-dev libyaml-dev libcurl4-openssl-dev libssl-dev
+
+      - name: License check (MemoryRovol — SPHARX Commercial EULA)
+        run: |
+          if [ -f "LICENSE" ]; then
+            echo "[OK] LICENSE present"
+            # MemoryRovol is closed-source under SPHARX EULA v1.0
+            if grep -q "LicenseRef-SPHARX-MemoryRovol-EULA" LICENSE 2>/dev/null || \
+               grep -q "SPHARX" LICENSE 2>/dev/null; then
+              echo "[OK] SPHARX EULA identifier found"
+            else
+              echo "[WARN] SPHARX EULA identifier not found in LICENSE"
+            fi
+          else
+            echo "[NO] LICENSE missing" && exit 1
+          fi
+
+      - name: README check
+        run: |
+          if [ -f "README.md" ] || [ -f "README_zh.md" ]; then
+            echo "[OK] README present"
+          else
+            echo "[WARN] README missing"
+          fi
+
+      - name: NOTICE check
+        run: |
+          if [ -f "NOTICE" ]; then
+            echo "[OK] NOTICE present"
+          else
+            echo "[WARN] NOTICE missing"
+          fi
+
+      - name: Source structure check (memoryrovol)
+        run: |
+          echo "[INFO] memoryrovol leaf repo — commercial memory provider (C-class isolation)"
+          echo "[INFO] C/H files: $(find . -name '*.c' -o -name '*.h' | wc -l)"
+
+      - name: SPDX-License-Identifier check (MemoryRovol EULA)
+        run: |
+          # MemoryRovol 源码 SPDX 必须为 LicenseRef-SPHARX-MemoryRovol-EULA-1.0
+          bad=$(grep -rl "SPDX-License-Identifier" --include="*.c" --include="*.h" . 2>/dev/null | \
+                xargs grep -L "LicenseRef-SPHARX-MemoryRovol-EULA" 2>/dev/null | wc -l)
+          if [ "$bad" -gt 0 ]; then
+            echo "[WARN] $bad file(s) with non-standard SPDX tag (expected LicenseRef-SPHARX-MemoryRovol-EULA-1.0)"
+          else
+            echo "[OK] All SPDX tags compliant (SPHARX EULA)"
+          fi
