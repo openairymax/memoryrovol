@@ -1,0 +1,54 @@
+MemoryRovol — Memory Rolling & Evolution Engine
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
+SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0
+
+===========================================================================
+CORE INTELLECTUAL PROPERTY DECLARATION
+===========================================================================
+MemoryRovol (记忆卷载) is a commercial, closed-source memory provider for
+the Airymax AI Agent Runtime Platform. It implements the L3 (Structure)
+and L4 (Pattern) memory layers of the Airymax memory stratification system.
+
+MemoryRovol is original intellectual property of SPHARX Ltd., protected by
+copyright law and relevant international treaties. It is licensed under the
+SPHARX Commercial End User License Agreement v1.0 (SPHARX EULA v1.0).
+
+Authorization Tiers:
+  - Trial:     Evaluation use, limited features
+  - Pro:       Professional use, full L3/L4 features
+  - Enterprise: Enterprise use, multi-node deployment
+  - Enterprise+: Enterprise use with premium support
+
+===========================================================================
+TRADEMARK NOTICE
+===========================================================================
+Airymax, AgentRT, MicroCoreRT, CoreLoopThree, Thinkdual, Cupolas,
+MemoryRovol, TimeSliceInfer, SystemicLLM, AgentsIPC are trademarks or
+registered trademarks of SPHARX Ltd. All other trademarks, product names,
+and company names mentioned in this project are the property of their
+respective owners.
+
+===========================================================================
+THIRD-PARTY COMPONENTS NOTICE
+===========================================================================
+This product may include third-party open source software components.
+Each third-party component is distributed under its own original open
+source license, and the relevant license terms and copyright statements
+are retained in the corresponding component directory and source code
+files. The use of third-party components does not affect the terms of
+the SPHARX EULA applicable to the core code of this product.
+
+===========================================================================
+LICENSE STATEMENT
+===========================================================================
+This software is licensed under the SPHARX Commercial End User License
+Agreement v1.0 (SPHARX EULA v1.0). The full text of the license is
+included in the LICENSE file in the root directory of this repository.
+
+This is NOT open source software. Unauthorized redistribution, modification,
+or use of this software beyond the terms of the SPHARX EULA is strictly
+prohibited.
+
+The content of this NOTICE file is for informational purposes only, and
+does not modify, limit, or expand the terms and conditions of the SPHARX EULA.
