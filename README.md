@@ -3,9 +3,9 @@
 # Airymax MemoryRovol
 
 > Commercial memory provider for the Airymax AI Agent Runtime Platform —
-> implements the L3 (Structure) and L4 (Pattern) memory layers as a
-> closed-source, pluggable C library that links into the AgentRT runtime via
-> the weak-symbol bridge API.
+> implements the full L1-L4 memory stratification as a closed-source,
+> pluggable C library that links into the AgentRT runtime via the weak-symbol
+> bridge API.
 
 **Language:** English | [简体中文](README_zh.md)
 
@@ -29,146 +29,40 @@ Powered by SPHARX · "From data intelligence emerges."
 > **SPHARX Commercial EULA v1.0** (`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`)
 > and belongs to the **`spharx`** organization (not `openairymax`).
 > Use requires a valid License Key tied to an Authorization Tier. See
-> [§9 License](#9-license) and the [LICENSE](LICENSE) file for details.
+> [License](#license) and the [LICENSE](LICENSE) file for details.
 
 ---
 
-## 1. Module Positioning
+## Overview
 
 **MemoryRovol** is the commercial memory provider for Airymax. It implements
-the **L3 (Structure)** and **L4 (Pattern)** layers of the Airymax four-layer
-memory architecture as a precompiled, license-gated C static library (`.a` /
-`.lib`) that is linked into the AgentRT runtime at build time. When the runtime
-loads, the CoreLoopThree bridge resolves MemoryRovol through a weak-symbol
-contract — if MemoryRovol is linked, the bridge routes memory calls to it; if
-not, the bridge transparently falls back to the runtime's built-in open-source
-provider (which covers only L1 and L2).
+the **full L1-L4 memory stratification** of the Airymax four-layer memory
+architecture — L1 Raw, L2 Feature, L3 Structure, and L4 Pattern — as a
+precompiled, license-gated C static library (`.a` / `.lib`) that is linked
+into the AgentRT runtime at build time. When the runtime loads, the
+CoreLoopThree bridge resolves MemoryRovol through a weak-symbol contract — if
+MemoryRovol is linked, the bridge routes memory calls to it; if not, the
+bridge transparently falls back to the runtime's built-in open-source provider
+(which covers only L1 and L2).
 
-- **Role**: One of the three leaf repositories under the
-  [`products/`](https://atomgit.com/openairymax/products) management repo,
-  alongside `desktop` (personal client) and `docker` (deployment image). Unlike
-  the other two, it lives under the **`spharx`** organization and ships under a
-  commercial EULA.
-- **Audience**: Integrators, OEMs and enterprise customers who need knowledge
-  graph (L3) and topology-driven pattern discovery (L4) capabilities beyond the
-  open-source L1/L2 baseline.
-- **Scope**: A standalone CMake-built C library (`agentos-memoryrovol`) with a
-  four-layer architecture, an LRU cache, memory swap (hot/warm/cold tiers),
-  forgetting decay, a retrieval engine, license enforcement (RSA-4096 offline
-  verification), and a bridge compatibility shim that exposes the strong
-  symbols the CoreLoopThree bridge expects.
+It is one of the three leaf repositories under the
+[`products/`](https://atomgit.com/openairymax/products) management repo,
+alongside `desktop` (personal client) and `docker` (deployment image). Unlike
+the other two, it lives under the **`spharx`** organization and ships under a
+commercial EULA. MemoryRovol is a standalone CMake-built C library
+(`agentos-memoryrovol`) with a four-layer architecture, an LRU cache, memory
+swap (hot/warm/cold tiers), forgetting decay, a retrieval engine, and license
+enforcement (RSA-4096 offline verification with a four-tier authorization
+model: Trial / Pro / Enterprise / Enterprise+).
 
-### Upstream / Downstream
+MemoryRovol targets integrators, OEMs and enterprise customers who need
+knowledge graph (L3) and topology-driven pattern discovery (L4) capabilities
+beyond the open-source L1/L2 baseline. The closed-source binary is delivered
+as a stripped, optionally OLLVM-obfuscated static library; the build scripts
+(`scripts/*.sh`) and `CMakeLists.txt` themselves are distributed under the
+AGPL v3 + Apache 2.0 dual license as build tooling.
 
-```
-   ┌─────────────────────────────────────────────┐
-   │  atoms/memoryrovol/  (bridge API, weak sym) │
-   │  CoreLoopThree bridge in AgentRT runtime    │
-   └────────────────────┬────────────────────────┘
-                        │ weak symbols resolved at link time
-                        ▼
-   ┌─────────────────────────────────────────────┐
-   │     products/memoryrovol (this repo)        │
-   │   memoryrovol_bridge_api.c  ← strong sym    │
-   │   agentrt_memoryrov_*       ← public API    │
-   │   L3 Structure Layer        ← commercial    │
-   │   L4 Pattern Layer          ← commercial    │
-   └────────────────────┬────────────────────────┘
-                        │ AGENTRT_WITH_MEMORYROVOL=ON (CMake)
-                        ▼
-   ┌─────────────────────────────────────────────┐
-   │  AgentRT runtime (sdk/agentrt)              │
-   │  → consumed by products/docker images       │
-   │  → consumed by products/desktop client      │
-   └─────────────────────────────────────────────┘
-```
-
-- **Upstream**:
-  - `atoms/memoryrovol/` — the bridge API contract inside the AgentRT runtime.
-    The bridge declares a set of weak symbols (`memoryrovol_init`,
-    `memoryrovol_l1_*`, `memoryrovol_l2_*`, `memoryrovol_l3_*`,
-    `memoryrovol_l4_*`, …). MemoryRovol provides the matching **strong**
-    symbol definitions in `src/memoryrovol_bridge_api.c`, which transpose
-    internally to the public `agentrt_memoryrov_*` API. Without MemoryRovol,
-    the weak symbols resolve to `NULL` and the bridge falls back to the
-    built-in open-source provider (L1 + L2 only).
-  - `agentrt.h` — the runtime's public header tree, located via the
-    `AGENTRT_ROOT` CMake variable (umbrella layout, `agentrt/` management repo
-    layout, or `agentrt-stubs/` standalone stub layout are all auto-detected).
-- **Downstream**:
-  - The AgentRT runtime itself, which links MemoryRovol when configured with
-    `-DAGENTRT_WITH_MEMORYROVOL=ON`. The resulting runtime is then packaged by
-    `products/docker` into OCI images and consumed by `products/desktop` end
-    users.
-
-## 2. Memory Stratification
-
-Airymax defines a four-layer memory architecture. MemoryRovol is the
-**commercial** half; the open-source runtime covers the baseline:
-
-| Layer | Name | Storage | License | Provider |
-|-------|------|---------|---------|----------|
-| **L1** | Raw Layer | File system + SQLite | AGPL v3 + Apache 2.0 (open-source) | Built-in runtime provider |
-| **L2** | Feature Layer | FAISS vector index | AGPL v3 + Apache 2.0 (open-source) | Built-in runtime provider |
-| **L3** | Structure Layer | Knowledge graph (entities, relations) | **SPHARX EULA v1.0 (commercial)** | **MemoryRovol** |
-| **L4** | Pattern Layer | TDA + HDBSCAN clustering | **SPHARX EULA v1.0 (commercial)** | **MemoryRovol** |
-
-```
-                    ┌──────────────────────┐
-                    │  Application Layer   │
-                    └──────────┬───────────┘
-                               │
-                    ┌──────────▼───────────┐
-                    │   Retriever          │
-                    │   Attractor network  │
-                    │   Cascaded retrieval │
-                    └──────────┬───────────┘
-                               │
-   ┌──────────────────────────┼──────────────────────────┐
-   │                          │                          │
-   ▼                          ▼                          ▼
-┌─────────────┐      ┌────────────────┐      ┌──────────────────┐
-│ L1: Raw     │      │ L2: Feature    │      │ L3: Structure    │
-│ (open-src)  │      │ (open-src)     │      │ (MemoryRovol)    │
-│ Filesystem  │      │ FAISS vectors  │      │ Knowledge graph  │
-│ SQLite      │      │ Semantic embed │      │ Relation reasoning│
-└─────────────┘      └────────────────┘      └──────────────────┘
-                                                       │
-                                                       ▼
-                                            ┌──────────────────┐
-                                            │ L4: Pattern      │
-                                            │ (MemoryRovol)    │
-                                            │ TDA, HDBSCAN     │
-                                            │ Behaviour modes  │
-                                            └──────────────────┘
-```
-
-### L3 — Structure Layer (commercial)
-
-Stores structured knowledge representations and the relations between
-entities, forming a knowledge graph that supports path discovery and
-relational reasoning. Powers concept association, causal inference and
-knowledge-level retrieval.
-
-### L4 — Pattern Layer (commercial)
-
-Topmost abstraction layer. Discovers and persists deep behavioural and
-topological patterns in the data through Topological Data Analysis (TDA) and
-HDBSCAN hierarchical clustering, with continuous self-evolution as data
-accumulates. Outputs behaviour modes, trend rules and anomaly detectors.
-
-### Retrieval
-
-MemoryRovol ships multiple retrieval strategies that can be combined:
-
-- **Attractor-network retrieval** — reconstructs complete memories from
-  partial cues, mimicking brain attractor dynamics.
-- **Cascaded retrieval** — searches L4 → L3 → L2 → L1, returning the
-  highest-level abstract match first.
-- **Hybrid search** — fuses semantic (L2), structural (L3), recency and
-  pattern (L4) scores with configurable weights.
-
-## 3. Directory Structure
+## Directory Structure
 
 ```
 memoryrovol/
@@ -194,16 +88,25 @@ memoryrovol/
 │   ├── memoryrovol_provider.c        #   Provider registration
 │   ├── memoryrovol_internal.h
 │   ├── layer1_raw/                   #   L1 implementation
+│   │   ├── storage.c  metadata.c  compression.c  serialization.c
+│   │   ├── layer1_raw_io.c  async_storage_engine.c  advanced_storage*.c
+│   │   └── layer1_raw_queue.c
 │   ├── layer2_feature/               #   L2 implementation
+│   │   ├── embedder.c  similarity.c  index.c  bm25.c  hybrid.c
 │   ├── layer3_structure/             #   L3 implementation (commercial)
+│   │   ├── graph.c  relation.c  binder.c  unbinder.c  sequence.c
 │   ├── layer4_pattern/               #   L4 implementation (commercial)
+│   │   ├── clustering.c  miner.c  miner_discover.c  validator.c
+│   │   ├── persistence.c  persistence_io.c  layer4_pattern.c
 │   ├── retrieval/                    #   Retrieval engine
+│   │   ├── retrieval.c  attractor.c  rerank.c  energy.c  cache.c  mount.c
 │   ├── forgetting/                   #   Forgetting engine
+│   │   ├── decay.c  prune.c  archive.c  revive.c
 │   ├── license.c                     #   License enforcement
 │   ├── llm_client.c                  #   LLM client
 │   ├── memory_swap.c                 #   Hot/warm/cold swap engine
-│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c
-│   ├── garbage_collector.c  frag_monitor.c  monitoring.c
+│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c  memory_swap.c
+│   ├── garbage_collector.c  frag_monitor.c  monitoring.c  monitoring_metrics.c
 │   ├── vector_store.c  config.c  cross_layer_event_queue.c
 │   └── CMakeLists.txt
 │
@@ -243,14 +146,77 @@ memoryrovol/
 ├── .pre-commit-config.yaml
 ├── CMakeLists.txt                    # Top-level build (project agentos-memoryrovol)
 ├── LICENSE                           # SPHARX Commercial EULA v1.0
+├── NOTICE                            # Copyright & third-party notice
 ├── README.md                         # This file
 └── README_zh.md                      # 简体中文版
 ```
 
-## 4. Build Modes
+## Features / Components
 
-The CMake build supports three mutually exclusive modes that determine which
-layers are compiled and how the binary is delivered:
+### Memory Stratification
+
+Airymax defines a four-layer memory architecture. MemoryRovol provides the
+**full L1-L4** stack; the open-source runtime covers only the L1/L2 baseline.
+
+| Layer | Name | Storage | License | Provider |
+|-------|------|---------|---------|----------|
+| **L1** | Raw Layer | File system + SQLite | AGPL v3 + Apache 2.0 (open-source) | Built-in runtime provider |
+| **L2** | Feature Layer | FAISS vector index | AGPL v3 + Apache 2.0 (open-source) | Built-in runtime provider |
+| **L3** | Structure Layer | Knowledge graph (entities, relations) | **SPHARX EULA v1.0 (commercial)** | **MemoryRovol** |
+| **L4** | Pattern Layer | TDA + HDBSCAN clustering | **SPHARX EULA v1.0 (commercial)** | **MemoryRovol** |
+
+```
+                    ┌──────────────────────┐
+                    │  Application Layer   │
+                    └──────────┬───────────┘
+                               │
+                    ┌──────────▼───────────┐
+                    │   Retriever          │
+                    │   Attractor network  │
+                    │   Cascaded retrieval │
+                    └──────────┬───────────┘
+                               │
+   ┌──────────────────────────┼──────────────────────────┐
+   │                          │                          │
+   ▼                          ▼                          ▼
+┌─────────────┐      ┌────────────────┐      ┌──────────────────┐
+│ L1: Raw     │      │ L2: Feature    │      │ L3: Structure    │
+│ (open-src)  │      │ (open-src)     │      │ (MemoryRovol)    │
+│ Filesystem  │      │ FAISS vectors  │      │ Knowledge graph  │
+│ SQLite      │      │ Semantic embed │      │ Relation reasoning│
+└─────────────┘      └────────────────┘      └──────────────────┘
+                                                       │
+                                                       ▼
+                                            ┌──────────────────┐
+                                            │ L4: Pattern      │
+                                            │ (MemoryRovol)    │
+                                            │ TDA, HDBSCAN     │
+                                            │ Behaviour modes  │
+                                            └──────────────────┘
+```
+
+- **L3 — Structure Layer (commercial)**: stores structured knowledge
+  representations and the relations between entities, forming a knowledge
+  graph that supports path discovery and relational reasoning. Powers concept
+  association, causal inference and knowledge-level retrieval.
+- **L4 — Pattern Layer (commercial)**: topmost abstraction layer. Discovers
+  and persists deep behavioural and topological patterns through Topological
+  Data Analysis (TDA) and HDBSCAN hierarchical clustering, with continuous
+  self-evolution as data accumulates. Outputs behaviour modes, trend rules
+  and anomaly detectors.
+
+### Retrieval Engine
+
+MemoryRovol ships multiple retrieval strategies that can be combined:
+
+- **Attractor-network retrieval** — reconstructs complete memories from
+  partial cues, mimicking brain attractor dynamics.
+- **Cascaded retrieval** — searches L4 → L3 → L2 → L1, returning the
+  highest-level abstract match first.
+- **Hybrid search** — fuses semantic (L2), structural (L3), recency and
+  pattern (L4) scores with configurable weights.
+
+### Build Modes
 
 | Mode | CMake option | Layers built | Output | Use case |
 |------|--------------|--------------|--------|----------|
@@ -259,10 +225,6 @@ layers are compiled and how the binary is delivered:
 | **PRO_LIB** | `-DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.a` | Links precompiled commercial library | Imports the `.a`/`.lib` as-is | External customer delivery — closed-source binary with full L1-L4 |
 
 OSS and PRO_LIB are mutually exclusive; setting both is a fatal CMake error.
-The precompiled commercial library is produced by
-`scripts/precompile.sh`, which performs a full source build, strips debug
-symbols, optionally applies OLLVM obfuscation, and packages the library with
-headers and a version manifest for customer delivery.
 
 ### Authorization Tiers (runtime gating)
 
@@ -280,7 +242,7 @@ via a `__attribute__((constructor))` initialiser:
 License IDs are bound to the customer and may not be shared, redistributed,
 sublicensed or transferred. The signing tooling lives in `tools/`.
 
-## 5. Tech Stack & Dependencies
+### Tech Stack & Dependencies
 
 | Layer | Technology |
 |-------|-----------|
@@ -297,12 +259,64 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 | Security hardening | `-fstack-protector-strong`, `_FORTIFY_SOURCE=2`, `-fPIE`, `-Wl,-z,relro,-z,now`, `-pie`, `-Wformat -Wformat-security`, `-fno-omit-frame-pointer` |
 | Compliance | `AGENTRT_COMPLIANCE_STRICT` poisons banned functions (force-include) |
 
-The build auto-detects the AgentRT header tree under `AGENTRT_ROOT`
-(umbrella / management-repo / `agentrt-stubs/` layouts are all supported) and
-reuses the runtime's POSIX feature-test macros and banned-functions
-compliance header.
+## Upstream Dependencies
 
-## 6. Installation & Usage
+```
+   ┌─────────────────────────────────────────────┐
+   │  atoms/memoryrovol/  (bridge API, weak sym) │
+   │  CoreLoopThree bridge in AgentRT runtime    │
+   └────────────────────┬────────────────────────┘
+                        │ weak symbols resolved at link time
+                        ▼
+   ┌─────────────────────────────────────────────┐
+   │     products/memoryrovol (this repo)        │
+   │   memoryrovol_bridge_api.c  ← strong sym    │
+   │   agentrt_memoryrov_*       ← public API    │
+   │   L1 Raw + L2 Feature       ← open-source   │
+   │   L3 Structure + L4 Pattern ← commercial    │
+   └────────────────────┬────────────────────────┘
+                        │ AGENTRT_WITH_MEMORYROVOL=ON (CMake)
+                        ▼
+   ┌─────────────────────────────────────────────┐
+   │  AgentRT runtime (sdk/agentrt)              │
+   │  → consumed by products/docker images       │
+   │  → consumed by products/desktop client      │
+   └─────────────────────────────────────────────┘
+```
+
+- **`atoms/memoryrovol/`** — the bridge API contract inside the AgentRT
+  runtime. The bridge declares a set of weak symbols (`memoryrovol_init`,
+  `memoryrovol_l1_*`, `memoryrovol_l2_*`, `memoryrovol_l3_*`,
+  `memoryrovol_l4_*`, …). MemoryRovol provides the matching **strong** symbol
+  definitions in `src/memoryrovol_bridge_api.c`, which transpose internally to
+  the public `agentrt_memoryrov_*` API. Without MemoryRovol, the weak symbols
+  resolve to `NULL` and the bridge falls back to the built-in open-source
+  provider (L1 + L2 only).
+- **`agentrt.h`** — the runtime's public header tree, located via the
+  `AGENTRT_ROOT` CMake variable. The build auto-detects the umbrella layout
+  (`OpenAirymax/`), the management-repo layout (`OpenAirymax/agentrt/`), and
+  the standalone stub layout (`agentrt-stubs/`).
+- **System libraries** — `libssl-dev`, `libcurl4-openssl-dev`, `libcjson-dev`,
+  `libyaml-dev`, `libsqlite3-dev`, `libfaiss-dev`, `pkg-config` (resolved via
+  CMake `find_package` / `pkg_check_modules`).
+
+## Downstream Consumers
+
+- **AgentRT runtime itself** — links MemoryRovol when configured with
+  `-DAGENTRT_WITH_MEMORYROVOL=ON`. At link time, the strong symbols in
+  `memoryrovol_bridge_api.c` override the weak symbols declared by the
+  CoreLoopThree bridge, so all memory syscalls are routed through MemoryRovol.
+- **`products/docker`** — packages the linked AgentRT runtime into OCI images
+  (`Dockerfile.kernel` / `Dockerfile.daemon`). MemoryRovol can be enabled in
+  the containerized build via the same CMake option.
+- **`products/desktop`** — end users consume the MemoryRovol-enabled runtime
+  through the desktop client's Memory System workspace (retrieval, evolution,
+  cleanup) once the runtime is built with MemoryRovol linked.
+- **Airymax Hub umbrella** — pins this leaf repo as a git submodule on the
+  `feature/official-hubs-01` branch. The submodule remote points at the
+  `spharx` organization, not `openairymax`.
+
+## Build / Installation
 
 ### Prerequisites
 
@@ -341,8 +355,8 @@ cmake --install build --prefix /opt/agentos/memoryrovol
 
 ### Link the precompiled commercial library (PRO_LIB mode)
 
-This is the recommended mode for external customers — the closed-source
-binary is delivered as a stripped, optionally obfuscated static library.
+This is the recommended mode for external customers — the closed-source binary
+is delivered as a stripped, optionally obfuscated static library.
 
 ```bash
 # Place the delivered artifact somewhere accessible
@@ -358,8 +372,8 @@ cmake --build build --parallel
 ### Open-source baseline (OSS mode)
 
 Builds only L1 + L2 from source, excluding the commercial L3/L4/forgetting
-headers from the install tree. Useful for reproducing the open-source
-baseline that ships inside the runtime's built-in provider.
+headers from the install tree. Useful for reproducing the open-source baseline
+that ships inside the runtime's built-in provider.
 
 ```bash
 cmake -S . -B build -G Ninja -DMEMORYROVOL_OSS=ON -DBUILD_TESTS=ON
@@ -380,11 +394,6 @@ cmake -S agentrt -B build-agentrt \
 cmake --build build-agentrt --parallel
 ```
 
-At link time, the strong symbols in `memoryrovol_bridge_api.c` override the
-weak symbols declared by the CoreLoopThree bridge, so all memory syscalls
-are routed through MemoryRovol. The runtime then packages the linked binary
-into the `products/docker` images and exposes it to `products/desktop`.
-
 ### Producing a precompiled commercial library
 
 ```bash
@@ -402,30 +411,14 @@ variable). The constructor verifies the RSA-4096 signature offline and
 populates the in-memory `agentrt_license_status_t` struct that gates L3/L4
 feature flags at runtime.
 
-## 7. Branch Strategy
+### Branch Strategy
 
 - Leaf repository active development branch: **`feature/official-hubs-01`**
 - Management repo (`products/`) tracks the same branch via git submodule
-  pointer. Note that the submodule remote points at the `spharx`
-  organization, not `openairymax`.
+  pointer. The submodule remote points at the `spharx` organization, not
+  `openairymax`.
 
-## 8. Related Repositories
-
-| Repository | Link | Role |
-|------------|------|------|
-| Airymax Hub (umbrella) | [atomgit.com/openairymax/airymaxhub](https://atomgit.com/openairymax/airymaxhub) | Top-level management repo |
-| Products (parent) | [atomgit.com/openairymax/products](https://atomgit.com/openairymax/products) | Packaging & distribution layer |
-| AgentRT Runtime / SDK | `sdk/agentrt` (within hub) | Downstream runtime that links MemoryRovol |
-| Desktop Client | [atomgit.com/openairymax/desktop](https://atomgit.com/openairymax/desktop) | Sibling leaf repo (open-source, AGPL/Apache) |
-| Docker Deployment | [atomgit.com/openairymax/docker](https://atomgit.com/openairymax/docker) | Sibling leaf repo (open-source, AGPL/Apache) |
-| **MemoryRovol (this repo)** | [atomgit.com/spharx/memoryrovol](https://atomgit.com/spharx/memoryrovol) | Commercial memory provider (SPHARX EULA) |
-
-> **Organisation note**: `desktop` and `docker` live under `openairymax` and
-> use the AGPL v3 + Apache 2.0 dual license. MemoryRovol is the sole leaf
-> repository under the `spharx` organisation and the only one governed by a
-> commercial EULA.
-
-## 9. License
+## License
 
 MemoryRovol is **closed-source commercial software** governed by the
 **SPHARX End User License Agreement for MemoryRovol, Version 1.0**
@@ -454,6 +447,12 @@ AGPL v3 + Apache 2.0 dual license (they are build tooling, not the licensed
 Software); the precompiled library they produce remains closed-source
 commercial.
 
+```
+Repository:  git@atomgit.com:spharx/memoryrovol.git
+Branch:      feature/official-hubs-01
+SPDX:        LicenseRef-SPHARX-MemoryRovol-EULA-1.0
+```
+
 For license inquiries, License Key issuance or technical support:
 
 ```
@@ -462,6 +461,6 @@ Email: license@spharx.cn
 Web:   https://spharx.cn/airymax/memoryrovol
 ```
 
-Copyright (c) 2025-2026 **SPHARX Ltd.** All Rights Reserved.
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 *"From data intelligence emerges."*

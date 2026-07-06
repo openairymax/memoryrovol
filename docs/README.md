@@ -74,5 +74,5 @@ docs/
 
 本文档随 MemoryRovol 代码同步更新。所有算法设计文档统一存放于 `design/` 子目录，根目录仅保留 README.md 索引文件。
 
-© 2026 SPHARX Ltd. All Rights Reserved.
+© 2025-2026 SPHARX Ltd. All Rights Reserved.
 *"From data intelligence emerges."*
