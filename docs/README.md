@@ -11,10 +11,10 @@
 ## 📚 文档目录
 
 ### 架构文档 (`architecture/`)
-- [memoryrovol.md](architecture/memoryrovol.md) - 已迁移至 [Docs/Capital_Architecture/memoryrovol.md](../../Docs/Capital_Architecture/memoryrovol.md)
+- [memoryrovol.md](architecture/memoryrovol.md) - 已迁移至 [Docs/10-architecture/03-memoryrovol.md](../../Docs/10-architecture/03-memoryrovol.md)
 
 ### API 文档 (`api/`)
-- [memory_syscalls.md](api/memory_syscalls.md) - 已迁移至 [Docs/Capital_API/syscalls/memory.md](../../Docs/Capital_API/syscalls/memory.md)
+- [memory_syscalls.md](api/memory_syscalls.md) - 已迁移至 [Docs/30-api/60-syscalls/02-memory.md](../../Docs/30-api/60-syscalls/02-memory.md)
 
 ### 算法设计文档 (`design/`)
 - [memory_swap_design.md](design/memory_swap_design.md) - MemorySwap 热/温/冷三层记忆交换算法
@@ -53,9 +53,9 @@
 docs/
 ├── README.md                    ← 本文档（根索引）
 ├── architecture/
-│   └── memoryrovol.md           ← 已迁移至 Docs/Capital_Architecture/
+│   └── memoryrovol.md           ← 已迁移至 Docs/10-architecture/
 ├── api/
-│   └── memory_syscalls.md       ← 已迁移至 Docs/Capital_API/
+│   └── memory_syscalls.md       ← 已迁移至 Docs/30-api/
 └── design/
     ├── memory_swap_design.md    ← MemorySwap 交换算法
     ├── similarity_metrics_design.md ← 相似度度量算法
