@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "forgetting_internal.h"
 #include "memory_compat.h"
 #include "string_compat.h"
@@ -91,28 +91,28 @@ static void init_adaptive_state(adaptive_state_t *state);
 
 #define ADAPTIVE(engine) ((adaptive_state_t *) (engine)->adaptive)
 
-agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *manager,
-                                          agentrt_layer1_raw_t              *layer1,
-                                          agentrt_layer2_feature_t          *layer2,
-                                          agentrt_raw_metadata_db_t         *meta_db,
-                                          agentrt_forgetting_engine_t      **out_engine)
+airy_err_t airy_mr_forgetting_create(const airy_mr_forgetting_config_t *manager,
+                                          airy_mr_l1_t              *layer1,
+                                          airy_mr_l2_t          *layer2,
+                                          airy_mr_raw_metadata_db_t         *meta_db,
+                                          airy_mr_forgetting_engine_t      **out_engine)
 {
 
     if (!layer1 || !out_engine)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING);
+    MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING);
 
     /* === O12: 确保 exp 查表已初始化（线程安全：多次调用幂等） === */
     if (!g_exp_table_initialized)
         exp_table_init();
 
-    agentrt_forgetting_engine_t *eng =
-        (agentrt_forgetting_engine_t *) AGENTRT_CALLOC(1, sizeof(agentrt_forgetting_engine_t));
+    airy_mr_forgetting_engine_t *eng =
+        (airy_mr_forgetting_engine_t *) AIRY_CALLOC(1, sizeof(airy_mr_forgetting_engine_t));
     if (!eng)
     {
-        AGENTRT_LOG_ERROR("Failed to allocate forgetting engine");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("Failed to allocate forgetting engine");
+        return AIRY_ENOMEM;
     }
 
     if (manager)
@@ -121,7 +121,7 @@ agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *man
     }
     else
     {
-        eng->manager.strategy           = AGENTRT_FORGET_EBBINGHAUS;
+        eng->manager.strategy           = AIRY_FORGET_EBBINGHAUS;
         eng->manager.lambda             = 0.01;
         eng->manager.threshold          = 0.3;
         eng->manager.min_access         = 1;
@@ -133,11 +133,11 @@ agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *man
             {
                 char buf[512];
                 snprintf(buf, sizeof(buf), "%s\\AgentRT\\archive", progdata);
-                eng->manager.archive_path = AGENTRT_STRDUP(buf);
+                eng->manager.archive_path = AIRY_STRDUP(buf);
             }
             else
             {
-                eng->manager.archive_path = AGENTRT_STRDUP("AgentRT\\archive");
+                eng->manager.archive_path = AIRY_STRDUP("AgentRT\\archive");
             }
         }
 #else
@@ -147,7 +147,7 @@ agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *man
             {
                 char buf[512];
                 snprintf(buf, sizeof(buf), "%s/agentos/archive", xdg);
-                eng->manager.archive_path = AGENTRT_STRDUP(buf);
+                eng->manager.archive_path = AIRY_STRDUP(buf);
             }
             else
             {
@@ -156,11 +156,11 @@ agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *man
                 {
                     char buf[512];
                     snprintf(buf, sizeof(buf), "%s/.local/share/agentos/archive", home);
-                    eng->manager.archive_path = AGENTRT_STRDUP(buf);
+                    eng->manager.archive_path = AIRY_STRDUP(buf);
                 }
                 else
                 {
-                    eng->manager.archive_path = AGENTRT_STRDUP("agentos/archive");
+                    eng->manager.archive_path = AIRY_STRDUP("agentos/archive");
                 }
             }
         }
@@ -170,41 +170,41 @@ agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *man
     eng->layer1  = layer1;
     eng->layer2  = layer2;
     eng->meta_db = meta_db;
-    eng->lock    = agentrt_mutex_create();
+    eng->lock    = airy_mr_mutex_create();
     if (!eng->lock)
     {
-        AGENTRT_FREE(eng);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(eng);
+        return AIRY_ENOMEM;
     }
 
-    eng->adaptive = AGENTRT_CALLOC(1, sizeof(adaptive_state_t));
+    eng->adaptive = AIRY_CALLOC(1, sizeof(adaptive_state_t));
     if (!eng->adaptive)
     {
-        agentrt_mutex_free(eng->lock);
-        AGENTRT_FREE(eng);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_free(eng->lock);
+        AIRY_FREE(eng);
+        return AIRY_ENOMEM;
     }
     init_adaptive_state(ADAPTIVE(eng));
 
     *out_engine = eng;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_forgetting_destroy(agentrt_forgetting_engine_t *engine)
+void airy_mr_forgetting_destroy(airy_mr_forgetting_engine_t *engine)
 {
     if (!engine)
         return;
-    agentrt_forgetting_stop_auto(engine);
+    airy_mr_forgetting_stop_auto(engine);
     if (engine->adaptive)
-        AGENTRT_FREE(engine->adaptive);
+        AIRY_FREE(engine->adaptive);
     if (engine->manager.archive_path)
     {
         char *p = (char *) engine->manager.archive_path;
-        AGENTRT_FREE(p);
+        AIRY_FREE(p);
     }
     if (engine->lock)
-        agentrt_mutex_free(engine->lock);
-    AGENTRT_FREE(engine);
+        airy_mr_mutex_free(engine->lock);
+    AIRY_FREE(engine);
 }
 
 /**
@@ -238,7 +238,7 @@ static void init_adaptive_state(adaptive_state_t *state)
     if (!state)
         return;
 
-    AGENTRT_MEMSET(state, 0, sizeof(adaptive_state_t));
+    AIRY_MEMSET(state, 0, sizeof(adaptive_state_t));
     state->learning_rate = DEFAULT_LEARNING_RATE;
     state->enabled       = 0; /* 默认禁用 */
 }
@@ -258,7 +258,7 @@ static void record_adaptive_sample(adaptive_state_t *state, const char *record_i
     adaptive_record_t *record = &state->samples[state->sample_index];
 
     /* 记录样本数据 */
-    AGENTRT_STRNCPY_TERM(record->record_id, record_id, sizeof(record->record_id));
+    AIRY_STRNCPY_TERM(record->record_id, record_id, sizeof(record->record_id));
     record->record_id[sizeof(record->record_id) - 1] = '\0';
     record->predicted_weight                         = predicted;
     record->actual_access_rate                       = actual_accessed ? 1.0f : 0.0f;
@@ -277,7 +277,7 @@ static void record_adaptive_sample(adaptive_state_t *state, const char *record_i
  * @param engine 遗忘引擎实例
  * @return 调整后的lambda值
  */
-static float adapt_lambda(agentrt_forgetting_engine_t *engine)
+static float adapt_lambda(airy_mr_forgetting_engine_t *engine)
 {
     adaptive_state_t *state = ADAPTIVE(engine);
 
@@ -345,24 +345,24 @@ static float adapt_lambda(agentrt_forgetting_engine_t *engine)
     return new_lambda;
 }
 
-agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engine,
+airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
                                               const char                  *record_id,
                                               float                       *out_weight)
 {
 
     if (!engine || !record_id || !out_weight)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    uint64_t now    = agentrt_time_monotonic_ns();
+    uint64_t now    = airy_time_monotonic_ns();
     double   weight = 1.0;
 
     float effective_lambda = engine->manager.lambda;
 
     if (engine->meta_db)
     {
-        agentrt_raw_metadata_t *meta = NULL;
-        agentrt_error_t         err  = agentrt_raw_metadata_db_query(engine->meta_db, record_id, &meta);
-        if (err == AGENTRT_SUCCESS && meta)
+        airy_mr_raw_metadata_t *meta = NULL;
+        airy_err_t         err  = airy_mr_raw_metadata_db_query(engine->meta_db, record_id, &meta);
+        if (err == AIRY_SUCCESS && meta)
         {
             /* === S22 FIX: 使用 last_access 而非 modified_ns 作为最后访问时间 ===
              * modified_ns 表示元数据最后修改时间，last_access 才是
@@ -373,10 +373,10 @@ agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engin
 
             switch (engine->manager.strategy)
             {
-            case AGENTRT_FORGET_EBBINGHAUS:
+            case AIRY_FORGET_EBBINGHAUS:
                 weight = ebbinghaus_weight(effective_lambda, last_access, now);
                 break;
-            case AGENTRT_FORGET_LINEAR:
+            case AIRY_FORGET_LINEAR:
             {
                 double age_sec = (now - last_access) / 1e9;
                 weight         = 1.0 - effective_lambda * age_sec;
@@ -384,7 +384,7 @@ agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engin
                     weight = 0.0;
             }
             break;
-            case AGENTRT_FORGET_ACCESS_BASED:
+            case AIRY_FORGET_ACCESS_BASED:
                 weight = access_weight(meta->access_count, engine->manager.min_access);
                 break;
             default:
@@ -400,18 +400,18 @@ agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engin
                 record_adaptive_sample(ADAPTIVE(engine), record_id, (float) weight, accessed);
             }
 
-            agentrt_raw_metadata_free(meta);
-            return AGENTRT_SUCCESS;
+            airy_mr_raw_metadata_free(meta);
+            return AIRY_SUCCESS;
         }
     }
 
     switch (engine->manager.strategy)
     {
-    case AGENTRT_FORGET_EBBINGHAUS:
-    case AGENTRT_FORGET_LINEAR:
+    case AIRY_FORGET_EBBINGHAUS:
+    case AIRY_FORGET_LINEAR:
         weight = 1.0;
         break;
-    case AGENTRT_FORGET_ACCESS_BASED:
+    case AIRY_FORGET_ACCESS_BASED:
         weight = access_weight(1, engine->manager.min_access);
         break;
     default:
@@ -420,44 +420,44 @@ agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engin
     }
 
     *out_weight = (float) weight;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* 自动裁剪线程函数（在 prune.c 中实现） */
 static void *auto_worker(void *arg)
 {
-    agentrt_forgetting_engine_t *eng = (agentrt_forgetting_engine_t *) arg;
+    airy_mr_forgetting_engine_t *eng = (airy_mr_forgetting_engine_t *) arg;
     while (eng->auto_running)
     {
-        agentrt_task_sleep(eng->manager.check_interval_sec * 1000);
-        agentrt_forgetting_prune(eng, NULL);
+        airy_sleep_ms(eng->manager.check_interval_sec * 1000);
+        airy_mr_forgetting_prune(eng, NULL);
     }
     return NULL;
 }
 
-agentrt_error_t agentrt_forgetting_start_auto(agentrt_forgetting_engine_t *engine)
+airy_err_t airy_mr_forgetting_start_auto(airy_mr_forgetting_engine_t *engine)
 {
     if (!engine)
-        return AGENTRT_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
-        return AGENTRT_ELICENSE;
+        return AIRY_EINVAL;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
     if (engine->auto_running)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     engine->auto_running = 1;
-    if (agentrt_thread_create(&engine->auto_thread, auto_worker, engine) != 0)
+    if (airy_thread_create(&engine->auto_thread, auto_worker, engine) != 0)
     {
         engine->auto_running = 0;
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_forgetting_stop_auto(agentrt_forgetting_engine_t *engine)
+void airy_mr_forgetting_stop_auto(airy_mr_forgetting_engine_t *engine)
 {
     if (!engine || !engine->auto_running)
         return;
     engine->auto_running = 0;
-    agentrt_thread_join(engine->auto_thread, NULL);
+    airy_thread_join(engine->auto_thread, NULL);
 }
 
 /**
@@ -467,15 +467,15 @@ void agentrt_forgetting_stop_auto(agentrt_forgetting_engine_t *engine)
  * @param learning_rate 学习率（0.0-1.0），仅在启用时有效
  * @return 错误码
  */
-agentrt_error_t agentrt_forgetting_enable_adaptive(agentrt_forgetting_engine_t *engine, int enable, float learning_rate)
+airy_err_t airy_mr_forgetting_enable_adaptive(airy_mr_forgetting_engine_t *engine, int enable, float learning_rate)
 {
 
     if (!engine)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING);
+    MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING);
 
-    agentrt_mutex_lock(engine->lock);
+    airy_mr_mutex_lock(engine->lock);
 
     ADAPTIVE(engine)->enabled = enable;
 
@@ -497,9 +497,9 @@ agentrt_error_t agentrt_forgetting_enable_adaptive(agentrt_forgetting_engine_t *
         }
     }
 
-    agentrt_mutex_unlock(engine->lock);
+    airy_mr_mutex_unlock(engine->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
@@ -511,7 +511,7 @@ agentrt_error_t agentrt_forgetting_enable_adaptive(agentrt_forgetting_engine_t *
  * @param[out] current_lambda 当前的lambda值
  * @return 错误码
  */
-agentrt_error_t agentrt_forgetting_get_adaptive_stats(agentrt_forgetting_engine_t *engine,
+airy_err_t airy_mr_forgetting_get_adaptive_stats(airy_mr_forgetting_engine_t *engine,
                                                       size_t                      *sample_count,
                                                       uint64_t                    *total_adjustments,
                                                       float                       *avg_error,
@@ -519,7 +519,7 @@ agentrt_error_t agentrt_forgetting_get_adaptive_stats(agentrt_forgetting_engine_
 {
 
     if (!engine)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     if (sample_count)
         *sample_count = ADAPTIVE(engine)->sample_count;
@@ -530,7 +530,7 @@ agentrt_error_t agentrt_forgetting_get_adaptive_stats(agentrt_forgetting_engine_
     if (current_lambda)
         *current_lambda = engine->manager.lambda;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
@@ -539,24 +539,24 @@ agentrt_error_t agentrt_forgetting_get_adaptive_stats(agentrt_forgetting_engine_
  * 将 adapt_lambda 从 get_weight 中分离，消除"获取权重"函数的副作用。
  * 调用方应定期调用此函数来更新自适应参数，而非依赖 get_weight 隐式更新。
  */
-agentrt_error_t agentrt_forgetting_update_adaptive(agentrt_forgetting_engine_t *engine, const char *record_id)
+airy_err_t airy_mr_forgetting_update_adaptive(airy_mr_forgetting_engine_t *engine, const char *record_id)
 {
 
     if (!engine || !record_id)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     adaptive_state_t *state = ADAPTIVE(engine);
 
     if (!state->enabled)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
     /* 检查是否有足够的数据 */
     if (state->sample_count < ADAPTIVE_SAMPLE_SIZE / 2)
     {
-        return AGENTRT_SUCCESS; /* 数据不足，不调整 */
+        return AIRY_SUCCESS; /* 数据不足，不调整 */
     }
 
-    agentrt_mutex_lock(engine->lock);
+    airy_mr_mutex_lock(engine->lock);
 
     float new_lambda = adapt_lambda(engine);
     if (fabs(new_lambda - engine->manager.lambda) > 0.0001)
@@ -564,9 +564,9 @@ agentrt_error_t agentrt_forgetting_update_adaptive(agentrt_forgetting_engine_t *
         engine->manager.lambda = new_lambda;
     }
 
-    agentrt_mutex_unlock(engine->lock);
+    airy_mr_mutex_unlock(engine->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
@@ -574,16 +574,16 @@ agentrt_error_t agentrt_forgetting_update_adaptive(agentrt_forgetting_engine_t *
  * @param engine 遗忘引擎实例
  * @return 错误码
  */
-agentrt_error_t agentrt_forgetting_reset_adaptive(agentrt_forgetting_engine_t *engine)
+airy_err_t airy_mr_forgetting_reset_adaptive(airy_mr_forgetting_engine_t *engine)
 {
     if (!engine)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(engine->lock);
+    airy_mr_mutex_lock(engine->lock);
     init_adaptive_state(ADAPTIVE(engine));
     /* 恢复默认lambda值 */
     engine->manager.lambda = 0.01f; /* 默认值 */
-    agentrt_mutex_unlock(engine->lock);
+    airy_mr_mutex_unlock(engine->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

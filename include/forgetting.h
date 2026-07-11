@@ -4,48 +4,48 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_FORGETTING_H
-#define AGENTRT_FORGETTING_H
+#ifndef AIRY_FORGETTING_H
+#define AIRY_FORGETTING_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stdint.h>
 
-typedef struct agentrt_layer1_raw     agentrt_layer1_raw_t;
-typedef struct agentrt_layer2_feature agentrt_layer2_feature_t;
+typedef struct airy_mr_layer1_raw     airy_mr_l1_t;
+typedef struct airy_mr_layer2_feature airy_mr_l2_t;
 
 typedef enum
 {
-    AGENTRT_FORGET_NONE = 0,
-    AGENTRT_FORGET_EBBINGHAUS,
-    AGENTRT_FORGET_LINEAR,
-    AGENTRT_FORGET_ACCESS_BASED
-} agentrt_forget_strategy_t;
+    AIRY_FORGET_NONE = 0,
+    AIRY_FORGET_EBBINGHAUS,
+    AIRY_FORGET_LINEAR,
+    AIRY_FORGET_ACCESS_BASED
+} airy_mr_forget_strategy_t;
 
-typedef struct agentrt_forgetting_config
+typedef struct airy_mr_forgetting_config
 {
-    agentrt_forget_strategy_t strategy;
+    airy_mr_forget_strategy_t strategy;
     double                    lambda;
     double                    threshold;
     uint32_t                  min_access;
     uint32_t                  check_interval_sec;
     const char               *archive_path;
-} agentrt_forgetting_config_t;
+} airy_mr_forgetting_config_t;
 
-typedef struct agentrt_forgetting_engine agentrt_forgetting_engine_t;
+typedef struct airy_mr_forgetting_engine airy_mr_forgetting_engine_t;
 
-typedef struct agentrt_raw_metadata_db agentrt_raw_metadata_db_t;
+typedef struct airy_mr_raw_metadata_db airy_mr_raw_metadata_db_t;
 
-agentrt_error_t agentrt_forgetting_create(const agentrt_forgetting_config_t *config,
-                                          agentrt_layer1_raw_t              *layer1,
-                                          agentrt_layer2_feature_t          *layer2,
-                                          agentrt_raw_metadata_db_t         *meta_db,
-                                          agentrt_forgetting_engine_t      **out_engine);
-void            agentrt_forgetting_destroy(agentrt_forgetting_engine_t *engine);
-agentrt_error_t agentrt_forgetting_prune(agentrt_forgetting_engine_t *engine, uint32_t *out_pruned_count);
-agentrt_error_t agentrt_forgetting_start_auto(agentrt_forgetting_engine_t *engine);
-void            agentrt_forgetting_stop_auto(agentrt_forgetting_engine_t *engine);
-agentrt_error_t agentrt_forgetting_get_weight(agentrt_forgetting_engine_t *engine,
+airy_err_t airy_mr_forgetting_create(const airy_mr_forgetting_config_t *config,
+                                          airy_mr_l1_t              *layer1,
+                                          airy_mr_l2_t          *layer2,
+                                          airy_mr_raw_metadata_db_t         *meta_db,
+                                          airy_mr_forgetting_engine_t      **out_engine);
+void            airy_mr_forgetting_destroy(airy_mr_forgetting_engine_t *engine);
+airy_err_t airy_mr_forgetting_prune(airy_mr_forgetting_engine_t *engine, uint32_t *out_pruned_count);
+airy_err_t airy_mr_forgetting_start_auto(airy_mr_forgetting_engine_t *engine);
+void            airy_mr_forgetting_stop_auto(airy_mr_forgetting_engine_t *engine);
+airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
                                               const char                  *record_id,
                                               float                       *out_weight);
 

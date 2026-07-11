@@ -16,7 +16,7 @@
 #ifndef LAYER1_RAW_IO_H
 #define LAYER1_RAW_IO_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -39,19 +39,19 @@ extern "C"
     #define PATH_SEPARATOR "/"
 #endif
 
-    agentrt_error_t layer1_raw_ensure_directory_exists(const char *path);
+    airy_err_t layer1_raw_ensure_directory_exists(const char *path);
 
-    agentrt_error_t layer1_raw_build_file_path(const char *storage_path,
+    airy_err_t layer1_raw_build_file_path(const char *storage_path,
                                                const char *id,
                                                char       *buffer,
                                                size_t      buffer_size);
 
-    agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
+    airy_err_t layer1_raw_safe_write_file(const char *file_path,
                                                const void *data,
                                                size_t      data_len,
                                                uint8_t     retry_count);
 
-    agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
+    airy_err_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
 
 #ifdef __cplusplus
 }

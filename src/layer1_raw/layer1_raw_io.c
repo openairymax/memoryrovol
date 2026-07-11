@@ -6,7 +6,7 @@
 
 #include "layer1_raw_io.h"
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "logger.h"
 
 #include <errno.h>
@@ -56,19 +56,19 @@ static void delete_file_safely(const char *file_path)
 #endif
 }
 
-agentrt_error_t layer1_raw_ensure_directory_exists(const char *path)
+airy_err_t layer1_raw_ensure_directory_exists(const char *path)
 {
     if (!path)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_ensure_directory_exists: path is NULL");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("layer1_raw_ensure_directory_exists: path is NULL");
+        return AIRY_EINVAL;
     }
 
 #ifdef _WIN32
     char  buffer[MAX_FILE_PATH_LENGTH];
     char *p = buffer;
 
-    AGENTRT_STRNCPY_TERM(buffer, path, sizeof(buffer));
+    AIRY_STRNCPY_TERM(buffer, path, sizeof(buffer));
     buffer[sizeof(buffer) - 1] = '\0';
 
     while (*p != '\0')
@@ -85,8 +85,8 @@ agentrt_error_t layer1_raw_ensure_directory_exists(const char *path)
             {
                 if (_mkdir(buffer) != 0 && errno != EEXIST)
                 {
-                    AGENTRT_LOG_ERROR("layer1_raw_ensure_directory_exists: mkdir failed (path=%s, errno=%d)", buffer, errno);
-                    return AGENTRT_EIO;
+                    AIRY_LOG_ERROR("layer1_raw_ensure_directory_exists: mkdir failed (path=%s, errno=%d)", buffer, errno);
+                    return AIRY_EIO;
                 }
             }
         }
@@ -103,33 +103,33 @@ agentrt_error_t layer1_raw_ensure_directory_exists(const char *path)
     {
         if (mkdir(path, 0755) != 0 && errno != EEXIST)
         {
-            AGENTRT_LOG_ERROR("layer1_raw_ensure_directory_exists: mkdir failed (path=%s, errno=%d)", path, errno);
-            return AGENTRT_EIO;
+            AIRY_LOG_ERROR("layer1_raw_ensure_directory_exists: mkdir failed (path=%s, errno=%d)", path, errno);
+            return AIRY_EIO;
         }
     }
     else if (!S_ISDIR(st.st_mode))
     {
-        AGENTRT_LOG_ERROR("layer1_raw_ensure_directory_exists: path exists but is not a directory (path=%s)", path);
-        return AGENTRT_ENOTDIR;
+        AIRY_LOG_ERROR("layer1_raw_ensure_directory_exists: path exists but is not a directory (path=%s)", path);
+        return AIRY_ENOTDIR;
     }
 #endif
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t layer1_raw_build_file_path(const char *storage_path, const char *id, char *buffer, size_t buffer_size)
+airy_err_t layer1_raw_build_file_path(const char *storage_path, const char *id, char *buffer, size_t buffer_size)
 {
     if (!storage_path || !id || !buffer)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_build_file_path: NULL parameter (storage_path=%p, id=%p, buffer=%p)",
+        AIRY_LOG_ERROR("layer1_raw_build_file_path: NULL parameter (storage_path=%p, id=%p, buffer=%p)",
                           (const void*)storage_path, (const void*)id, (void*)buffer);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (buffer_size == 0)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_build_file_path: buffer_size is 0");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("layer1_raw_build_file_path: buffer_size is 0");
+        return AIRY_EINVAL;
     }
 
     for (const char *p = id; *p != '\0'; p++)
@@ -137,8 +137,8 @@ agentrt_error_t layer1_raw_build_file_path(const char *storage_path, const char 
         if (*p == '/' || *p == '\\' || *p == ':' || *p == '*' || *p == '?' || *p == '"' || *p == '<' || *p == '>' ||
             *p == '|')
         {
-            AGENTRT_LOG_WARN("layer1_raw_build_file_path: invalid character in record ID (id=%s)", id);
-            return AGENTRT_EINVAL;
+            AIRY_LOG_WARN("layer1_raw_build_file_path: invalid character in record ID (id=%s)", id);
+            return AIRY_EINVAL;
         }
     }
 
@@ -146,26 +146,26 @@ agentrt_error_t layer1_raw_build_file_path(const char *storage_path, const char 
 
     if (written < 0 || (size_t) written >= buffer_size)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_build_file_path: path too long (storage_path=%s, id=%s, buffer_size=%zu)", storage_path, id, buffer_size);
-        return AGENTRT_ENAMETOOLONG;
+        AIRY_LOG_ERROR("layer1_raw_build_file_path: path too long (storage_path=%s, id=%s, buffer_size=%zu)", storage_path, id, buffer_size);
+        return AIRY_ENAMETOOLONG;
     }
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
+airy_err_t layer1_raw_safe_write_file(const char *file_path,
                                            const void *data,
                                            size_t      data_len,
                                            uint8_t     retry_count)
 {
     if (!file_path || !data || data_len == 0)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: invalid parameters (file_path=%p, data=%p, data_len=%zu)",
+        AIRY_LOG_ERROR("layer1_raw_safe_write_file: invalid parameters (file_path=%p, data=%p, data_len=%zu)",
                           (const void*)file_path, (const void*)data, data_len);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
-    agentrt_error_t result         = AGENTRT_EIO;
+    airy_err_t result         = AIRY_EIO;
     uint8_t         actual_retries = retry_count > 0 ? retry_count : MAX_WRITE_RETRIES;
 
     for (uint8_t attempt = 0; attempt <= actual_retries; attempt++)
@@ -189,8 +189,8 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
                 perform_exponential_backoff(attempt);
                 continue;
             }
-            AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: failed to open file for writing (path=%s, attempt=%u/%u)", file_path, attempt + 1, actual_retries + 1);
-            return AGENTRT_EIO;
+            AIRY_LOG_ERROR("layer1_raw_safe_write_file: failed to open file for writing (path=%s, attempt=%u/%u)", file_path, attempt + 1, actual_retries + 1);
+            return AIRY_EIO;
         }
 
         size_t         total_written = 0;
@@ -224,8 +224,8 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
                 perform_exponential_backoff(attempt);
                 continue;
             }
-            AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: failed to write to file (path=%s, written=%zu/%zu, attempt=%u/%u)", file_path, total_written, data_len, attempt + 1, actual_retries + 1);
-            return AGENTRT_EIO;
+            AIRY_LOG_ERROR("layer1_raw_safe_write_file: failed to write to file (path=%s, written=%zu/%zu, attempt=%u/%u)", file_path, total_written, data_len, attempt + 1, actual_retries + 1);
+            return AIRY_EIO;
         }
 
         if (fflush(fp) != 0)
@@ -237,8 +237,8 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
                 perform_exponential_backoff(attempt);
                 continue;
             }
-            AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: failed to flush file (path=%s, attempt=%u/%u)", file_path, attempt + 1, actual_retries + 1);
-            return AGENTRT_EIO;
+            AIRY_LOG_ERROR("layer1_raw_safe_write_file: failed to flush file (path=%s, attempt=%u/%u)", file_path, attempt + 1, actual_retries + 1);
+            return AIRY_EIO;
         }
 
         /* === C4 FIX: fsync 落盘，满足 ACC-DT10 耐久性要求 ===
@@ -248,8 +248,8 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
         if (sync_fd < 0)
         {
             fclose(fp);
-            AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: fileno failed (path=%s, errno=%d)", file_path, errno);
-            return AGENTRT_EIO;
+            AIRY_LOG_ERROR("layer1_raw_safe_write_file: fileno failed (path=%s, errno=%d)", file_path, errno);
+            return AIRY_EIO;
         }
 
 #ifdef _WIN32
@@ -266,9 +266,9 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
                 perform_exponential_backoff(attempt);
                 continue;
             }
-            AGENTRT_LOG_ERROR("layer1_raw_safe_write_file: fsync/_commit failed (path=%s, errno=%d, attempt=%u/%u)",
+            AIRY_LOG_ERROR("layer1_raw_safe_write_file: fsync/_commit failed (path=%s, errno=%d, attempt=%u/%u)",
                               file_path, errno, attempt + 1, actual_retries + 1);
-            return AGENTRT_EIO;
+            return AIRY_EIO;
         }
 
         fclose(fp);
@@ -282,7 +282,7 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
             size.LowPart  = file_info.nFileSizeLow;
             if (size.QuadPart == (LONGLONG) data_len)
             {
-                result = AGENTRT_SUCCESS;
+                result = AIRY_SUCCESS;
                 break;
             }
         }
@@ -290,7 +290,7 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
         struct stat st;
         if (stat(file_path, &st) == 0 && st.st_size == (off_t) data_len)
         {
-            result = AGENTRT_SUCCESS;
+            result = AIRY_SUCCESS;
             break;
         }
 #endif
@@ -302,20 +302,20 @@ agentrt_error_t layer1_raw_safe_write_file(const char *file_path,
         }
         else
         {
-            result = AGENTRT_EIO;
+            result = AIRY_EIO;
         }
     }
 
     return result;
 }
 
-agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len)
+airy_err_t layer1_raw_safe_read_file(const char *file_path, void **out_data, size_t *out_len)
 {
     if (!file_path || !out_data || !out_len)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: NULL parameter (file_path=%p, out_data=%p, out_len=%p)",
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: NULL parameter (file_path=%p, out_data=%p, out_len=%p)",
                           (const void*)file_path, (void*)out_data, (void*)out_len);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     FILE *fp = NULL;
@@ -332,30 +332,30 @@ agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data
 
     if (!fp)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: failed to open file for reading (path=%s)", file_path);
-        return AGENTRT_ENOENT;
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: failed to open file for reading (path=%s)", file_path);
+        return AIRY_ENOENT;
     }
 
     if (fseek(fp, 0, SEEK_END) != 0)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: fseek to end failed (path=%s)", file_path);
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: fseek to end failed (path=%s)", file_path);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     long file_size = ftell(fp);
     if (file_size < 0)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: ftell failed (path=%s)", file_path);
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: ftell failed (path=%s)", file_path);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     if (fseek(fp, 0, SEEK_SET) != 0)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: fseek to start failed (path=%s)", file_path);
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: fseek to start failed (path=%s)", file_path);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     if (file_size == 0)
@@ -363,15 +363,15 @@ agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data
         fclose(fp);
         *out_data = NULL;
         *out_len  = 0;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
-    void *data = AGENTRT_MALLOC((size_t) file_size);
+    void *data = AIRY_MALLOC((size_t) file_size);
     if (!data)
     {
-        AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: allocation failed (path=%s, size=%ld)", file_path, file_size);
+        AIRY_LOG_ERROR("layer1_raw_safe_read_file: allocation failed (path=%s, size=%ld)", file_path, file_size);
         fclose(fp);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     size_t total_read = 0;
@@ -386,10 +386,10 @@ agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data
         size_t read = fread((uint8_t *) data + total_read, 1, to_read, fp);
         if (read != to_read)
         {
-            AGENTRT_LOG_ERROR("layer1_raw_safe_read_file: incomplete read (path=%s, expected=%zu, actual=%zu)", file_path, to_read, read);
-            AGENTRT_FREE(data);
+            AIRY_LOG_ERROR("layer1_raw_safe_read_file: incomplete read (path=%s, expected=%zu, actual=%zu)", file_path, to_read, read);
+            AIRY_FREE(data);
             fclose(fp);
-            return AGENTRT_EIO;
+            return AIRY_EIO;
         }
 
         total_read += read;
@@ -400,5 +400,5 @@ agentrt_error_t layer1_raw_safe_read_file(const char *file_path, void **out_data
     *out_data = data;
     *out_len  = (size_t) file_size;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

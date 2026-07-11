@@ -17,7 +17,7 @@
  * SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0
  */
 
-#include "agentrt_memory.h"
+#include "airy_mr_memory.h"
 #include "forgetting.h"
 #include "layer1_raw.h"
 #include "layer3_structure.h"
@@ -66,17 +66,17 @@ static int g_tests_failed = 0;
 /**
  * @brief 创建测试用 L1 原始卷实例
  */
-static agentrt_layer1_raw_t *create_test_l1(void)
+static airy_mr_l1_t *create_test_l1(void)
 {
-    agentrt_layer1_raw_t *l1  = NULL;
-    agentrt_error_t       err = agentrt_layer1_raw_create_async(NULL, 1024, 2, &l1);
-    return (err == AGENTRT_SUCCESS) ? l1 : NULL;
+    airy_mr_l1_t *l1  = NULL;
+    airy_err_t       err = airy_mr_l1_create_async(NULL, 1024, 2, &l1);
+    return (err == AIRY_SUCCESS) ? l1 : NULL;
 }
 
 /**
  * @brief 向 L1 写入若干测试记录
  */
-static void add_test_records(agentrt_layer1_raw_t *l1, int count)
+static void add_test_records(airy_mr_l1_t *l1, int count)
 {
     for (int i = 0; i < count; i++)
     {
@@ -86,7 +86,7 @@ static void add_test_records(agentrt_layer1_raw_t *l1, int count)
                  sizeof(val),
                  "End-to-end test record #%d for L3/L4 integration. Topic: AI/ML patterns.",
                  i);
-        agentrt_layer1_raw_write(l1, key, val, strlen(val));
+        airy_mr_l1_write(l1, key, val, strlen(val));
     }
 }
 
@@ -98,40 +98,40 @@ static void add_test_records(agentrt_layer1_raw_t *l1, int count)
  */
 int test_e2e_l3_kg_lifecycle(void)
 {
-    agentrt_knowledge_graph_t *kg = NULL;
-    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS && kg != NULL, "kg_create");
+    airy_mr_kg_t *kg = NULL;
+    airy_err_t            rc = airy_mr_kg_create(&kg);
+    TEST_ASSERT(rc == AIRY_SUCCESS && kg != NULL, "kg_create");
 
     /* 添加 5 个实体 */
     const char *entities[] = {"python", "ml", "dl", "nlp", "cv"};
     for (size_t i = 0; i < sizeof(entities) / sizeof(entities[0]); i++)
     {
-        rc = agentrt_knowledge_graph_add_entity(kg, entities[i]);
-        TEST_ASSERT(rc == AGENTRT_SUCCESS, "add_entity");
+        rc = airy_mr_kg_add_entity(kg, entities[i]);
+        TEST_ASSERT(rc == AIRY_SUCCESS, "add_entity");
     }
 
     /* 添加 4 种关系（覆盖 CAUSES/SIMILAR_TO/ENABLED_BY） */
-    rc = agentrt_knowledge_graph_add_relation(kg, "python", "ml", AGENTRT_RELATION_CAUSES, 0.8f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "add_relation python->ml");
-    rc = agentrt_knowledge_graph_add_relation(kg, "ml", "dl", AGENTRT_RELATION_SIMILAR_TO, 0.9f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "add_relation ml->dl");
-    rc = agentrt_knowledge_graph_add_relation(kg, "dl", "nlp", AGENTRT_RELATION_ENABLED_BY, 0.7f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "add_relation dl->nlp");
-    rc = agentrt_knowledge_graph_add_relation(kg, "dl", "cv", AGENTRT_RELATION_ENABLED_BY, 0.6f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "add_relation dl->cv");
+    rc = airy_mr_kg_add_relation(kg, "python", "ml", AIRY_RELATION_CAUSES, 0.8f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "add_relation python->ml");
+    rc = airy_mr_kg_add_relation(kg, "ml", "dl", AIRY_RELATION_SIMILAR_TO, 0.9f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "add_relation ml->dl");
+    rc = airy_mr_kg_add_relation(kg, "dl", "nlp", AIRY_RELATION_ENABLED_BY, 0.7f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "add_relation dl->nlp");
+    rc = airy_mr_kg_add_relation(kg, "dl", "cv", AIRY_RELATION_ENABLED_BY, 0.6f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "add_relation dl->cv");
 
     /* 统计 */
     size_t ec = 0, rc2 = 0;
-    rc = agentrt_knowledge_graph_stats(kg, &ec, &rc2);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "stats");
+    rc = airy_mr_kg_stats(kg, &ec, &rc2);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "stats");
     TEST_ASSERT(ec >= 5, "entity count >= 5");
     TEST_ASSERT(rc2 >= 4, "relation count >= 4");
 
     /* 查询：从 python 出发的所有关系 */
     char **related = NULL;
     size_t count   = 0;
-    rc = agentrt_knowledge_graph_query(kg, "python", AGENTRT_RELATION_ANY, &related, &count);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "query python");
+    rc = airy_mr_kg_query(kg, "python", AIRY_RELATION_ANY, &related, &count);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "query python");
     if (related)
     {
         for (size_t i = 0; i < count; i++)
@@ -142,7 +142,7 @@ int test_e2e_l3_kg_lifecycle(void)
     /* 路径查找: python → nlp（应经过 ml/dl） */
     char **path     = NULL;
     size_t path_len = 0;
-    rc = agentrt_knowledge_graph_find_path(kg, "python", "nlp", &path, &path_len);
+    rc = airy_mr_kg_find_path(kg, "python", "nlp", &path, &path_len);
     /* 路径可能存在也可能不存在（取决于实现），主要验证 API 调用成功 */
     (void)rc;
     if (path)
@@ -153,22 +153,22 @@ int test_e2e_l3_kg_lifecycle(void)
     }
 
     /* BAN-179 边约束验证: 自环应拒绝 */
-    rc = agentrt_knowledge_graph_validate_edge(kg, "python", "python", AGENTRT_RELATION_CAUSES, 0.5f);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "self-loop should be rejected");
+    rc = airy_mr_kg_validate_edge(kg, "python", "python", AIRY_RELATION_CAUSES, 0.5f);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "self-loop should be rejected");
 
     /* BAN-179 边约束验证: 权重超范围应拒绝 */
-    rc = agentrt_knowledge_graph_validate_edge(kg, "python", "ml", AGENTRT_RELATION_CAUSES, 1.5f);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "weight > 1.0 should be rejected");
+    rc = airy_mr_kg_validate_edge(kg, "python", "ml", AIRY_RELATION_CAUSES, 1.5f);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "weight > 1.0 should be rejected");
 
     /* BAN-179 边约束验证: 节点不存在应拒绝 */
-    rc = agentrt_knowledge_graph_validate_edge(kg, "python", "NONEXIST", AGENTRT_RELATION_CAUSES, 0.5f);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "nonexist node should be rejected");
+    rc = airy_mr_kg_validate_edge(kg, "python", "NONEXIST", AIRY_RELATION_CAUSES, 0.5f);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "nonexist node should be rejected");
 
     /* BAN-179 边约束验证: 合法边应通过 */
-    rc = agentrt_knowledge_graph_validate_edge(kg, "nlp", "cv", AGENTRT_RELATION_SIMILAR_TO, 0.4f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "valid edge should pass");
+    rc = airy_mr_kg_validate_edge(kg, "nlp", "cv", AIRY_RELATION_SIMILAR_TO, 0.4f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "valid edge should pass");
 
-    agentrt_knowledge_graph_destroy(kg);
+    airy_mr_kg_destroy(kg);
     TEST_PASS("e2e_l3_kg_lifecycle");
     return 0;
 }
@@ -180,7 +180,7 @@ int test_e2e_l3_kg_lifecycle(void)
 int test_e2e_l3_binder(void)
 {
     /* 构造 binder：dimension=8, 实数模式 */
-    agentrt_binder_t binder;
+    airy_mr_binder_t binder;
     binder.data            = NULL;
     binder.lock            = NULL;
     binder.name            = NULL;
@@ -192,8 +192,8 @@ int test_e2e_l3_binder(void)
     TEST_ASSERT(binder.Q != NULL, "alloc Q matrix");
 
     /* 初始化随机正交 Q 矩阵 */
-    agentrt_error_t rc = agentrt_binder_init_random_Q(&binder);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "init_random_Q");
+    airy_err_t rc = airy_mr_binder_init_random_Q(&binder);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "init_random_Q");
 
     /* 验证 Q 矩阵被填充（不再是全 0） */
     float q_sum = 0.0f;
@@ -214,7 +214,7 @@ int test_e2e_l3_binder(void)
 
     /* cleanup */
     free(binder.Q);
-    agentrt_binder_cleanup();
+    airy_mr_binder_cleanup();
 
     TEST_PASS("e2e_l3_binder");
     return 0;
@@ -227,9 +227,9 @@ int test_e2e_l3_binder(void)
 int test_e2e_l4_matcher_and_rules(void)
 {
     /* 创建 matcher (dim=32, threshold=0.4) */
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc      = agentrt_pattern_matcher_create(32, 0.4f, &matcher);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS && matcher != NULL, "matcher_create");
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc      = airy_mr_pattern_matcher_create(32, 0.4f, &matcher);
+    TEST_ASSERT(rc == AIRY_SUCCESS && matcher != NULL, "matcher_create");
 
     /* 构造查询向量（归一化） */
     float query[32];
@@ -245,43 +245,43 @@ int test_e2e_l4_matcher_and_rules(void)
 
     uint32_t matches    = 0;
     float    confidence = 0.0f;
-    rc = agentrt_pattern_match(matcher, query, 32, &matches, &confidence);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "pattern_match");
+    rc = airy_mr_pattern_match(matcher, query, 32, &matches, &confidence);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "pattern_match");
 
     /* 分析（即使无聚类也能调用） */
     const char *cluster_ids[] = {"r1", "r2", "r3", "r4"};
     float       analyze_conf  = 0.0f;
-    rc = agentrt_pattern_analyze(matcher, cluster_ids, 4, &analyze_conf);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "pattern_analyze");
+    rc = airy_mr_pattern_analyze(matcher, cluster_ids, 4, &analyze_conf);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "pattern_analyze");
     TEST_ASSERT(analyze_conf >= 0.0f && analyze_conf <= 1.0f, "confidence in [0,1]");
 
-    agentrt_pattern_matcher_destroy(matcher);
+    airy_mr_pattern_matcher_destroy(matcher);
 
     /* 规则生成器 */
-    agentrt_rule_generator_t *gen = NULL;
-    rc = agentrt_rule_generator_create(NULL, &gen);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS && gen != NULL, "rule_gen_create");
+    airy_mr_rule_gen_t *gen = NULL;
+    rc = airy_mr_rule_gen_create(NULL, &gen);
+    TEST_ASSERT(rc == AIRY_SUCCESS && gen != NULL, "rule_gen_create");
 
     char *rule_text = NULL;
-    rc = agentrt_rule_generator_from_cluster(gen, cluster_ids, 4, &rule_text);
+    rc = airy_mr_rule_gen_from_cluster(gen, cluster_ids, 4, &rule_text);
     printf("    (from_cluster rc=%d, rule=%p)\n", (int)rc, (void *)rule_text);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "from_cluster");
+    TEST_ASSERT(rc == AIRY_SUCCESS, "from_cluster");
 
     /* 验证规则（如果生成成功） */
     if (rule_text)
     {
         int valid = 0;
-        rc = agentrt_pattern_validate(rule_text, &valid);
-        TEST_ASSERT(rc == AGENTRT_SUCCESS, "pattern_validate");
+        rc = airy_mr_pattern_validate(rule_text, &valid);
+        TEST_ASSERT(rc == AIRY_SUCCESS, "pattern_validate");
         free(rule_text);
     }
 
     /* 统计 */
     size_t rule_count = 0;
-    rc = agentrt_rule_generator_stats(gen, &rule_count);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "rule_gen_stats");
+    rc = airy_mr_rule_gen_stats(gen, &rule_count);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "rule_gen_stats");
 
-    agentrt_rule_generator_destroy(gen);
+    airy_mr_rule_gen_destroy(gen);
 
     TEST_PASS("e2e_l4_matcher_and_rules");
     return 0;
@@ -293,18 +293,18 @@ int test_e2e_l4_matcher_and_rules(void)
  */
 int test_e2e_l4_persistence(void)
 {
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t                   rc   = agentrt_persistence_calculator_create(NULL, &calc);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS && calc != NULL, "persistence_create");
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t                   rc   = airy_mr_persistence_create(NULL, &calc);
+    TEST_ASSERT(rc == AIRY_SUCCESS && calc != NULL, "persistence_create");
 
     /* 设置噪声因子 */
-    rc = agentrt_persistence_set_noise_factor(calc, 2.5);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "set_noise_factor");
+    rc = airy_mr_persistence_set_noise_factor(calc, 2.5);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "set_noise_factor");
 
     /* 读取验证 round-trip */
     double nf = 0.0;
-    rc = agentrt_persistence_get_noise_factor(calc, &nf);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "get_noise_factor");
+    rc = airy_mr_persistence_get_noise_factor(calc, &nf);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "get_noise_factor");
     TEST_ASSERT(nf == 2.5, "noise factor round-trip");
 
     /* 距离矩阵（4x4 对称） */
@@ -312,10 +312,10 @@ int test_e2e_l4_persistence(void)
         0.0f, 0.2f, 0.7f, 0.9f, 0.2f, 0.0f, 0.4f, 0.6f,
         0.7f, 0.4f, 0.0f, 0.3f, 0.9f, 0.6f, 0.3f, 0.0f};
 
-    agentrt_persistence_feature_t **features      = NULL;
+    airy_mr_persistence_feature_t **features      = NULL;
     size_t                          feature_count = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, 4, &features, &feature_count);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "persistence_compute");
+    rc = airy_mr_persistence_compute(calc, dist_matrix, 4, &features, &feature_count);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "persistence_compute");
 
     /* 验证特征（数量可能为 0 或更多，但 API 必须成功） */
     if (features)
@@ -328,7 +328,7 @@ int test_e2e_l4_persistence(void)
         free(features);
     }
 
-    agentrt_persistence_calculator_destroy(calc);
+    airy_mr_persistence_destroy(calc);
     TEST_PASS("e2e_l4_persistence");
     return 0;
 }
@@ -340,62 +340,62 @@ int test_e2e_l4_persistence(void)
  */
 int test_e2e_forgetting_on_l1(void)
 {
-    agentrt_layer1_raw_t *l1 = create_test_l1();
+    airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
     /* 写入 15 条记录 */
     add_test_records(l1, 15);
 
     /* 创建遗忘引擎（Ebbinghaus 策略） */
-    agentrt_forgetting_config_t config = {.strategy           = AGENTRT_FORGET_EBBINGHAUS,
+    airy_mr_forgetting_config_t config = {.strategy           = AIRY_FORGET_EBBINGHAUS,
                                           .lambda             = 0.2,
                                           .threshold          = 0.3,
                                           .min_access         = 1,
                                           .check_interval_sec = 600,
                                           .archive_path       = NULL};
 
-    agentrt_forgetting_engine_t *engine = NULL;
-    agentrt_error_t              rc     = agentrt_forgetting_create(&config, l1, NULL, NULL, &engine);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS && engine != NULL, "forgetting_create");
+    airy_mr_forgetting_engine_t *engine = NULL;
+    airy_err_t              rc     = airy_mr_forgetting_create(&config, l1, NULL, NULL, &engine);
+    TEST_ASSERT(rc == AIRY_SUCCESS && engine != NULL, "forgetting_create");
 
     /* 执行 prune */
     uint32_t pruned = 0;
-    rc = agentrt_forgetting_prune(engine, &pruned);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS || rc == AGENTRT_ELICENSE, "forgetting_prune");
+    rc = airy_mr_forgetting_prune(engine, &pruned);
+    TEST_ASSERT(rc == AIRY_SUCCESS || rc == AIRY_ELICENSE, "forgetting_prune");
     printf("    (pruned=%u records, err=%d)\n", pruned, (int)rc);
 
     /* 查询某条记录的权重 */
     float weight = 0.0f;
-    rc = agentrt_forgetting_get_weight(engine, "e2e_rec_0000", &weight);
-    if (rc == AGENTRT_SUCCESS)
+    rc = airy_mr_forgetting_get_weight(engine, "e2e_rec_0000", &weight);
+    if (rc == AIRY_SUCCESS)
     {
         TEST_ASSERT(weight >= 0.0f && weight <= 1.0f, "weight in [0,1]");
         printf("    (weight=%.4f)\n", weight);
     }
 
     /* 测试不同策略（Linear/Access-Based） */
-    agentrt_forget_strategy_t strategies[] = {AGENTRT_FORGET_LINEAR, AGENTRT_FORGET_ACCESS_BASED};
+    airy_mr_forget_strategy_t strategies[] = {AIRY_FORGET_LINEAR, AIRY_FORGET_ACCESS_BASED};
     const char               *strategy_names[] = {"Linear", "Access-Based"};
 
     for (size_t s = 0; s < sizeof(strategies) / sizeof(strategies[0]); s++)
     {
-        agentrt_forgetting_config_t cfg = config;
+        airy_mr_forgetting_config_t cfg = config;
         cfg.strategy                     = strategies[s];
 
-        agentrt_forgetting_engine_t *eng2 = NULL;
-        rc = agentrt_forgetting_create(&cfg, l1, NULL, NULL, &eng2);
-        TEST_ASSERT(rc == AGENTRT_SUCCESS || eng2 != NULL, "create with strategy");
+        airy_mr_forgetting_engine_t *eng2 = NULL;
+        rc = airy_mr_forgetting_create(&cfg, l1, NULL, NULL, &eng2);
+        TEST_ASSERT(rc == AIRY_SUCCESS || eng2 != NULL, "create with strategy");
         if (eng2)
         {
             uint32_t p2 = 0;
-            agentrt_forgetting_prune(eng2, &p2);
+            airy_mr_forgetting_prune(eng2, &p2);
             printf("    strategy[%s]: pruned=%u\n", strategy_names[s], p2);
-            agentrt_forgetting_destroy(eng2);
+            airy_mr_forgetting_destroy(eng2);
         }
     }
 
-    agentrt_forgetting_destroy(engine);
-    agentrt_layer1_raw_destroy(l1);
+    airy_mr_forgetting_destroy(engine);
+    airy_mr_l1_destroy(l1);
     TEST_PASS("e2e_forgetting_on_l1");
     return 0;
 }
@@ -407,7 +407,7 @@ int test_e2e_forgetting_on_l1(void)
 int test_e2e_full_chain_l1_l3_l4(void)
 {
     /* 1. L1 写入 */
-    agentrt_layer1_raw_t *l1 = create_test_l1();
+    airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
     const char *ids[] = {"ai", "ml", "dl", "nlp", "cv", "rl"};
@@ -415,42 +415,42 @@ int test_e2e_full_chain_l1_l3_l4(void)
     for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
     {
         snprintf(val, sizeof(val), "Memory record about %s topic", ids[i]);
-        agentrt_layer1_raw_write(l1, ids[i], val, strlen(val));
+        airy_mr_l1_write(l1, ids[i], val, strlen(val));
     }
 
     /* 2. L3 用这些 ID 作为实体构建图谱 */
-    agentrt_knowledge_graph_t *kg = NULL;
-    agentrt_error_t            rc = agentrt_knowledge_graph_create(&kg);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "kg_create");
+    airy_mr_kg_t *kg = NULL;
+    airy_err_t            rc = airy_mr_kg_create(&kg);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "kg_create");
 
     for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++)
     {
-        rc = agentrt_knowledge_graph_add_entity(kg, ids[i]);
-        TEST_ASSERT(rc == AGENTRT_SUCCESS, "kg_add_entity");
+        rc = airy_mr_kg_add_entity(kg, ids[i]);
+        TEST_ASSERT(rc == AIRY_SUCCESS, "kg_add_entity");
     }
 
     /* 构造关系网络 */
-    rc = agentrt_knowledge_graph_add_relation(kg, "ai", "ml", AGENTRT_RELATION_CAUSES, 0.9f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "ai->ml");
-    rc = agentrt_knowledge_graph_add_relation(kg, "ml", "dl", AGENTRT_RELATION_SIMILAR_TO, 0.8f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "ml->dl");
-    rc = agentrt_knowledge_graph_add_relation(kg, "ml", "nlp", AGENTRT_RELATION_ENABLED_BY, 0.7f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "ml->nlp");
-    rc = agentrt_knowledge_graph_add_relation(kg, "ml", "cv", AGENTRT_RELATION_ENABLED_BY, 0.6f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "ml->cv");
-    rc = agentrt_knowledge_graph_add_relation(kg, "ml", "rl", AGENTRT_RELATION_SIMILAR_TO, 0.5f);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "ml->rl");
+    rc = airy_mr_kg_add_relation(kg, "ai", "ml", AIRY_RELATION_CAUSES, 0.9f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "ai->ml");
+    rc = airy_mr_kg_add_relation(kg, "ml", "dl", AIRY_RELATION_SIMILAR_TO, 0.8f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "ml->dl");
+    rc = airy_mr_kg_add_relation(kg, "ml", "nlp", AIRY_RELATION_ENABLED_BY, 0.7f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "ml->nlp");
+    rc = airy_mr_kg_add_relation(kg, "ml", "cv", AIRY_RELATION_ENABLED_BY, 0.6f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "ml->cv");
+    rc = airy_mr_kg_add_relation(kg, "ml", "rl", AIRY_RELATION_SIMILAR_TO, 0.5f);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "ml->rl");
 
     /* 验证 L3 统计 */
     size_t ec = 0, rc2 = 0;
-    agentrt_knowledge_graph_stats(kg, &ec, &rc2);
+    airy_mr_kg_stats(kg, &ec, &rc2);
     TEST_ASSERT(ec >= 6, "L3 has 6 entities");
     TEST_ASSERT(rc2 >= 5, "L3 has 5 relations");
 
     /* 路径查找: ai → dl (应该经过 ml) */
     char **path     = NULL;
     size_t path_len = 0;
-    rc = agentrt_knowledge_graph_find_path(kg, "ai", "dl", &path, &path_len);
+    rc = airy_mr_kg_find_path(kg, "ai", "dl", &path, &path_len);
     (void)rc;
     printf("    (path ai->dl length=%zu)\n", path_len);
     if (path)
@@ -461,22 +461,22 @@ int test_e2e_full_chain_l1_l3_l4(void)
     }
 
     /* 3. L4 用 L3 的实体 IDs 作为 cluster_ids 做模式分析 */
-    agentrt_pattern_matcher_t *matcher = NULL;
-    rc = agentrt_pattern_matcher_create(16, 0.3f, &matcher);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "matcher_create");
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    rc = airy_mr_pattern_matcher_create(16, 0.3f, &matcher);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "matcher_create");
 
     float confidence = 0.0f;
-    rc = agentrt_pattern_analyze(matcher, ids, 6, &confidence);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "pattern_analyze");
+    rc = airy_mr_pattern_analyze(matcher, ids, 6, &confidence);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "pattern_analyze");
     printf("    (analyze confidence=%.4f)\n", confidence);
 
     /* L4 规则生成 */
-    agentrt_rule_generator_t *gen = NULL;
-    rc = agentrt_rule_generator_create(NULL, &gen);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "rule_gen_create");
+    airy_mr_rule_gen_t *gen = NULL;
+    rc = airy_mr_rule_gen_create(NULL, &gen);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "rule_gen_create");
 
     char *rule = NULL;
-    rc = agentrt_rule_generator_from_cluster(gen, ids, 6, &rule);
+    rc = airy_mr_rule_gen_from_cluster(gen, ids, 6, &rule);
     (void)rc;
     if (rule)
     {
@@ -485,13 +485,13 @@ int test_e2e_full_chain_l1_l3_l4(void)
     }
 
     size_t rule_count = 0;
-    agentrt_rule_generator_stats(gen, &rule_count);
+    airy_mr_rule_gen_stats(gen, &rule_count);
     printf("    (rule_count=%zu)\n", rule_count);
 
-    agentrt_rule_generator_destroy(gen);
-    agentrt_pattern_matcher_destroy(matcher);
-    agentrt_knowledge_graph_destroy(kg);
-    agentrt_layer1_raw_destroy(l1);
+    airy_mr_rule_gen_destroy(gen);
+    airy_mr_pattern_matcher_destroy(matcher);
+    airy_mr_kg_destroy(kg);
+    airy_mr_l1_destroy(l1);
 
     TEST_PASS("e2e_full_chain_l1_l3_l4");
     return 0;
@@ -503,58 +503,58 @@ int test_e2e_full_chain_l1_l3_l4(void)
 int test_e2e_error_handling(void)
 {
     /* NULL 销毁应安全 */
-    agentrt_knowledge_graph_destroy(NULL);
-    agentrt_pattern_matcher_destroy(NULL);
-    agentrt_rule_generator_destroy(NULL);
-    agentrt_persistence_calculator_destroy(NULL);
-    agentrt_forgetting_destroy(NULL);
+    airy_mr_kg_destroy(NULL);
+    airy_mr_pattern_matcher_destroy(NULL);
+    airy_mr_rule_gen_destroy(NULL);
+    airy_mr_persistence_destroy(NULL);
+    airy_mr_forgetting_destroy(NULL);
 
     /* NULL create */
-    agentrt_error_t rc = agentrt_knowledge_graph_create(NULL);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "kg_create(NULL) should fail");
+    airy_err_t rc = airy_mr_kg_create(NULL);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "kg_create(NULL) should fail");
 
-    rc = agentrt_pattern_matcher_create(0, 0.5f, NULL);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "matcher_create(NULL) should fail");
+    rc = airy_mr_pattern_matcher_create(0, 0.5f, NULL);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "matcher_create(NULL) should fail");
 
     /* NULL 参数操作 */
-    rc = agentrt_knowledge_graph_add_entity(NULL, "x");
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "add_entity(NULL) should fail");
+    rc = airy_mr_kg_add_entity(NULL, "x");
+    TEST_ASSERT(rc != AIRY_SUCCESS, "add_entity(NULL) should fail");
 
-    rc = agentrt_knowledge_graph_add_relation(NULL, "a", "b", AGENTRT_RELATION_ANY, 1.0f);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "add_relation(NULL) should fail");
+    rc = airy_mr_kg_add_relation(NULL, "a", "b", AIRY_RELATION_ANY, 1.0f);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "add_relation(NULL) should fail");
 
     uint32_t pruned = 0;
-    rc = agentrt_forgetting_prune(NULL, &pruned);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "prune(NULL) should fail");
+    rc = airy_mr_forgetting_prune(NULL, &pruned);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "prune(NULL) should fail");
 
     float w = 0;
-    rc = agentrt_forgetting_get_weight(NULL, "id", &w);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "get_weight(NULL) should fail");
+    rc = airy_mr_forgetting_get_weight(NULL, "id", &w);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "get_weight(NULL) should fail");
 
     /* 非法权重 → validate_edge 拒绝 */
-    agentrt_knowledge_graph_t *kg = NULL;
-    agentrt_knowledge_graph_create(&kg);
+    airy_mr_kg_t *kg = NULL;
+    airy_mr_kg_create(&kg);
     if (kg)
     {
-        agentrt_knowledge_graph_add_entity(kg, "A");
-        agentrt_knowledge_graph_add_entity(kg, "B");
+        airy_mr_kg_add_entity(kg, "A");
+        airy_mr_kg_add_entity(kg, "B");
 
         /* BAN-179 约束3: 非法权重 */
-        rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, -1.0f);
-        TEST_ASSERT(rc != AGENTRT_SUCCESS, "negative weight rejected");
+        rc = airy_mr_kg_validate_edge(kg, "A", "B", AIRY_RELATION_CAUSES, -1.0f);
+        TEST_ASSERT(rc != AIRY_SUCCESS, "negative weight rejected");
 
-        rc = agentrt_knowledge_graph_validate_edge(kg, "A", "B", AGENTRT_RELATION_CAUSES, 2.0f);
-        TEST_ASSERT(rc != AGENTRT_SUCCESS, "weight > 1 rejected");
+        rc = airy_mr_kg_validate_edge(kg, "A", "B", AIRY_RELATION_CAUSES, 2.0f);
+        TEST_ASSERT(rc != AIRY_SUCCESS, "weight > 1 rejected");
 
         /* BAN-179 约束4: 自环 */
-        rc = agentrt_knowledge_graph_validate_edge(kg, "A", "A", AGENTRT_RELATION_CAUSES, 0.5f);
-        TEST_ASSERT(rc != AGENTRT_SUCCESS, "self-loop rejected");
+        rc = airy_mr_kg_validate_edge(kg, "A", "A", AIRY_RELATION_CAUSES, 0.5f);
+        TEST_ASSERT(rc != AIRY_SUCCESS, "self-loop rejected");
 
         /* BAN-179 约束1: 节点不存在 */
-        rc = agentrt_knowledge_graph_validate_edge(kg, "A", "GHOST", AGENTRT_RELATION_CAUSES, 0.5f);
-        TEST_ASSERT(rc != AGENTRT_SUCCESS, "ghost target rejected");
+        rc = airy_mr_kg_validate_edge(kg, "A", "GHOST", AIRY_RELATION_CAUSES, 0.5f);
+        TEST_ASSERT(rc != AIRY_SUCCESS, "ghost target rejected");
 
-        agentrt_knowledge_graph_destroy(kg);
+        airy_mr_kg_destroy(kg);
     }
 
     TEST_PASS("e2e_error_handling");
@@ -583,16 +583,16 @@ int main(int argc, char **argv)
      * 指针（底层 g_license_status 非 const）强制启用所有 features。
      * 这仅用于测试代码，production code 不应这样做。
      */
-    agentrt_license_init(NULL);
-    agentrt_license_status_t *status = (agentrt_license_status_t *)agentrt_license_get_status();
+    airy_mr_license_init(NULL);
+    airy_mr_license_status_t *status = (airy_mr_license_status_t *)airy_mr_license_get_status();
     if (status)
     {
-        status->feature_flags = AGENTRT_FEATURE_L1_RAW | AGENTRT_FEATURE_L2_FEATURE |
-                                AGENTRT_FEATURE_L3_STRUCTURE | AGENTRT_FEATURE_L4_PATTERN |
-                                AGENTRT_FEATURE_FORGETTING | AGENTRT_FEATURE_ATTRACTOR |
-                                AGENTRT_FEATURE_PERSISTENCE | AGENTRT_FEATURE_ASYNC |
-                                AGENTRT_FEATURE_FAISS;
-        status->level = AGENTRT_LICENSE_ENTERPRISE_PLUS;
+        status->feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE |
+                                AIRY_FEATURE_L3_STRUCTURE | AIRY_FEATURE_L4_PATTERN |
+                                AIRY_FEATURE_FORGETTING | AIRY_FEATURE_ATTRACTOR |
+                                AIRY_FEATURE_PERSISTENCE | AIRY_FEATURE_ASYNC |
+                                AIRY_FEATURE_FAISS;
+        status->level = AIRY_LICENSE_ENTERPRISE_PLUS;
         status->valid = 1;
         printf("  [e2e] Test license: all features enabled (ENTERPRISE_PLUS)\n");
     }

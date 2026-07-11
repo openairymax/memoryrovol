@@ -17,39 +17,39 @@
 #include <math.h>
 #include <string.h>
 
-agentrt_unbinder_t *agentrt_unbinder_create(agentrt_binder_t *binder)
+airy_mr_unbinder_t *airy_mr_unbinder_create(airy_mr_binder_t *binder)
 {
     if (!binder)
     {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_create: NULL binder parameter");
+        AIRY_LOG_ERROR("airy_mr_unbinder_create: NULL binder parameter");
         return NULL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
         return NULL;
-    agentrt_unbinder_t *unb = (agentrt_unbinder_t *) AGENTRT_CALLOC(1, sizeof(agentrt_unbinder_t));
+    airy_mr_unbinder_t *unb = (airy_mr_unbinder_t *) AIRY_CALLOC(1, sizeof(airy_mr_unbinder_t));
     if (!unb)
     {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_create: failed to allocate unbinder");
+        AIRY_LOG_ERROR("airy_mr_unbinder_create: failed to allocate unbinder");
         return NULL;
     }
     unb->binder = binder;
-    unb->lock   = agentrt_mutex_create();
+    unb->lock   = airy_mr_mutex_create();
     if (!unb->lock)
     {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_create: failed to create mutex");
-        AGENTRT_FREE(unb);
+        AIRY_LOG_ERROR("airy_mr_unbinder_create: failed to create mutex");
+        AIRY_FREE(unb);
         return NULL;
     }
     return unb;
 }
 
-void agentrt_unbinder_destroy(agentrt_unbinder_t *unbinder)
+void airy_mr_unbinder_destroy(airy_mr_unbinder_t *unbinder)
 {
     if (!unbinder)
         return;
     if (unbinder->lock)
-        agentrt_mutex_free(unbinder->lock);
-    AGENTRT_FREE(unbinder);
+        airy_mr_mutex_free(unbinder->lock);
+    AIRY_FREE(unbinder);
 }
 
 /**
@@ -59,16 +59,16 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
 {
     if (mat)
     {
-        float *gk = (float *) agentrt_malloc_array(dim, sizeof(float));
-        float *gu = (float *) agentrt_malloc_array(dim, sizeof(float));
+        float *gk = (float *) airy_mr_malloc_array(dim, sizeof(float));
+        float *gu = (float *) airy_mr_malloc_array(dim, sizeof(float));
         if (!gk || !gu)
         {
-            AGENTRT_FREE(gk);
-            AGENTRT_FREE(gu);
-            AGENTRT_MEMSET(out, 0, dim * sizeof(float));
+            AIRY_FREE(gk);
+            AIRY_FREE(gu);
+            AIRY_MEMSET(out, 0, dim * sizeof(float));
             return;
         }
-        AGENTRT_MEMSET(gk, 0, dim * sizeof(float));
+        AIRY_MEMSET(gk, 0, dim * sizeof(float));
         for (size_t i = 0; i < dim; i++)
         {
             for (size_t j = 0; j < dim; j++)
@@ -91,8 +91,8 @@ static void unbind_real_q1(const float *bound, const float *known, float *out, s
                 out[i] += mat[j * dim + i] * gu[j];
             }
         }
-        AGENTRT_FREE(gk);
-        AGENTRT_FREE(gu);
+        AIRY_FREE(gk);
+        AIRY_FREE(gu);
     }
     else
     {
@@ -140,7 +140,7 @@ static void unbind_complex_op(const float *bound, const float *known, float *out
     }
 }
 
-agentrt_error_t agentrt_unbinder_unbind(agentrt_unbinder_t *unbinder,
+airy_err_t airy_mr_unbinder_unbind(airy_mr_unbinder_t *unbinder,
                                         const float        *bound_vector,
                                         const float        *known_vectors[],
                                         size_t              known_count,
@@ -150,37 +150,37 @@ agentrt_error_t agentrt_unbinder_unbind(agentrt_unbinder_t *unbinder,
 
     if (!unbinder || !bound_vector || !known_vectors || known_count == 0 || !out_vectors || !out_count)
     {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: NULL/empty parameter (unbinder=%p, bound_vector=%p, known_vectors=%p, known_count=%zu, out_vectors=%p, out_count=%p)",
+        AIRY_LOG_ERROR("airy_mr_unbinder_unbind: NULL/empty parameter (unbinder=%p, bound_vector=%p, known_vectors=%p, known_count=%zu, out_vectors=%p, out_count=%p)",
                           (void*)unbinder, (void*)bound_vector, (void*)known_vectors, known_count, (void*)out_vectors, (void*)out_count);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
-    agentrt_binder_t *binder      = unbinder->binder;
+    airy_mr_binder_t *binder      = unbinder->binder;
     size_t            dim         = binder->dimension;
     int               use_complex = binder->use_complex;
     int               Q           = binder->q_repetitions > 0 ? binder->q_repetitions : 1;
 
     // 目前只支持已知一个向量的情况
     if (known_count != 1)
-        return AGENTRT_ENOTSUP;
+        return AIRY_ENOTSUP;
 
     float **results = NULL;
     SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
     if (!results)
     {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: failed to allocate results array");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_unbinder_unbind: failed to allocate results array");
+        return AIRY_ENOMEM;
     }
 
     float *unknown = NULL;
     SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
     if (!unknown) {
-        AGENTRT_LOG_ERROR("agentrt_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
-        AGENTRT_FREE(results);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
+        AIRY_FREE(results);
+        return AIRY_ENOMEM;
     }
 
-    agentrt_mutex_lock(unbinder->lock);
+    airy_mr_mutex_lock(unbinder->lock);
 
     if (use_complex)
     {
@@ -190,29 +190,29 @@ agentrt_error_t agentrt_unbinder_unbind(agentrt_unbinder_t *unbinder,
     {
         if (Q == 1 && binder->bind_matrices)
         {
-            float *g_output = (float *) agentrt_malloc_array(dim, sizeof(float));
+            float *g_output = (float *) airy_mr_malloc_array(dim, sizeof(float));
             if (!g_output)
             {
-                AGENTRT_MEMSET(unknown, 0, dim * sizeof(float));
+                AIRY_MEMSET(unknown, 0, dim * sizeof(float));
             }
             else
             {
-                AGENTRT_MEMSET(g_output, 0, dim * sizeof(float));
+                AIRY_MEMSET(g_output, 0, dim * sizeof(float));
                 binder->bind_matrices(binder, known_vectors[0], g_output);
                 unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
-                AGENTRT_FREE(g_output);
+                AIRY_FREE(g_output);
             }
         }
         else
         {
-            AGENTRT_MEMSET(unknown, 0, dim * sizeof(float));
+            AIRY_MEMSET(unknown, 0, dim * sizeof(float));
         }
     }
 
-    agentrt_mutex_unlock(unbinder->lock);
+    airy_mr_mutex_unlock(unbinder->lock);
 
     results[0]   = unknown;
     *out_vectors = results;
     *out_count   = 1;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

@@ -83,13 +83,13 @@ static int g_tests_failed = 0;
  * ================================================================== */
 
 /** 构造带有特定参数的 tier_state 用于评分测试 */
-static void setup_test_state(agentrt_memory_tier_state_t *state,
+static void setup_test_state(airy_mr_tier_state_t *state,
                              uint32_t access_count_window,
                              uint64_t window_start_ns,
                              uint64_t last_access_ns,
                              double   importance,
                              uint32_t swap_count,
-                             agentrt_memory_tier_t current_tier)
+                             airy_mr_tier_t current_tier)
 {
     memset(state, 0, sizeof(*state));
     state->memory_id          = "test_001";
@@ -112,12 +112,12 @@ static void setup_test_state(agentrt_memory_tier_state_t *state,
  */
 int test_score_freq_high(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     /* 100次访问 / 1天窗口 ≈ 1.16e-3 Hz, 归一化后 ≈ 0.99 */
-    setup_test_state(&state, 100, 0, 0, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 100, 0, 0, 0.5, 0, AIRY_TIER_HOT);
 
     /* now_ns = window_start + 1天 = 86400e9 ns */
     uint64_t window_start = 1000000000000ULL;
@@ -140,14 +140,14 @@ int test_score_freq_high(void)
  */
 int test_score_freq_low(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t window_start = 1000000000000ULL;
     uint64_t now_ns       = window_start + 86400000000000ULL * 7; /* +7 days */
     /* 1次访问 / 7天窗口 */
-    setup_test_state(&state, 1, window_start, now_ns, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 1, window_start, now_ns, 0.5, 0, AIRY_TIER_HOT);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
@@ -165,13 +165,13 @@ int test_score_freq_low(void)
  */
 int test_score_recency_recent(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL;
     /* last_access = now，刚刚访问 */
-    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, 0.5, 0, AIRY_TIER_HOT);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
@@ -188,14 +188,14 @@ int test_score_recency_recent(void)
  */
 int test_score_recency_stale(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL + 86400000000000ULL * 30; /* now */
     /* last_access = 30天前 */
     uint64_t last_access = 1000000000000ULL;
-    setup_test_state(&state, 5, last_access, last_access, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 5, last_access, last_access, 0.5, 0, AIRY_TIER_HOT);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
@@ -213,24 +213,24 @@ int test_score_recency_stale(void)
  */
 int test_score_penalty_values(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL;
 
     /* swap_count = 0 */
-    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 0, AIRY_TIER_HOT);
     test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT_DOUBLE_EQ(state.score_penalty, 0.0, 0.001, "P(0)=0");
 
     /* swap_count = 3 */
-    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 3, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 3, AIRY_TIER_HOT);
     test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT_DOUBLE_EQ(state.score_penalty, log2(4.0), 0.001, "P(3)=log2(4)=2.0");
 
     /* swap_count = 5 (max) */
-    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 5, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 0, now_ns, now_ns, 0.5, 5, AIRY_TIER_HOT);
     test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT_DOUBLE_EQ(state.score_penalty, log2(6.0), 0.001, "P(5)=log2(6)≈2.58");
 
@@ -247,14 +247,14 @@ int test_score_penalty_values(void)
  */
 int test_tier_boundary_hot(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    TEST_ASSERT_EQ(test_determine_target_tier(0.60, &config), AGENTRT_TIER_HOT,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.60, &config), AIRY_TIER_HOT,
                    "0.60 => HOT (exact boundary)");
-    TEST_ASSERT_EQ(test_determine_target_tier(0.75, &config), AGENTRT_TIER_HOT,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.75, &config), AIRY_TIER_HOT,
                    "0.75 => HOT (above)");
-    TEST_ASSERT_EQ(test_determine_target_tier(1.00, &config), AGENTRT_TIER_HOT,
+    TEST_ASSERT_EQ(test_determine_target_tier(1.00, &config), AIRY_TIER_HOT,
                    "1.00 => HOT (max)");
 
     TEST_PASS("T6: tier boundary — HOT (S>=0.6)");
@@ -266,14 +266,14 @@ int test_tier_boundary_hot(void)
  */
 int test_tier_boundary_warm(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    TEST_ASSERT_EQ(test_determine_target_tier(0.30, &config), AGENTRT_TIER_WARM,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.30, &config), AIRY_TIER_WARM,
                    "0.30 => WARM (exact boundary)");
-    TEST_ASSERT_EQ(test_determine_target_tier(0.45, &config), AGENTRT_TIER_WARM,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.45, &config), AIRY_TIER_WARM,
                    "0.45 => WARM (mid)");
-    TEST_ASSERT_EQ(test_determine_target_tier(0.59, &config), AGENTRT_TIER_WARM,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.59, &config), AIRY_TIER_WARM,
                    "0.59 => WARM (just below hot)");
 
     TEST_PASS("T7: tier boundary — WARM (0.3<=S<0.6)");
@@ -285,14 +285,14 @@ int test_tier_boundary_warm(void)
  */
 int test_tier_boundary_cold(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    TEST_ASSERT_EQ(test_determine_target_tier(0.0, &config), AGENTRT_TIER_COLD,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.0, &config), AIRY_TIER_COLD,
                    "0.0 => COLD (min)");
-    TEST_ASSERT_EQ(test_determine_target_tier(0.15, &config), AGENTRT_TIER_COLD,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.15, &config), AIRY_TIER_COLD,
                    "0.15 => COLD (low)");
-    TEST_ASSERT_EQ(test_determine_target_tier(0.29, &config), AGENTRT_TIER_COLD,
+    TEST_ASSERT_EQ(test_determine_target_tier(0.29, &config), AIRY_TIER_COLD,
                    "0.29 => COLD (just below warm)");
 
     TEST_PASS("T8: tier boundary — COLD (S<0.3)");
@@ -307,21 +307,21 @@ int test_tier_boundary_cold(void)
  */
 int test_scenario_hot_memory(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t window_start = 1000000000000ULL;
     uint64_t now_ns       = window_start + 86400000000000ULL;  /* +1 day */
     uint64_t last_access  = now_ns - 3600000000000ULL;         /* 1 hour ago */
 
     /* 10次访问 / 1天 */
-    setup_test_state(&state, 10, window_start, last_access, 0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 10, window_start, last_access, 0.5, 0, AIRY_TIER_HOT);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
-    agentrt_memory_tier_t tier = test_determine_target_tier(score, &config);
-    TEST_ASSERT_EQ(tier, AGENTRT_TIER_HOT, "hot memory should be HOT");
+    airy_mr_tier_t tier = test_determine_target_tier(score, &config);
+    TEST_ASSERT_EQ(tier, AIRY_TIER_HOT, "hot memory should be HOT");
     TEST_ASSERT(score >= 0.6, "hot memory score >= 0.6");
 
     TEST_PASS("T9: scenario — hot memory (freq=10/day, recent=1h, imp=0.5)");
@@ -336,21 +336,21 @@ int test_scenario_hot_memory(void)
  */
 int test_scenario_warm_memory(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t window_start = 1000000000000ULL;
     uint64_t now_ns       = window_start + 86400000000000ULL * 7;  /* +7 days */
     uint64_t last_access  = window_start + 86400000000000ULL * 6;  /* 1 day ago */
 
     /* 7次访问 / 7天 = 1次/天 */
-    setup_test_state(&state, 7, window_start, last_access, 0.3, 0, AGENTRT_TIER_WARM);
+    setup_test_state(&state, 7, window_start, last_access, 0.3, 0, AIRY_TIER_WARM);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
-    agentrt_memory_tier_t tier = test_determine_target_tier(score, &config);
-    TEST_ASSERT(tier == AGENTRT_TIER_WARM || tier == AGENTRT_TIER_COLD,
+    airy_mr_tier_t tier = test_determine_target_tier(score, &config);
+    TEST_ASSERT(tier == AIRY_TIER_WARM || tier == AIRY_TIER_COLD,
                "moderate memory should be WARM or COLD");
     TEST_ASSERT(score < 0.6, "warm memory score < 0.6");
 
@@ -366,21 +366,21 @@ int test_scenario_warm_memory(void)
  */
 int test_scenario_cold_memory(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t window_start = 1000000000000ULL;
     uint64_t now_ns       = window_start + 86400000000000ULL * 30; /* +30 days */
     uint64_t last_access  = window_start;                           /* 30 days ago */
 
     /* 1次访问 / 30天 */
-    setup_test_state(&state, 1, window_start, last_access, 0.1, 0, AGENTRT_TIER_COLD);
+    setup_test_state(&state, 1, window_start, last_access, 0.1, 0, AIRY_TIER_COLD);
 
     double score = test_compute_swap_score(&state, &config, now_ns);
 
-    agentrt_memory_tier_t tier = test_determine_target_tier(score, &config);
-    TEST_ASSERT_EQ(tier, AGENTRT_TIER_COLD, "cold memory should be COLD");
+    airy_mr_tier_t tier = test_determine_target_tier(score, &config);
+    TEST_ASSERT_EQ(tier, AIRY_TIER_COLD, "cold memory should be COLD");
     TEST_ASSERT(score < 0.3, "cold memory score < 0.3");
 
     TEST_PASS("T11: scenario — cold memory (freq=1/30d, 30d stale, imp=0.1)");
@@ -396,20 +396,20 @@ int test_scenario_cold_memory(void)
  */
 int test_score_clamping(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL;
 
     /* 极端情况：全为 0 */
-    setup_test_state(&state, 0, 0, 0, 0.0, 100, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 0, 0, 0, 0.0, 100, AIRY_TIER_HOT);
     double score_zero = test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT(score_zero >= 0.0, "score should not be negative");
     TEST_ASSERT(score_zero <= 1.0, "score should not exceed 1.0");
 
     /* 极端情况：全为最大值 */
-    setup_test_state(&state, 1000000, now_ns - 10, now_ns, 1.0, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 1000000, now_ns - 10, now_ns, 1.0, 0, AIRY_TIER_HOT);
     state.window_start_ns = now_ns - 1000000000ULL; /* 1-second window */
     double score_max = test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT(score_max >= 0.0, "max score should not be negative");
@@ -426,19 +426,19 @@ int test_score_clamping(void)
  */
 int test_importance_clamping(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL;
 
     /* importance = -0.5 (应被 clamp 到 0) */
-    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, -0.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, -0.5, 0, AIRY_TIER_HOT);
     test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT_DOUBLE_EQ(state.score_importance, 0.0, 0.001, "negative imp clamped to 0");
 
     /* importance = 1.5 (应被 clamp 到 1) */
-    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, 1.5, 0, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, 1.5, 0, AIRY_TIER_HOT);
     test_compute_swap_score(&state, &config, now_ns);
     TEST_ASSERT_DOUBLE_EQ(state.score_importance, 1.0, 0.001, ">1 imp clamped to 1");
 
@@ -453,14 +453,14 @@ int test_importance_clamping(void)
  */
 int test_anti_oscillation_effect(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state;
+    airy_mr_tier_state_t state;
     uint64_t now_ns = 1000000000000ULL;
 
     /* 完美记忆 (F≈1, R=1, I=1) + swap_count=5 */
-    setup_test_state(&state, 100, now_ns - 1000000000ULL, now_ns, 1.0, 5, AGENTRT_TIER_HOT);
+    setup_test_state(&state, 100, now_ns - 1000000000ULL, now_ns, 1.0, 5, AIRY_TIER_HOT);
     double score_osc = test_compute_swap_score(&state, &config, now_ns);
 
     /* 预期: 约 0.9 - 0.1*2.58 = 0.642 > 0.6 (仍能保持 HOT) */
@@ -480,22 +480,22 @@ int test_anti_oscillation_effect(void)
  */
 int test_manager_lifecycle(void)
 {
-    agentrt_memoryrov_handle_t   *dummy_handle = (agentrt_memoryrov_handle_t *)malloc(1);
-    agentrt_memory_swap_manager_t *mgr = NULL;
+    airy_mr_handle_t   *dummy_handle = (airy_mr_handle_t *)malloc(1);
+    airy_mr_swap_manager_t *mgr = NULL;
 
-    agentrt_error_t err = agentrt_memory_swap_init(dummy_handle, NULL, &mgr);
-    TEST_ASSERT(err == AGENTRT_SUCCESS, "manager init should succeed");
+    airy_err_t err = airy_mr_swap_init(dummy_handle, NULL, &mgr);
+    TEST_ASSERT(err == AIRY_SUCCESS, "manager init should succeed");
     TEST_ASSERT(mgr != NULL, "manager should not be NULL");
 
     /* 检查初始状态 */
     uint32_t hot, warm, cold;
-    err = agentrt_memory_swap_tier_counts(mgr, &hot, &warm, &cold);
-    TEST_ASSERT(err == AGENTRT_SUCCESS, "tier_counts should succeed");
+    err = airy_mr_swap_tier_counts(mgr, &hot, &warm, &cold);
+    TEST_ASSERT(err == AIRY_SUCCESS, "tier_counts should succeed");
     TEST_ASSERT_EQ(hot, 0, "initial hot count should be 0");
     TEST_ASSERT_EQ(warm, 0, "initial warm count should be 0");
     TEST_ASSERT_EQ(cold, 0, "initial cold count should be 0");
 
-    agentrt_memory_swap_destroy(mgr);
+    airy_mr_swap_destroy(mgr);
     free(dummy_handle);
 
     TEST_PASS("T15: manager lifecycle — init/destroy");
@@ -507,37 +507,37 @@ int test_manager_lifecycle(void)
  */
 int test_register_unregister(void)
 {
-    agentrt_memoryrov_handle_t   *dummy_handle = (agentrt_memoryrov_handle_t *)malloc(1);
-    agentrt_memory_swap_manager_t *mgr = NULL;
+    airy_mr_handle_t   *dummy_handle = (airy_mr_handle_t *)malloc(1);
+    airy_mr_swap_manager_t *mgr = NULL;
 
-    agentrt_memory_swap_init(dummy_handle, NULL, &mgr);
+    airy_mr_swap_init(dummy_handle, NULL, &mgr);
 
     /* 注册 */
-    agentrt_error_t err = agentrt_memory_swap_register(mgr, "mem_a", 0.8);
-    TEST_ASSERT(err == AGENTRT_SUCCESS, "register should succeed");
+    airy_err_t err = airy_mr_swap_register(mgr, "mem_a", 0.8);
+    TEST_ASSERT(err == AIRY_SUCCESS, "register should succeed");
 
     uint32_t hot, warm, cold;
-    agentrt_memory_swap_tier_counts(mgr, &hot, &warm, &cold);
+    airy_mr_swap_tier_counts(mgr, &hot, &warm, &cold);
     TEST_ASSERT_EQ(hot, 1, "new memory should be in HOT tier");
 
     /* 获取层级 */
-    agentrt_memory_tier_t tier;
-    err = agentrt_memory_swap_get_tier(mgr, "mem_a", &tier);
-    TEST_ASSERT(err == AGENTRT_SUCCESS, "get_tier should succeed");
-    TEST_ASSERT_EQ(tier, AGENTRT_TIER_HOT, "tier should be HOT");
+    airy_mr_tier_t tier;
+    err = airy_mr_swap_get_tier(mgr, "mem_a", &tier);
+    TEST_ASSERT(err == AIRY_SUCCESS, "get_tier should succeed");
+    TEST_ASSERT_EQ(tier, AIRY_TIER_HOT, "tier should be HOT");
 
     /* 注销 */
-    err = agentrt_memory_swap_unregister(mgr, "mem_a");
-    TEST_ASSERT(err == AGENTRT_SUCCESS, "unregister should succeed");
+    err = airy_mr_swap_unregister(mgr, "mem_a");
+    TEST_ASSERT(err == AIRY_SUCCESS, "unregister should succeed");
 
-    agentrt_memory_swap_tier_counts(mgr, &hot, &warm, &cold);
+    airy_mr_swap_tier_counts(mgr, &hot, &warm, &cold);
     TEST_ASSERT_EQ(hot, 0, "hot count should be 0 after unregister");
 
     /* 重复注销应返回 ENOENT */
-    err = agentrt_memory_swap_unregister(mgr, "mem_a");
-    TEST_ASSERT(err == AGENTRT_ENOENT, "double unregister should fail");
+    err = airy_mr_swap_unregister(mgr, "mem_a");
+    TEST_ASSERT(err == AIRY_ENOENT, "double unregister should fail");
 
-    agentrt_memory_swap_destroy(mgr);
+    airy_mr_swap_destroy(mgr);
     free(dummy_handle);
 
     TEST_PASS("T16: register/unregister");
@@ -551,35 +551,35 @@ int test_register_unregister(void)
  */
 int test_capacity_demotion(void)
 {
-    agentrt_memoryrov_handle_t   *dummy_handle = (agentrt_memoryrov_handle_t *)malloc(1);
-    agentrt_memory_swap_manager_t *mgr = NULL;
+    airy_mr_handle_t   *dummy_handle = (airy_mr_handle_t *)malloc(1);
+    airy_mr_swap_manager_t *mgr = NULL;
 
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
     config.hot_max_memories  = 2;
     config.warm_max_memories = 1;
 
-    agentrt_memory_swap_init(dummy_handle, &config, &mgr);
+    airy_mr_swap_init(dummy_handle, &config, &mgr);
 
     /* 注册 5 条记忆到热层 (超过 hot_max=2) */
-    agentrt_memory_swap_register(mgr, "h1", 0.9);
-    agentrt_memory_swap_register(mgr, "h2", 0.7);
-    agentrt_memory_swap_register(mgr, "h3", 0.5);
-    agentrt_memory_swap_register(mgr, "h4", 0.3);
+    airy_mr_swap_register(mgr, "h1", 0.9);
+    airy_mr_swap_register(mgr, "h2", 0.7);
+    airy_mr_swap_register(mgr, "h3", 0.5);
+    airy_mr_swap_register(mgr, "h4", 0.3);
 
     /* 访问高频记忆使其保持高评分 */
-    agentrt_memory_swap_record_access(mgr, "h1");
-    agentrt_memory_swap_record_access(mgr, "h1");
-    agentrt_memory_swap_record_access(mgr, "h1");
+    airy_mr_swap_record_access(mgr, "h1");
+    airy_mr_swap_record_access(mgr, "h1");
+    airy_mr_swap_record_access(mgr, "h1");
 
     /* 执行维护：h3 和 h4 应被降级到温层 */
-    agentrt_memory_swap_maintenance(mgr);
+    airy_mr_swap_maintenance(mgr);
 
     uint32_t hot, warm, cold;
-    agentrt_memory_swap_tier_counts(mgr, &hot, &warm, &cold);
+    airy_mr_swap_tier_counts(mgr, &hot, &warm, &cold);
     TEST_ASSERT(hot <= 2, "hot count should not exceed 2 after maintenance");
 
-    agentrt_memory_swap_destroy(mgr);
+    airy_mr_swap_destroy(mgr);
     free(dummy_handle);
 
     TEST_PASS("T17: capacity demotion — hot_max=2 enforces limit");
@@ -597,17 +597,17 @@ int test_capacity_demotion(void)
  */
 int test_importance_boosts_score(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
-    agentrt_memory_tier_state_t state_low, state_high;
+    airy_mr_tier_state_t state_low, state_high;
     uint64_t now_ns = 1000000000000ULL;
 
     /* 低频访问，但一条重要性=1.0，一条=0.0 */
     setup_test_state(&state_low, 2, now_ns - 86400000000000ULL,
-                     now_ns - 86400000000000ULL, 0.0, 0, AGENTRT_TIER_HOT);
+                     now_ns - 86400000000000ULL, 0.0, 0, AIRY_TIER_HOT);
     setup_test_state(&state_high, 2, now_ns - 86400000000000ULL,
-                     now_ns - 86400000000000ULL, 1.0, 0, AGENTRT_TIER_HOT);
+                     now_ns - 86400000000000ULL, 1.0, 0, AIRY_TIER_HOT);
 
     double score_low  = test_compute_swap_score(&state_low, &config, now_ns);
     double score_high = test_compute_swap_score(&state_high, &config, now_ns);
@@ -629,7 +629,7 @@ int test_importance_boosts_score(void)
  */
 int test_weight_sum(void)
 {
-    agentrt_tier_config_t config;
+    airy_mr_tier_config_t config;
     test_config_set_defaults(&config);
 
     double sum = config.alpha + config.beta + config.gamma + config.delta;
@@ -644,20 +644,20 @@ int test_weight_sum(void)
  */
 int test_null_parameter_guards(void)
 {
-    agentrt_memory_swap_manager_t *mgr = NULL;
+    airy_mr_swap_manager_t *mgr = NULL;
 
     /* NULL 参数应返回 EINVAL */
-    TEST_ASSERT_EQ(agentrt_memory_swap_init(NULL, NULL, NULL), AGENTRT_EINVAL,
+    TEST_ASSERT_EQ(airy_mr_swap_init(NULL, NULL, NULL), AIRY_EINVAL,
                    "init(NULL) => EINVAL");
-    TEST_ASSERT_EQ(agentrt_memory_swap_register(NULL, "id", 0.5), AGENTRT_EINVAL,
+    TEST_ASSERT_EQ(airy_mr_swap_register(NULL, "id", 0.5), AIRY_EINVAL,
                    "register(NULL) => EINVAL");
-    TEST_ASSERT_EQ(agentrt_memory_swap_record_access(NULL, "id"), AGENTRT_EINVAL,
+    TEST_ASSERT_EQ(airy_mr_swap_record_access(NULL, "id"), AIRY_EINVAL,
                    "record_access(NULL) => EINVAL");
-    TEST_ASSERT_EQ(agentrt_memory_swap_get_tier(NULL, "id", NULL), AGENTRT_EINVAL,
+    TEST_ASSERT_EQ(airy_mr_swap_get_tier(NULL, "id", NULL), AIRY_EINVAL,
                    "get_tier(NULL) => EINVAL");
 
     /* destroy(NULL) 应安全无操作 */
-    agentrt_memory_swap_destroy(NULL);
+    airy_mr_swap_destroy(NULL);
 
     TEST_PASS("T20: null parameter guards");
     return 0;

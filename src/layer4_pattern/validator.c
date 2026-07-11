@@ -18,43 +18,43 @@
 #include <math.h>
 #include <string.h>
 
-agentrt_error_t agentrt_pattern_validator_create(const void                   *manager __attribute__((unused)),
-                                                 agentrt_pattern_validator_t **out_validator)
+airy_err_t airy_mr_pattern_validator_create(const void                   *manager __attribute__((unused)),
+                                                 airy_mr_pattern_validator_t **out_validator)
 {
 
     if (!out_validator)
-        return AGENTRT_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
-    agentrt_pattern_validator_t *val =
-        (agentrt_pattern_validator_t *) AGENTRT_CALLOC(1, sizeof(agentrt_pattern_validator_t));
+        return AIRY_EINVAL;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
+    airy_mr_pattern_validator_t *val =
+        (airy_mr_pattern_validator_t *) AIRY_CALLOC(1, sizeof(airy_mr_pattern_validator_t));
     if (!val)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
 
     val->min_confidence = 0.5;
     val->min_support    = 3;
-    val->lock           = agentrt_mutex_create();
+    val->lock           = airy_mr_mutex_create();
     if (!val->lock)
     {
-        AGENTRT_FREE(val);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(val);
+        return AIRY_ENOMEM;
     }
 
     *out_validator = val;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_pattern_validator_destroy(agentrt_pattern_validator_t *validator)
+void airy_mr_pattern_validator_destroy(airy_mr_pattern_validator_t *validator)
 {
     if (!validator)
         return;
     if (validator->lock)
-        agentrt_mutex_free(validator->lock);
-    AGENTRT_FREE(validator);
+        airy_mr_mutex_free(validator->lock);
+    AIRY_FREE(validator);
 }
 
-agentrt_error_t agentrt_pattern_validator_validate(agentrt_pattern_validator_t *validator,
-                                                   const agentrt_pattern_t     *pattern,
+airy_err_t airy_mr_pattern_validator_validate(airy_mr_pattern_validator_t *validator,
+                                                   const airy_mr_pattern_t     *pattern,
                                                    const float                 *test_vectors,
                                                    size_t                       test_count,
                                                    int                         *out_valid,
@@ -62,7 +62,7 @@ agentrt_error_t agentrt_pattern_validator_validate(agentrt_pattern_validator_t *
 {
 
     if (!validator || !pattern || !out_valid)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     int   valid      = 1;
     float confidence = pattern->confidence;
@@ -95,5 +95,5 @@ agentrt_error_t agentrt_pattern_validator_validate(agentrt_pattern_validator_t *
     *out_valid = valid;
     if (out_confidence)
         *out_confidence = confidence;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

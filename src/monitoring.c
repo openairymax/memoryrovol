@@ -8,9 +8,9 @@
  * 基于 monitoring_metrics 模块构建。
  */
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
-extern void agentrt_thread_destroy(void *thread);
+extern void airy_thread_destroy(void *thread);
 #include "config.h"
 #include "forgetting.h"
 #include "layer1_raw.h"
@@ -124,7 +124,7 @@ typedef enum
 /**
  * @brief 监控管理器结构
  */
-struct agentrt_monitoring
+struct airy_mr_monitoring
 {
     char                       *monitoring_id;
     metrics_collector_t        *metrics;
@@ -135,14 +135,14 @@ struct agentrt_monitoring
     health_status_t             health_status;
     uint64_t                    last_health_check_ns;
     uint64_t                    monitoring_interval_ms;
-    agentrt_mutex_t            *lock;
-    agentrt_observability_t    *obs;
+    airy_mr_mutex_t            *lock;
+    airy_mr_observability_t    *obs;
     int                         is_running;
-    agentrt_thread_t           *monitoring_thread;
+    airy_thread_t           *monitoring_thread;
 };
-typedef struct agentrt_monitoring agentrt_monitoring_t;
+typedef struct airy_mr_monitoring airy_mr_monitoring_t;
 
-static agentrt_error_t agentrt_monitoring_stop(agentrt_monitoring_t *monitoring);
+static airy_err_t airy_mr_monitoring_stop(airy_mr_monitoring_t *monitoring);
 
 /* ==================== 工具函数 ==================== */
 
@@ -153,7 +153,7 @@ static uint64_t get_timestamp_ns(void)
     return (uint64_t) ts.tv_sec * 1000000000ULL + ts.tv_nsec;
 }
 
-static double calculate_health_score(const agentrt_monitoring_t *monitoring)
+static double calculate_health_score(const airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
         return 0.0;
@@ -202,29 +202,29 @@ static double calculate_health_score(const agentrt_monitoring_t *monitoring)
 
 /* ==================== 监控管理器 ==================== */
 
-agentrt_error_t agentrt_monitoring_create(const char *monitoring_id, agentrt_monitoring_t **out_monitoring)
+airy_err_t airy_mr_monitoring_create(const char *monitoring_id, airy_mr_monitoring_t **out_monitoring)
 {
     if (!monitoring_id || !out_monitoring)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_monitoring_t *monitoring = (agentrt_monitoring_t *) AGENTRT_CALLOC(1, sizeof(agentrt_monitoring_t));
+    airy_mr_monitoring_t *monitoring = (airy_mr_monitoring_t *) AIRY_CALLOC(1, sizeof(airy_mr_monitoring_t));
     if (!monitoring)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
 
-    monitoring->monitoring_id = AGENTRT_STRDUP(monitoring_id);
+    monitoring->monitoring_id = AIRY_STRDUP(monitoring_id);
     monitoring->metrics       = monitoring_metrics_create();
-    monitoring->lock          = agentrt_mutex_create();
+    monitoring->lock          = airy_mr_mutex_create();
 
     if (!monitoring->monitoring_id || !monitoring->metrics || !monitoring->lock)
     {
         if (monitoring->monitoring_id)
-            AGENTRT_FREE(monitoring->monitoring_id);
+            AIRY_FREE(monitoring->monitoring_id);
         if (monitoring->metrics)
             monitoring_metrics_destroy(monitoring->metrics);
         if (monitoring->lock)
-            agentrt_mutex_free(monitoring->lock);
-        AGENTRT_FREE(monitoring);
-        return AGENTRT_ENOMEM;
+            airy_mr_mutex_free(monitoring->lock);
+        AIRY_FREE(monitoring);
+        return AIRY_ENOMEM;
     }
 
     monitoring->monitoring_interval_ms = DEFAULT_MONITORING_INTERVAL_MS;
@@ -241,25 +241,25 @@ agentrt_error_t agentrt_monitoring_create(const char *monitoring_id, agentrt_mon
     monitoring->resource_data.max_memory_bytes = 8ULL * 1024 * 1024 * 1024;   /* 8GB */
     monitoring->resource_data.max_disk_bytes   = 100ULL * 1024 * 1024 * 1024; /* 100GB */
 
-    AGENTRT_LOG_INFO("Monitoring manager created: %s", monitoring_id);
+    AIRY_LOG_INFO("Monitoring manager created: %s", monitoring_id);
     *out_monitoring = monitoring;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_monitoring_destroy(agentrt_monitoring_t *monitoring)
+void airy_mr_monitoring_destroy(airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
         return;
 
-    agentrt_monitoring_stop(monitoring);
+    airy_mr_monitoring_stop(monitoring);
 
     if (monitoring->obs)
     {
-        agentrt_observability_destroy(monitoring->obs);
+        airy_mr_observability_destroy(monitoring->obs);
     }
     if (monitoring->monitoring_thread)
     {
-        agentrt_thread_destroy(monitoring->monitoring_thread);
+        airy_thread_destroy(monitoring->monitoring_thread);
     }
     if (monitoring->metrics)
     {
@@ -267,92 +267,92 @@ void agentrt_monitoring_destroy(agentrt_monitoring_t *monitoring)
     }
     if (monitoring->monitoring_id)
     {
-        AGENTRT_FREE(monitoring->monitoring_id);
+        AIRY_FREE(monitoring->monitoring_id);
     }
     if (monitoring->lock)
     {
-        agentrt_mutex_free(monitoring->lock);
+        airy_mr_mutex_free(monitoring->lock);
     }
 
-    AGENTRT_FREE(monitoring);
-    AGENTRT_LOG_INFO("Monitoring manager destroyed");
+    AIRY_FREE(monitoring);
+    AIRY_LOG_INFO("Monitoring manager destroyed");
 }
 
-agentrt_error_t agentrt_monitoring_start(agentrt_monitoring_t *monitoring)
+airy_err_t airy_mr_monitoring_start(airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
     monitoring->is_running = 1;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    AGENTRT_LOG_INFO("Monitoring started");
-    return AGENTRT_SUCCESS;
+    AIRY_LOG_INFO("Monitoring started");
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_monitoring_stop(agentrt_monitoring_t *monitoring)
+airy_err_t airy_mr_monitoring_stop(airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
     monitoring->is_running = 0;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    AGENTRT_LOG_INFO("Monitoring stopped");
-    return AGENTRT_SUCCESS;
+    AIRY_LOG_INFO("Monitoring stopped");
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 数据收集 ==================== */
 
-agentrt_error_t agentrt_monitoring_record_write(agentrt_monitoring_t *monitoring,
+airy_err_t airy_mr_monitoring_record_write(airy_mr_monitoring_t *monitoring,
                                                 int                   layer,
                                                 uint64_t              bytes,
                                                 uint64_t              duration_ns)
 {
     if (!monitoring || layer < 0 || layer > 3)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     layer_monitoring_data_t *data = &monitoring->layer_data[layer];
     data->write_count++;
     data->total_write_bytes += bytes;
     data->total_write_time_ns += duration_ns;
 
-    agentrt_mutex_unlock(monitoring->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(monitoring->lock);
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_monitoring_record_read(agentrt_monitoring_t *monitoring,
+airy_err_t airy_mr_monitoring_record_read(airy_mr_monitoring_t *monitoring,
                                                int                   layer,
                                                uint64_t              bytes,
                                                uint64_t              duration_ns)
 {
     if (!monitoring || layer < 0 || layer > 3)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     layer_monitoring_data_t *data = &monitoring->layer_data[layer];
     data->read_count++;
     data->total_read_bytes += bytes;
     data->total_read_time_ns += duration_ns;
 
-    agentrt_mutex_unlock(monitoring->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(monitoring->lock);
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_monitoring_record_query(agentrt_monitoring_t *monitoring,
+airy_err_t airy_mr_monitoring_record_query(airy_mr_monitoring_t *monitoring,
                                                 uint64_t              duration_ns,
                                                 uint64_t              recall_items,
                                                 int                   cache_hit)
 {
     if (!monitoring)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     retrieval_monitoring_data_t *data = &monitoring->retrieval_data;
     data->query_count++;
@@ -363,33 +363,33 @@ agentrt_error_t agentrt_monitoring_record_query(agentrt_monitoring_t *monitoring
         data->cache_hit_count++;
     }
 
-    agentrt_mutex_unlock(monitoring->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(monitoring->lock);
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_monitoring_record_error(agentrt_monitoring_t *monitoring,
+airy_err_t airy_mr_monitoring_record_error(airy_mr_monitoring_t *monitoring,
                                                 int                   layer,
                                                 const char           *error_msg __attribute__((unused)))
 {
     if (!monitoring || layer < 0 || layer > 3)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
     monitoring->layer_data[layer].error_count++;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    AGENTRT_LOG_ERROR("Error recorded in layer %d", layer);
-    return AGENTRT_SUCCESS;
+    AIRY_LOG_ERROR("Error recorded in layer %d", layer);
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 健康检查 ==================== */
 
-agentrt_error_t agentrt_monitoring_health_check(agentrt_monitoring_t *monitoring, char **out_json)
+airy_err_t airy_mr_monitoring_health_check(airy_mr_monitoring_t *monitoring, char **out_json)
 {
     if (!monitoring || !out_json)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     monitoring->last_health_check_ns = get_timestamp_ns();
 
@@ -408,11 +408,11 @@ agentrt_error_t agentrt_monitoring_health_check(agentrt_monitoring_t *monitoring
 
     monitoring->health_status = status;
 
-    char *json = (char *) AGENTRT_MALLOC(512);
+    char *json = (char *) AIRY_MALLOC(512);
     if (!json)
     {
-        agentrt_mutex_unlock(monitoring->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_unlock(monitoring->lock);
+        return AIRY_ENOMEM;
     }
 
     const char *status_str = "unknown";
@@ -440,25 +440,25 @@ agentrt_error_t agentrt_monitoring_health_check(agentrt_monitoring_t *monitoring
              (unsigned long long) monitoring->last_health_check_ns);
 
     *out_json = json;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 统计报告 ==================== */
 
-agentrt_error_t agentrt_monitoring_get_stats(agentrt_monitoring_t *monitoring, char **out_stats)
+airy_err_t airy_mr_monitoring_get_stats(airy_mr_monitoring_t *monitoring, char **out_stats)
 {
     if (!monitoring || !out_stats)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
-    char *stats = (char *) AGENTRT_MALLOC(1024);
+    char *stats = (char *) AIRY_MALLOC(1024);
     if (!stats)
     {
-        agentrt_mutex_unlock(monitoring->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_unlock(monitoring->lock);
+        return AIRY_ENOMEM;
     }
 
     /* 汇总各层数据 */
@@ -490,25 +490,25 @@ agentrt_error_t agentrt_monitoring_get_stats(agentrt_monitoring_t *monitoring, c
              (unsigned long long) monitoring->resource_data.disk_usage_bytes);
 
     *out_stats = stats;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_monitoring_get_layer_stats(agentrt_monitoring_t *monitoring, int layer, char **out_stats)
+airy_err_t airy_mr_monitoring_get_layer_stats(airy_mr_monitoring_t *monitoring, int layer, char **out_stats)
 {
     if (!monitoring || !out_stats || layer < 0 || layer > 3)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     layer_monitoring_data_t *data = &monitoring->layer_data[layer];
 
-    char *stats = (char *) AGENTRT_MALLOC(512);
+    char *stats = (char *) AIRY_MALLOC(512);
     if (!stats)
     {
-        agentrt_mutex_unlock(monitoring->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_unlock(monitoring->lock);
+        return AIRY_ENOMEM;
     }
 
     snprintf(stats,
@@ -522,19 +522,19 @@ agentrt_error_t agentrt_monitoring_get_layer_stats(agentrt_monitoring_t *monitor
              (unsigned long long) data->total_read_bytes);
 
     *out_stats = stats;
-    agentrt_mutex_unlock(monitoring->lock);
+    airy_mr_mutex_unlock(monitoring->lock);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 预警管理 ==================== */
 
-agentrt_error_t agentrt_monitoring_check_thresholds(agentrt_monitoring_t *monitoring, char **out_warnings)
+airy_err_t airy_mr_monitoring_check_thresholds(airy_mr_monitoring_t *monitoring, char **out_warnings)
 {
     if (!monitoring || !out_warnings)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(monitoring->lock);
+    airy_mr_mutex_lock(monitoring->lock);
 
     /* 检查内存使用率 */
     double memory_usage = 0.0;
@@ -557,11 +557,11 @@ agentrt_error_t agentrt_monitoring_check_thresholds(agentrt_monitoring_t *monito
     /* 生成警告 */
     if (memory_usage > WARNING_MEMORY_USAGE_PERCENT || error_rate > WARNING_ERROR_RATE_PERCENT)
     {
-        char *warnings = (char *) AGENTRT_MALLOC(512);
+        char *warnings = (char *) AIRY_MALLOC(512);
         if (!warnings)
         {
-            agentrt_mutex_unlock(monitoring->lock);
-            return AGENTRT_ENOMEM;
+            airy_mr_mutex_unlock(monitoring->lock);
+            return AIRY_ENOMEM;
         }
 
         snprintf(warnings,
@@ -579,14 +579,14 @@ agentrt_error_t agentrt_monitoring_check_thresholds(agentrt_monitoring_t *monito
     }
     else
     {
-        *out_warnings = AGENTRT_STRDUP("{\"warnings\":[]}");
+        *out_warnings = AIRY_STRDUP("{\"warnings\":[]}");
         if (!*out_warnings)
         {
-            agentrt_mutex_unlock(monitoring->lock);
-            return AGENTRT_ENOMEM;
+            airy_mr_mutex_unlock(monitoring->lock);
+            return AIRY_ENOMEM;
         }
     }
 
-    agentrt_mutex_unlock(monitoring->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(monitoring->lock);
+    return AIRY_SUCCESS;
 }

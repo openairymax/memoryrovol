@@ -12,7 +12,7 @@
 #ifndef LRU_CACHE_H
 #define LRU_CACHE_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -53,7 +53,7 @@ extern "C"
         uint64_t         hit_count;
         uint64_t         miss_count;
         uint64_t         evict_count;
-        agentrt_mutex_t *lock;
+        airy_mr_mutex_t *lock;
     } lru_cache_shard_t;
 
     /* === 聚合统计通过 accessor 函数按需汇总各分片得到（O14 Lock Striping） ===

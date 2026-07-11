@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LAYER1_RAW_H
-#define AGENTRT_LAYER1_RAW_H
+#ifndef AIRY_LAYER1_RAW_H
+#define AIRY_LAYER1_RAW_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,86 +20,86 @@ extern "C"
     /**
      * @brief L1 原始卷句柄
      */
-    typedef struct agentrt_layer1_raw agentrt_layer1_raw_t;
+    typedef struct airy_mr_layer1_raw airy_mr_l1_t;
 
     /**
      * @brief L1 配置
      */
-    typedef struct agentrt_layer1_raw_config
+    typedef struct airy_mr_l1_config
     {
         const char *storage_path;
         uint32_t    queue_size;
         uint32_t    async_workers;
-    } agentrt_layer1_raw_config_t;
+    } airy_mr_l1_config_t;
 
     /**
      * @brief 创建异步L1原始卷
      */
-    agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
+    airy_err_t airy_mr_l1_create_async(const char            *path,
                                                     uint32_t               queue_size,
                                                     uint32_t               workers,
-                                                    agentrt_layer1_raw_t **out);
+                                                    airy_mr_l1_t **out);
 
     /**
      * @brief 销毁L1原始卷
      */
-    void agentrt_layer1_raw_destroy(agentrt_layer1_raw_t *l1);
+    void airy_mr_l1_destroy(airy_mr_l1_t *l1);
 
     /**
      * @brief 写入数据
      */
-    agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *id, const void *data, size_t len);
+    airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, size_t len);
 
     /**
      * @brief 读取数据
      */
-    agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len);
+    airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, size_t *out_len);
 
     /**
      * @brief 删除数据（软删除：rename .dat → .tombstone，保留原始数据）
      *
      * C3 持久化修复：删除后 read 返回 ENOENT、list_ids 不再列出该记录，
      * 但物理数据保留为 .tombstone 以支持归档/审计/恢复。幂等：对已删除
-     * 记录再次调用返回 SUCCESS。需物理释放空间请用 agentrt_layer1_raw_purge。
+     * 记录再次调用返回 SUCCESS。需物理释放空间请用 airy_mr_l1_purge。
      */
-    agentrt_error_t agentrt_layer1_raw_delete(agentrt_layer1_raw_t *l1, const char *id);
+    airy_err_t airy_mr_l1_delete(airy_mr_l1_t *l1, const char *id);
 
     /**
      * @brief 查询记录是否已被软删除（tombstone 存在）
-     * @return AGENTRT_SUCCESS 表示已删除；AGENTRT_ENOENT 表示未删除或从未存在
+     * @return AIRY_SUCCESS 表示已删除；AIRY_ENOENT 表示未删除或从未存在
      */
-    agentrt_error_t agentrt_layer1_raw_is_deleted(agentrt_layer1_raw_t *l1, const char *id);
+    airy_err_t airy_mr_l1_is_deleted(airy_mr_l1_t *l1, const char *id);
 
     /**
      * @brief 物理清除记录（删除 .dat 与 .tombstone），释放磁盘空间
      *
      * 供归档/遗忘引擎在确认数据已安全归档后调用，以真正回收存储空间。
-     * @return AGENTRT_SUCCESS 至少删除了一个文件；AGENTRT_ENOENT 无任何文件存在
+     * @return AIRY_SUCCESS 至少删除了一个文件；AIRY_ENOENT 无任何文件存在
      */
-    agentrt_error_t agentrt_layer1_raw_purge(agentrt_layer1_raw_t *l1, const char *id);
+    airy_err_t airy_mr_l1_purge(airy_mr_l1_t *l1, const char *id);
 
     /**
      * @brief 获取 L1 原始卷的存储根路径（用于派生元数据 DB 等同域文件路径）
      * @return 非 NULL 指针指向内部 storage_path（所有权归 L1 句柄，调用者不得释放）
      */
-    const char *agentrt_layer1_raw_get_storage_path(agentrt_layer1_raw_t *l1);
+    const char *airy_mr_l1_get_storage_path(airy_mr_l1_t *l1);
 
     /**
      * @brief 列出所有ID
      */
-    agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***out_ids, size_t *out_count);
+    airy_err_t airy_mr_l1_list_ids(airy_mr_l1_t *l1, char ***out_ids, size_t *out_count);
 
     /**
      * @brief 刷新缓冲区
      */
-    agentrt_error_t agentrt_layer1_raw_flush(agentrt_layer1_raw_t *l1, uint32_t timeout_ms);
+    airy_err_t airy_mr_l1_flush(airy_mr_l1_t *l1, uint32_t timeout_ms);
 
     /**
      * @brief 释放字符串数组
      */
-    void agentrt_free_string_array(char **arr, size_t count);
+    void airy_mr_free_string_array(char **arr, size_t count);
 
-    typedef struct agentrt_raw_metadata
+    typedef struct airy_mr_raw_metadata
     {
         char    *record_id;
         char    *source;
@@ -116,35 +116,35 @@ extern "C"
         char   **tags;
         size_t   tag_count;
         uint64_t timestamp;
-    } agentrt_raw_metadata_t;
+    } airy_mr_raw_metadata_t;
 
-    typedef struct agentrt_raw_metadata_db agentrt_raw_metadata_db_t;
+    typedef struct airy_mr_raw_metadata_db airy_mr_raw_metadata_db_t;
 
-    agentrt_error_t agentrt_raw_metadata_db_open(const char *path, agentrt_raw_metadata_db_t **out_db);
+    airy_err_t airy_mr_raw_metadata_db_open(const char *path, airy_mr_raw_metadata_db_t **out_db);
 
-    void agentrt_raw_metadata_db_close(agentrt_raw_metadata_db_t *db_handle);
+    void airy_mr_raw_metadata_db_close(airy_mr_raw_metadata_db_t *db_handle);
 
-    agentrt_error_t agentrt_raw_metadata_db_upsert(agentrt_raw_metadata_db_t    *db_handle,
-                                                   const agentrt_raw_metadata_t *meta);
+    airy_err_t airy_mr_raw_metadata_db_upsert(airy_mr_raw_metadata_db_t    *db_handle,
+                                                   const airy_mr_raw_metadata_t *meta);
 
-    agentrt_error_t agentrt_raw_metadata_db_query(agentrt_raw_metadata_db_t *db_handle,
+    airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
                                                   const char                *record_id,
-                                                  agentrt_raw_metadata_t   **out_meta);
+                                                  airy_mr_raw_metadata_t   **out_meta);
 
-    agentrt_error_t agentrt_raw_metadata_db_query_time(agentrt_raw_metadata_db_t *db_handle,
+    airy_err_t airy_mr_raw_metadata_db_query_time(airy_mr_raw_metadata_db_t *db_handle,
                                                        uint64_t                   start_time,
                                                        uint64_t                   end_time,
                                                        char                    ***out_record_ids,
                                                        size_t                    *out_count);
 
-    void agentrt_raw_metadata_free(agentrt_raw_metadata_t *meta);
+    void airy_mr_raw_metadata_free(airy_mr_raw_metadata_t *meta);
 
-    agentrt_error_t agentrt_raw_metadata_db_create(const char *db_path, agentrt_raw_metadata_db_t **out_db);
+    airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metadata_db_t **out_db);
 
-    void agentrt_raw_metadata_db_destroy(agentrt_raw_metadata_db_t *db_handle);
+    void airy_mr_raw_metadata_db_destroy(airy_mr_raw_metadata_db_t *db_handle);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTRT_LAYER1_RAW_H */
+#endif /* AIRY_LAYER1_RAW_H */

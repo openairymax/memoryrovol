@@ -17,25 +17,25 @@
 #include <stdio.h>
 #include <string.h>
 
-struct agentrt_rule_generator
+struct airy_mr_rule_generator
 {
-    agentrt_llm_service_t *llm;
-    agentrt_mutex_t       *lock;
+    airy_llm_service_t *llm;
+    airy_mr_mutex_t       *lock;
     char                  *system_prompt;
     size_t                 rule_count;
 };
 
-struct agentrt_pattern_matcher
+struct airy_mr_pattern_matcher
 {
     uint32_t                      dimension;
     float                         threshold;
-    struct agentrt_pattern_local *patterns;
+    struct airy_mr_pattern_local *patterns;
     uint32_t                      pattern_count;
     uint32_t                      capacity;
-    agentrt_mutex_t              *lock;
+    airy_mr_mutex_t              *lock;
 };
 
-struct agentrt_pattern_local
+struct airy_mr_pattern_local
 {
     float *centroid;
 };
@@ -43,35 +43,35 @@ struct agentrt_pattern_local
 /**
  * @brief 创建规则生成器
  */
-agentrt_error_t agentrt_rule_generator_create(void *llm_service, agentrt_rule_generator_t **out_gen)
+airy_err_t airy_mr_rule_gen_create(void *llm_service, airy_mr_rule_gen_t **out_gen)
 {
     if (!out_gen)
     {
-        AGENTRT_LOG_ERROR("agentrt_rule_generator_create: NULL output parameter");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("airy_mr_rule_gen_create: NULL output parameter");
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
 
-    agentrt_rule_generator_t *gen = (agentrt_rule_generator_t *) AGENTRT_CALLOC(1, sizeof(agentrt_rule_generator_t));
+    airy_mr_rule_gen_t *gen = (airy_mr_rule_gen_t *) AIRY_CALLOC(1, sizeof(airy_mr_rule_gen_t));
     if (!gen)
     {
-        AGENTRT_LOG_ERROR("agentrt_rule_generator_create: failed to allocate rule generator");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_rule_gen_create: failed to allocate rule generator");
+        return AIRY_ENOMEM;
     }
 
-    gen->llm  = (agentrt_llm_service_t *) llm_service;
-    gen->lock = agentrt_mutex_create();
+    gen->llm  = (airy_llm_service_t *) llm_service;
+    gen->lock = airy_mr_mutex_create();
     if (!gen->lock)
     {
-        AGENTRT_LOG_ERROR("agentrt_rule_generator_create: failed to create mutex");
+        AIRY_LOG_ERROR("airy_mr_rule_gen_create: failed to create mutex");
         if (gen->system_prompt)
-            AGENTRT_FREE(gen->system_prompt);
-        AGENTRT_FREE(gen);
-        return AGENTRT_ENOMEM;
+            AIRY_FREE(gen->system_prompt);
+        AIRY_FREE(gen);
+        return AIRY_ENOMEM;
     }
     gen->system_prompt =
-        AGENTRT_STRDUP("You are a memory pattern analyzer for the AgentRT MemoryRovol system. "
+        AIRY_STRDUP("You are a memory pattern analyzer for the AgentRT MemoryRovol system. "
                        "Your task is to analyze clusters of memory records and extract meaningful patterns.\n\n"
                        "Given a set of memory IDs that belong to the same semantic cluster, generate a JSON rule "
                        "that captures the common characteristics of this cluster.\n\n"
@@ -90,21 +90,21 @@ agentrt_error_t agentrt_rule_generator_create(void *llm_service, agentrt_rule_ge
                        "- Output ONLY the JSON object, no additional text");
 
     *out_gen = gen;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 销毁规则生成器
  */
-void agentrt_rule_generator_destroy(agentrt_rule_generator_t *gen)
+void airy_mr_rule_gen_destroy(airy_mr_rule_gen_t *gen)
 {
     if (!gen)
         return;
     if (gen->lock)
-        agentrt_mutex_free(gen->lock);
+        airy_mr_mutex_free(gen->lock);
     if (gen->system_prompt)
-        AGENTRT_FREE(gen->system_prompt);
-    AGENTRT_FREE(gen);
+        AIRY_FREE(gen->system_prompt);
+    AIRY_FREE(gen);
 }
 
 /**
@@ -113,21 +113,21 @@ void agentrt_rule_generator_destroy(agentrt_rule_generator_t *gen)
  * 构建完整的 LLM 推理请求，调用 LLM 客户端生成规则。
  * 无 LLM 时使用启发式统计方法降级：提取高频关键词作为规则。
  */
-agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *gen,
+airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
                                                     const char              **cluster_ids,
                                                     size_t                    count,
                                                     char                    **out_rule)
 {
     if (!gen || !cluster_ids || count == 0 || !out_rule)
     {
-        AGENTRT_LOG_ERROR("agentrt_rule_generator_from_cluster: NULL/empty parameter (gen=%p, cluster_ids=%p, count=%zu, out_rule=%p)",
+        AIRY_LOG_ERROR("airy_mr_rule_gen_from_cluster: NULL/empty parameter (gen=%p, cluster_ids=%p, count=%zu, out_rule=%p)",
                           (void*)gen, (void*)cluster_ids, count, (void*)out_rule);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
 
-    agentrt_mutex_lock(gen->lock);
+    airy_mr_mutex_lock(gen->lock);
 
     size_t display_count = (count > 20) ? 20 : count;
 
@@ -143,8 +143,8 @@ agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *ge
                        count);
     if (written < 0 || (size_t) written >= sizeof(prompt) - pos)
     {
-        agentrt_mutex_unlock(gen->lock);
-        return AGENTRT_EOVERFLOW;
+        airy_mr_mutex_unlock(gen->lock);
+        return AIRY_EOVERFLOW;
     }
     pos += written;
 
@@ -169,8 +169,8 @@ agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *ge
     if (gen->llm)
     {
         char           *llm_response = NULL;
-        agentrt_error_t llm_err      = agentrt_llm_service_call(gen->llm, prompt, &llm_response);
-        if (llm_err == AGENTRT_SUCCESS && llm_response)
+        airy_err_t llm_err      = airy_llm_service_call(gen->llm, prompt, &llm_response);
+        if (llm_err == AIRY_SUCCESS && llm_response)
         {
             const char *json_start = strchr(llm_response, '{');
             if (json_start)
@@ -179,20 +179,20 @@ agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *ge
                 if (json_end && json_end > json_start)
                 {
                     size_t json_len = (size_t) (json_end - json_start + 1);
-                    char  *rule     = AGENTRT_MALLOC(json_len + 1);
+                    char  *rule     = AIRY_MALLOC(json_len + 1);
                     if (rule)
                     {
-                        AGENTRT_MEMCPY_SAFE(rule, json_start, json_len, json_len + 1);
+                        AIRY_MEMCPY_SAFE(rule, json_start, json_len, json_len + 1);
                         rule[json_len] = '\0';
                         *out_rule      = rule;
                         gen->rule_count++;
-                        AGENTRT_FREE(llm_response);
-                        agentrt_mutex_unlock(gen->lock);
-                        return AGENTRT_SUCCESS;
+                        AIRY_FREE(llm_response);
+                        airy_mr_mutex_unlock(gen->lock);
+                        return AIRY_SUCCESS;
                     }
                 }
             }
-            AGENTRT_FREE(llm_response);
+            AIRY_FREE(llm_response);
         }
     }
 
@@ -215,18 +215,18 @@ agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *ge
 
         if (fb_pos > 0 && fb_pos < (int) sizeof(fallback))
         {
-            *out_rule = AGENTRT_STRDUP(fallback);
+            *out_rule = AIRY_STRDUP(fallback);
             if (*out_rule)
             {
                 gen->rule_count++;
-                agentrt_mutex_unlock(gen->lock);
-                return AGENTRT_SUCCESS;
+                airy_mr_mutex_unlock(gen->lock);
+                return AIRY_SUCCESS;
             }
         }
     }
 
-    agentrt_mutex_unlock(gen->lock);
-    return AGENTRT_ENOMEM;
+    airy_mr_mutex_unlock(gen->lock);
+    return AIRY_ENOMEM;
 }
 
 /**
@@ -239,7 +239,7 @@ agentrt_error_t agentrt_rule_generator_from_cluster(agentrt_rule_generator_t *ge
  *
  * 不使用无意义的 matcher->pattern_count 导数。
  */
-agentrt_error_t agentrt_pattern_analyze(agentrt_pattern_matcher_t *matcher,
+airy_err_t airy_mr_pattern_analyze(airy_mr_pattern_matcher_t *matcher,
                                         const char               **cluster_ids,
                                         size_t                     count,
                                         float                     *out_confidence)
@@ -247,17 +247,17 @@ agentrt_error_t agentrt_pattern_analyze(agentrt_pattern_matcher_t *matcher,
 
     if (!matcher || !cluster_ids || !out_confidence)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_analyze: NULL parameter (matcher=%p, cluster_ids=%p, out_confidence=%p)",
+        AIRY_LOG_ERROR("airy_mr_pattern_analyze: NULL parameter (matcher=%p, cluster_ids=%p, out_confidence=%p)",
                           (void*)matcher, (void*)cluster_ids, (void*)out_confidence);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
 
     if (count == 0 || matcher->pattern_count == 0)
     {
         *out_confidence = 0.0f;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     /* === A8 FIX: 基于统计意义的置信度计算 ===
@@ -306,7 +306,7 @@ agentrt_error_t agentrt_pattern_analyze(agentrt_pattern_matcher_t *matcher,
     if (confidence > 1.0f) confidence = 1.0f;
 
     *out_confidence = confidence;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
@@ -315,13 +315,13 @@ agentrt_error_t agentrt_pattern_analyze(agentrt_pattern_matcher_t *matcher,
  * 使用 JSON 结构验证规则文本的格式正确性。
  * 检查必需字段 name/condition/action 是否存在且非空。
  */
-agentrt_error_t agentrt_pattern_validate(const char *rule_text, int *out_valid)
+airy_err_t airy_mr_pattern_validate(const char *rule_text, int *out_valid)
 {
 
     if (!rule_text || !out_valid)
-        return AGENTRT_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+        return AIRY_EINVAL;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
 
     *out_valid = 0;
 
@@ -329,7 +329,7 @@ agentrt_error_t agentrt_pattern_validate(const char *rule_text, int *out_valid)
     while (*p && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
         p++;
     if (*p != '{')
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
     int    has_name = 0, has_condition = 0, has_action = 0, has_braces = 0;
     size_t brace_depth = 0;
@@ -369,10 +369,10 @@ agentrt_error_t agentrt_pattern_validate(const char *rule_text, int *out_valid)
     }
 
     if (has_braces < 2 || brace_depth != 0)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
     *out_valid = (has_name && has_condition && has_action) ? 1 : 0;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
@@ -381,7 +381,7 @@ agentrt_error_t agentrt_pattern_validate(const char *rule_text, int *out_valid)
  * 通过计算查询向量与模式向量的余弦相似度来判断是否匹配。
  * 相似度 > 阈值 → 匹配，返回实际匹配数和最佳相似度。
  */
-agentrt_error_t agentrt_pattern_match(agentrt_pattern_matcher_t *matcher,
+airy_err_t airy_mr_pattern_match(airy_mr_pattern_matcher_t *matcher,
                                       const float               *query_vector,
                                       uint32_t                   query_dim,
                                       uint32_t                  *out_matches,
@@ -390,25 +390,25 @@ agentrt_error_t agentrt_pattern_match(agentrt_pattern_matcher_t *matcher,
 
     if (!matcher || !query_vector || !out_matches || !out_best_similarity)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_match: NULL parameter (matcher=%p, query_vector=%p, out_matches=%p, out_best_similarity=%p)",
+        AIRY_LOG_ERROR("airy_mr_pattern_match: NULL parameter (matcher=%p, query_vector=%p, out_matches=%p, out_best_similarity=%p)",
                           (void*)matcher, (void*)query_vector, (void*)out_matches, (void*)out_best_similarity);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
     if (matcher->pattern_count == 0 || !matcher->patterns)
     {
         *out_matches         = 0;
         *out_best_similarity = 0.0f;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     if (query_dim != matcher->dimension)
     {
-        AGENTRT_LOG_WARN("Pattern match dimension mismatch: query=%u, patterns=%u", query_dim, matcher->dimension);
+        AIRY_LOG_WARN("Pattern match dimension mismatch: query=%u, patterns=%u", query_dim, matcher->dimension);
         *out_matches         = 0;
         *out_best_similarity = 0.0f;
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     uint32_t match_count        = 0;
@@ -418,7 +418,7 @@ agentrt_error_t agentrt_pattern_match(agentrt_pattern_matcher_t *matcher,
     {
         if (i >= matcher->capacity)
             break;
-        const struct agentrt_pattern_local *pat = &matcher->patterns[i];
+        const struct airy_mr_pattern_local *pat = &matcher->patterns[i];
         if (!pat->centroid)
             continue;
 
@@ -445,52 +445,52 @@ agentrt_error_t agentrt_pattern_match(agentrt_pattern_matcher_t *matcher,
     *out_matches         = match_count;
     /* === A9 FIX: 重命名 best_confidence → best_similarity === */
     *out_best_similarity = best_similarity;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_rule_generator_stats(agentrt_rule_generator_t *gen, size_t *out_rule_count)
+airy_err_t airy_mr_rule_gen_stats(airy_mr_rule_gen_t *gen, size_t *out_rule_count)
 {
     if (!gen || !out_rule_count)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     *out_rule_count = gen->rule_count;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_pattern_matcher_create(uint32_t                    dimension,
+airy_err_t airy_mr_pattern_matcher_create(uint32_t                    dimension,
                                                float                       threshold,
-                                               agentrt_pattern_matcher_t **out_matcher)
+                                               airy_mr_pattern_matcher_t **out_matcher)
 {
     if (!out_matcher)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_matcher_create: NULL output parameter");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("airy_mr_pattern_matcher_create: NULL output parameter");
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
 
-    agentrt_pattern_matcher_t *matcher = AGENTRT_CALLOC(1, sizeof(agentrt_pattern_matcher_t));
+    airy_mr_pattern_matcher_t *matcher = AIRY_CALLOC(1, sizeof(airy_mr_pattern_matcher_t));
     if (!matcher)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_matcher_create: failed to allocate matcher");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_pattern_matcher_create: failed to allocate matcher");
+        return AIRY_ENOMEM;
     }
 
     matcher->dimension = dimension;
     matcher->threshold = threshold;
     matcher->capacity  = 64;
-    matcher->patterns  = AGENTRT_CALLOC(matcher->capacity, sizeof(struct agentrt_pattern_local));
+    matcher->patterns  = AIRY_CALLOC(matcher->capacity, sizeof(struct airy_mr_pattern_local));
     if (!matcher->patterns)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_matcher_create: failed to allocate patterns array (capacity=%u)", matcher->capacity);
-        AGENTRT_FREE(matcher);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_pattern_matcher_create: failed to allocate patterns array (capacity=%u)", matcher->capacity);
+        AIRY_FREE(matcher);
+        return AIRY_ENOMEM;
     }
-    matcher->lock = agentrt_mutex_create();
+    matcher->lock = airy_mr_mutex_create();
     *out_matcher  = matcher;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_pattern_matcher_destroy(agentrt_pattern_matcher_t *matcher)
+void airy_mr_pattern_matcher_destroy(airy_mr_pattern_matcher_t *matcher)
 {
     if (!matcher)
         return;
@@ -499,11 +499,11 @@ void agentrt_pattern_matcher_destroy(agentrt_pattern_matcher_t *matcher)
         for (uint32_t i = 0; i < matcher->pattern_count && i < matcher->capacity; i++)
         {
             if (matcher->patterns[i].centroid)
-                AGENTRT_FREE(matcher->patterns[i].centroid);
+                AIRY_FREE(matcher->patterns[i].centroid);
         }
-        AGENTRT_FREE(matcher->patterns);
+        AIRY_FREE(matcher->patterns);
     }
     if (matcher->lock)
-        agentrt_mutex_free(matcher->lock);
-    AGENTRT_FREE(matcher);
+        airy_mr_mutex_free(matcher->lock);
+    AIRY_FREE(matcher);
 }

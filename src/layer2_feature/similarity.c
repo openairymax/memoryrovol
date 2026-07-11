@@ -8,7 +8,7 @@
 
 #include <math.h>
 
-float agentrt_similarity_cosine(const float *a, const float *b, size_t dim)
+float airy_mr_similarity_cosine(const float *a, const float *b, size_t dim)
 {
     /* 使用 double 累加器避免 384 维 float 累加的精度损失 */
     double dot = 0.0, na = 0.0, nb = 0.0;
@@ -23,7 +23,7 @@ float agentrt_similarity_cosine(const float *a, const float *b, size_t dim)
     return (float)(dot / (sqrt(na) * sqrt(nb)));
 }
 
-float agentrt_similarity_l2_squared(const float *a, const float *b, size_t dim)
+float airy_mr_similarity_l2_squared(const float *a, const float *b, size_t dim)
 {
     float dist = 0.0f;
     for (size_t i = 0; i < dim; i++)
@@ -34,7 +34,7 @@ float agentrt_similarity_l2_squared(const float *a, const float *b, size_t dim)
     return dist;
 }
 
-float agentrt_distance_to_score(float distance, const char *metric)
+float airy_mr_distance_to_score(float distance, const char *metric)
 {
     if (strcmp(metric, "cosine") == 0)
     {
@@ -51,7 +51,7 @@ float agentrt_distance_to_score(float distance, const char *metric)
     return 0.0f;
 }
 
-void agentrt_similarity_normalize(float *vec, size_t dim)
+void airy_mr_similarity_normalize(float *vec, size_t dim)
 {
     /* 使用 double 累加器避免大量浮点累加的精度损失 */
     double norm = 0.0;

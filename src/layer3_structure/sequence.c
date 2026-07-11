@@ -19,7 +19,7 @@
 
 static float *sinusoidal_position(size_t index, size_t dim)
 {
-    float *vec = (float *) agentrt_malloc_array(dim, sizeof(float));
+    float *vec = (float *) airy_mr_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
     for (size_t i = 0; i < dim; i++)
@@ -55,7 +55,7 @@ static float *sinusoidal_position(size_t index, size_t dim)
  */
 static float *linear_position(size_t index, size_t dim)
 {
-    float *vec = (float *) agentrt_malloc_array(dim, sizeof(float));
+    float *vec = (float *) airy_mr_malloc_array(dim, sizeof(float));
     if (!vec)
         return NULL;
 
@@ -70,31 +70,31 @@ static float *linear_position(size_t index, size_t dim)
     return vec;
 }
 
-agentrt_sequence_encoder_t *agentrt_sequence_encoder_create(agentrt_binder_t *binder, int position_encoding)
+airy_mr_sequence_encoder_t *airy_mr_sequence_encoder_create(airy_mr_binder_t *binder, int position_encoding)
 {
 
     if (!binder)
         return NULL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
         return NULL;
-    agentrt_sequence_encoder_t *enc =
-        (agentrt_sequence_encoder_t *) AGENTRT_CALLOC(1, sizeof(agentrt_sequence_encoder_t));
+    airy_mr_sequence_encoder_t *enc =
+        (airy_mr_sequence_encoder_t *) AIRY_CALLOC(1, sizeof(airy_mr_sequence_encoder_t));
     if (!enc)
         return NULL;
 
     enc->binder            = binder;
     enc->position_encoding = position_encoding;
     enc->max_len           = 1024; // 预分配最�?024个位置向�?
-    enc->position_vectors  = (float **) AGENTRT_CALLOC(enc->max_len, sizeof(float *));
-    enc->lock              = agentrt_mutex_create();
+    enc->position_vectors  = (float **) AIRY_CALLOC(enc->max_len, sizeof(float *));
+    enc->lock              = airy_mr_mutex_create();
 
     if (!enc->position_vectors || !enc->lock)
     {
         if (enc->position_vectors)
-            AGENTRT_FREE(enc->position_vectors);
+            AIRY_FREE(enc->position_vectors);
         if (enc->lock)
-            agentrt_mutex_free(enc->lock);
-        AGENTRT_FREE(enc);
+            airy_mr_mutex_free(enc->lock);
+        AIRY_FREE(enc);
         return NULL;
     }
 
@@ -113,10 +113,10 @@ agentrt_sequence_encoder_t *agentrt_sequence_encoder_create(agentrt_binder_t *bi
         if (!enc->position_vectors[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTRT_FREE(enc->position_vectors[j]);
-            AGENTRT_FREE(enc->position_vectors);
-            agentrt_mutex_free(enc->lock);
-            AGENTRT_FREE(enc);
+                AIRY_FREE(enc->position_vectors[j]);
+            AIRY_FREE(enc->position_vectors);
+            airy_mr_mutex_free(enc->lock);
+            AIRY_FREE(enc);
             return NULL;
         }
     }
@@ -124,7 +124,7 @@ agentrt_sequence_encoder_t *agentrt_sequence_encoder_create(agentrt_binder_t *bi
     return enc;
 }
 
-void agentrt_sequence_encoder_destroy(agentrt_sequence_encoder_t *enc)
+void airy_mr_sequence_encoder_destroy(airy_mr_sequence_encoder_t *enc)
 {
     if (!enc)
         return;
@@ -132,45 +132,45 @@ void agentrt_sequence_encoder_destroy(agentrt_sequence_encoder_t *enc)
     {
         for (size_t i = 0; i < enc->max_len; i++)
         {
-            AGENTRT_FREE(enc->position_vectors[i]);
+            AIRY_FREE(enc->position_vectors[i]);
         }
-        AGENTRT_FREE(enc->position_vectors);
+        AIRY_FREE(enc->position_vectors);
     }
     if (enc->lock)
-        agentrt_mutex_free(enc->lock);
-    AGENTRT_FREE(enc);
+        airy_mr_mutex_free(enc->lock);
+    AIRY_FREE(enc);
 }
 
-agentrt_error_t agentrt_sequence_encode(agentrt_sequence_encoder_t *enc,
+airy_err_t airy_mr_sequence_encode(airy_mr_sequence_encoder_t *enc,
                                         const float               **items,
                                         size_t                      count,
                                         float                     **out_sequence)
 {
 
     if (!enc || !items || count == 0 || !out_sequence)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     if (count > enc->max_len)
-        return AGENTRT_EOVERFLOW;
+        return AIRY_EOVERFLOW;
 
     size_t dim = enc->binder->dimension;
-    float *sum = (float *) AGENTRT_CALLOC(dim, sizeof(float));
+    float *sum = (float *) AIRY_CALLOC(dim, sizeof(float));
     if (!sum)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
 
     for (size_t i = 0; i < count; i++)
     {
         const float    *pos_vec    = enc->position_vectors[i];
         const float    *vectors[2] = {pos_vec, items[i]};
         float          *bound      = NULL;
-        agentrt_error_t err        = agentrt_binder_bind(enc->binder, vectors, 2, &bound);
-        if (err != AGENTRT_SUCCESS)
+        airy_err_t err        = airy_mr_binder_bind(enc->binder, vectors, 2, &bound);
+        if (err != AIRY_SUCCESS)
         {
-            AGENTRT_FREE(sum);
+            AIRY_FREE(sum);
             return err;
         }
         for (size_t j = 0; j < dim; j++)
             sum[j] += bound[j];
-        AGENTRT_FREE(bound);
+        AIRY_FREE(bound);
     }
 
     // 归一�?
@@ -185,22 +185,22 @@ agentrt_error_t agentrt_sequence_encode(agentrt_sequence_encoder_t *enc,
     }
 
     *out_sequence = sum;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_sequence_get_position(agentrt_sequence_encoder_t *enc, size_t index, float **out_vec)
+airy_err_t airy_mr_sequence_get_position(airy_mr_sequence_encoder_t *enc, size_t index, float **out_vec)
 {
 
     if (!enc || !out_vec)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     if (index >= enc->max_len)
-        return AGENTRT_EOVERFLOW;
+        return AIRY_EOVERFLOW;
 
     size_t dim = enc->binder->dimension;
     float *vec = NULL;
     SAFE_MALLOC_ARRAY(vec, dim, sizeof(float));
-    AGENTRT_MEMCPY_SAFE(vec, enc->position_vectors[index], dim * sizeof(float), dim * sizeof(float));
+    AIRY_MEMCPY_SAFE(vec, enc->position_vectors[index], dim * sizeof(float), dim * sizeof(float));
 
     *out_vec = vec;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

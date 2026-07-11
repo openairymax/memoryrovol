@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "forgetting_internal.h"
 
 #include <stdio.h>
@@ -36,24 +36,24 @@ static int is_path_component_safe(const char *id)
     return 1;
 }
 
-agentrt_error_t agentrt_forgetting_revive(agentrt_forgetting_engine_t *engine,
+airy_err_t airy_mr_forgetting_revive(airy_mr_forgetting_engine_t *engine,
                                           const char                  *record_id,
                                           void                       **out_data,
                                           size_t                      *out_len)
 {
 
     if (!engine || !record_id || !out_data || !out_len)
-        return AGENTRT_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
-        return AGENTRT_ELICENSE;
+        return AIRY_EINVAL;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
     if (!is_path_component_safe(record_id))
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     const char *archive_path = engine->manager.archive_path;
     if (!archive_path)
     {
-        AGENTRT_LOG_ERROR("Archive path not configured");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Archive path not configured");
+        return AIRY_EINVAL;
     }
 
     char archive_file[512];
@@ -61,7 +61,7 @@ agentrt_error_t agentrt_forgetting_revive(agentrt_forgetting_engine_t *engine,
 
     FILE *f = fopen(archive_file, "rb");
     if (!f)
-        return AGENTRT_ENOENT;
+        return AIRY_ENOENT;
 
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
@@ -69,39 +69,39 @@ agentrt_error_t agentrt_forgetting_revive(agentrt_forgetting_engine_t *engine,
     if (size < 0)
     {
         fclose(f);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
-    void *data = AGENTRT_MALLOC(size);
+    void *data = AIRY_MALLOC(size);
     if (!data)
     {
         fclose(f);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     size_t read = fread(data, 1, size, f);
     fclose(f);
     if (read != (size_t) size)
     {
-        AGENTRT_FREE(data);
-        return AGENTRT_EIO;
+        AIRY_FREE(data);
+        return AIRY_EIO;
     }
 
     // 重新写入 L1
-    agentrt_error_t err = agentrt_layer1_raw_write(engine->layer1, record_id, data, (size_t) size);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err = airy_mr_l1_write(engine->layer1, record_id, data, (size_t) size);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_FREE(data);
+        AIRY_FREE(data);
         return err;
     }
 
     // 删除归档文件
     if (remove(archive_file) != 0)
     {
-        AGENTRT_LOG_WARN("Failed to remove archive file: %s", archive_file);
+        AIRY_LOG_WARN("Failed to remove archive file: %s", archive_file);
     }
 
     *out_data = data;
     *out_len  = size;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

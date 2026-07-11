@@ -201,11 +201,11 @@ static double compute_silhouette_score(const float *data, const int *labels, int
  */
 int test_l4_pattern_matcher_basic(void)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc = agentrt_pattern_matcher_create(128, 0.5f, &matcher);
-    if (rc == AGENTRT_SUCCESS && matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc = airy_mr_pattern_matcher_create(128, 0.5f, &matcher);
+    if (rc == AIRY_SUCCESS && matcher)
     {
-        agentrt_pattern_matcher_destroy(matcher);
+        airy_mr_pattern_matcher_destroy(matcher);
     }
     TEST_PASS("l4_pattern_matcher_basic");
     return 0;
@@ -216,9 +216,9 @@ int test_l4_pattern_matcher_basic(void)
  */
 int test_l4_pattern_match(void)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc = agentrt_pattern_matcher_create(64, 0.5f, &matcher);
-    if (rc != AGENTRT_SUCCESS || !matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc = airy_mr_pattern_matcher_create(64, 0.5f, &matcher);
+    if (rc != AIRY_SUCCESS || !matcher)
     {
         TEST_PASS("l4_pattern_match (skipped)");
         return 0;
@@ -230,11 +230,11 @@ int test_l4_pattern_match(void)
 
     uint32_t matches    = 0;
     float    confidence = 0.0f;
-    rc = agentrt_pattern_match(matcher, query_vector, 64, &matches, &confidence);
+    rc = airy_mr_pattern_match(matcher, query_vector, 64, &matches, &confidence);
 
     printf("  INFO: Pattern match: matches=%u, confidence=%.4f\n", matches, confidence);
 
-    agentrt_pattern_matcher_destroy(matcher);
+    airy_mr_pattern_matcher_destroy(matcher);
     TEST_PASS("l4_pattern_match");
     return 0;
 }
@@ -244,9 +244,9 @@ int test_l4_pattern_match(void)
  */
 int test_l4_pattern_analyze(void)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc = agentrt_pattern_matcher_create(32, 0.3f, &matcher);
-    if (rc != AGENTRT_SUCCESS || !matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc = airy_mr_pattern_matcher_create(32, 0.3f, &matcher);
+    if (rc != AIRY_SUCCESS || !matcher)
     {
         TEST_PASS("l4_pattern_analyze (skipped)");
         return 0;
@@ -254,11 +254,11 @@ int test_l4_pattern_analyze(void)
 
     const char *cluster_ids[] = {"cluster_A", "cluster_B", "cluster_C"};
     float       confidence    = 0.0f;
-    rc = agentrt_pattern_analyze(matcher, cluster_ids, 3, &confidence);
+    rc = airy_mr_pattern_analyze(matcher, cluster_ids, 3, &confidence);
 
     printf("  INFO: Pattern analyze confidence: %.4f\n", confidence);
 
-    agentrt_pattern_matcher_destroy(matcher);
+    airy_mr_pattern_matcher_destroy(matcher);
     TEST_PASS("l4_pattern_analyze");
     return 0;
 }
@@ -271,11 +271,11 @@ int test_l4_pattern_validate(void)
     int valid = -1;
 
     /* 有效规则 */
-    (void)agentrt_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
+    (void)airy_mr_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
     printf("  INFO: Valid rule validation: %s\n", valid ? "valid" : "invalid");
 
     /* 空规则 */
-    (void)agentrt_pattern_validate("", &valid);
+    (void)airy_mr_pattern_validate("", &valid);
     printf("  INFO: Empty rule validation: %s\n", valid ? "valid" : "invalid");
 
     TEST_PASS("l4_pattern_validate");
@@ -392,9 +392,9 @@ int test_l4_miner_discover(void)
     miner_pattern_info_t *patterns = NULL;
     size_t                count    = 0;
 
-    agentrt_error_t rc = miner_discover_patterns(labels, n, 3, &patterns, &count);
+    airy_err_t rc = miner_discover_patterns(labels, n, 3, &patterns, &count);
 
-    if (rc == AGENTRT_SUCCESS && patterns)
+    if (rc == AIRY_SUCCESS && patterns)
     {
         printf("  INFO: Discovered %zu patterns:\n", count);
         for (size_t i = 0; i < count; i++)
@@ -415,9 +415,9 @@ int test_l4_miner_discover(void)
  */
 int test_l4_persistence_perf(void)
 {
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t                   rc = agentrt_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTRT_SUCCESS || !calc)
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t                   rc = airy_mr_persistence_create(NULL, &calc);
+    if (rc != AIRY_SUCCESS || !calc)
     {
         TEST_PASS("l4_persistence_perf (skipped: calculator not available)");
         return 0;
@@ -430,7 +430,7 @@ int test_l4_persistence_perf(void)
 
     if (!dist_matrix)
     {
-        agentrt_persistence_calculator_destroy(calc);
+        airy_mr_persistence_destroy(calc);
         TEST_PASS("l4_persistence_perf (skipped: OOM)");
         return 0;
     }
@@ -453,9 +453,9 @@ int test_l4_persistence_perf(void)
 
     uint64_t start = get_time_ns();
 
-    agentrt_persistence_feature_t **features = NULL;
+    airy_mr_persistence_feature_t **features = NULL;
     size_t                          feature_count = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, point_count,
+    rc = airy_mr_persistence_compute(calc, dist_matrix, point_count,
                                                  &features, &feature_count);
 
     uint64_t end = get_time_ns();
@@ -475,7 +475,7 @@ int test_l4_persistence_perf(void)
         free(features);
     }
     free(dist_matrix);
-    agentrt_persistence_calculator_destroy(calc);
+    airy_mr_persistence_destroy(calc);
 
     TEST_PASS("l4_persistence_perf");
     return 0;
@@ -517,9 +517,9 @@ int test_l4_collector(void)
  */
 int test_l4_rule_generator(void)
 {
-    agentrt_rule_generator_t *gen = NULL;
-    agentrt_error_t           rc = agentrt_rule_generator_create(NULL, &gen);
-    if (rc != AGENTRT_SUCCESS || !gen)
+    airy_mr_rule_gen_t *gen = NULL;
+    airy_err_t           rc = airy_mr_rule_gen_create(NULL, &gen);
+    if (rc != AIRY_SUCCESS || !gen)
     {
         TEST_PASS("l4_rule_generator (skipped)");
         return 0;
@@ -528,19 +528,19 @@ int test_l4_rule_generator(void)
     /* 从聚类生成规则 */
     const char *ids[] = {"mem_1", "mem_2", "mem_3", "mem_4", "mem_5"};
     char       *rule  = NULL;
-    rc = agentrt_rule_generator_from_cluster(gen, ids, 5, &rule);
+    rc = airy_mr_rule_gen_from_cluster(gen, ids, 5, &rule);
 
-    if (rc == AGENTRT_SUCCESS && rule)
+    if (rc == AIRY_SUCCESS && rule)
     {
         printf("  INFO: Generated rule: %s\n", rule);
         free(rule);
     }
 
     size_t rule_count = 0;
-    agentrt_rule_generator_stats(gen, &rule_count);
+    airy_mr_rule_gen_stats(gen, &rule_count);
     printf("  INFO: Rule generator stats: %zu rules\n", rule_count);
 
-    agentrt_rule_generator_destroy(gen);
+    airy_mr_rule_gen_destroy(gen);
     TEST_PASS("l4_rule_generator");
     return 0;
 }
@@ -555,9 +555,9 @@ int test_l4_rule_generator(void)
  */
 int test_l4_s31_noise_factor(void)
 {
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t rc = agentrt_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTRT_SUCCESS || !calc)
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t rc = airy_mr_persistence_create(NULL, &calc);
+    if (rc != AIRY_SUCCESS || !calc)
     {
         TEST_PASS("l4_s31_noise_factor (skipped)");
         return 0;
@@ -568,7 +568,7 @@ int test_l4_s31_noise_factor(void)
     float       *dist_matrix = (float *)calloc(matrix_size, sizeof(float));
     if (!dist_matrix)
     {
-        agentrt_persistence_calculator_destroy(calc);
+        airy_mr_persistence_destroy(calc);
         TEST_PASS("l4_s31_noise_factor (skipped: OOM)");
         return 0;
     }
@@ -589,17 +589,17 @@ int test_l4_s31_noise_factor(void)
     }
 
     /* 测试 1: noise_factor=3.0 (默认) */
-    agentrt_persistence_set_noise_factor(calc, 3.0);
-    agentrt_persistence_feature_t **features1 = NULL;
+    airy_mr_persistence_set_noise_factor(calc, 3.0);
+    airy_mr_persistence_feature_t **features1 = NULL;
     size_t                          count1    = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, point_count,
+    rc = airy_mr_persistence_compute(calc, dist_matrix, point_count,
                                                  &features1, &count1);
 
     /* 测试 2: noise_factor=1.0 (更紧的阈值) */
-    agentrt_persistence_set_noise_factor(calc, 1.0);
-    agentrt_persistence_feature_t **features2 = NULL;
+    airy_mr_persistence_set_noise_factor(calc, 1.0);
+    airy_mr_persistence_feature_t **features2 = NULL;
     size_t                          count2    = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, point_count,
+    rc = airy_mr_persistence_compute(calc, dist_matrix, point_count,
                                                  &features2, &count2);
 
     printf("  INFO: S31 verify: noise=3.0 → %zu features, noise=1.0 → %zu features\n",
@@ -628,7 +628,7 @@ int test_l4_s31_noise_factor(void)
     }
 
     free(dist_matrix);
-    agentrt_persistence_calculator_destroy(calc);
+    airy_mr_persistence_destroy(calc);
     TEST_PASS("l4_s31_noise_factor");
     return 0;
 }
@@ -703,9 +703,9 @@ int test_l4_s31_end_to_end(void)
     }
 
     /* Step 3: 持久同调计算（S31 修复后） */
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t rc = agentrt_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTRT_SUCCESS || !calc)
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t rc = airy_mr_persistence_create(NULL, &calc);
+    if (rc != AIRY_SUCCESS || !calc)
     {
         for (int i = 0; i < POINT_COUNT; i++) free(vids[i]);
         free(vids); free(vectors); free(dist_matrix);
@@ -713,16 +713,16 @@ int test_l4_s31_end_to_end(void)
         return 0;
     }
 
-    agentrt_persistence_set_noise_factor(calc, 3.0);
+    airy_mr_persistence_set_noise_factor(calc, 3.0);
 
     uint64_t t0 = get_time_ns();
-    agentrt_persistence_feature_t **features = NULL;
+    airy_mr_persistence_feature_t **features = NULL;
     size_t feature_count = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, POINT_COUNT,
+    rc = airy_mr_persistence_compute(calc, dist_matrix, POINT_COUNT,
                                                  &features, &feature_count);
     uint64_t t1 = get_time_ns();
 
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "Persistence compute should succeed");
+    TEST_ASSERT(rc == AIRY_SUCCESS, "Persistence compute should succeed");
     printf("  INFO: E2E persistence: %zu features in %.2f ms\n",
            feature_count, (double)(t1 - t0) / 1e6);
 
@@ -756,7 +756,7 @@ int test_l4_s31_end_to_end(void)
         for (size_t i = 0; i < feature_count; i++) free(features[i]);
         free(features);
     }
-    agentrt_persistence_calculator_destroy(calc);
+    airy_mr_persistence_destroy(calc);
     free(dist_matrix);
     for (int i = 0; i < POINT_COUNT; i++) free(vids[i]);
     free(vids);

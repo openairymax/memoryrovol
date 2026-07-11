@@ -7,7 +7,7 @@
 #ifndef ASYNC_STORAGE_UTILS_H
 #define ASYNC_STORAGE_UTILS_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -20,14 +20,14 @@ extern "C"
 #define MAX_FILE_PATH 1024
 #define FILE_BUFFER_SIZE (64 * 1024)
 
-    agentrt_error_t async_storage_ensure_directory_exists(const char *path);
-    agentrt_error_t async_storage_build_file_path(const char *storage_path,
+    airy_err_t async_storage_ensure_directory_exists(const char *path);
+    airy_err_t async_storage_build_file_path(const char *storage_path,
                                                   const char *id,
                                                   char       *file_path,
                                                   size_t      max_len);
-    agentrt_error_t async_storage_safe_write_file(const char *file_path, const void *data, size_t data_len);
-    agentrt_error_t async_storage_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
-    agentrt_error_t async_storage_safe_delete_file(const char *file_path);
+    airy_err_t async_storage_safe_write_file(const char *file_path, const void *data, size_t data_len);
+    airy_err_t async_storage_safe_read_file(const char *file_path, void **out_data, size_t *out_len);
+    airy_err_t async_storage_safe_delete_file(const char *file_path);
 
 #ifdef __cplusplus
 }

@@ -126,7 +126,7 @@ static size_t tokenize_query(const char *query, char ***out_terms)
         return 0;
 
     size_t max_terms = 64;
-    char **terms     = (char **) AGENTRT_CALLOC(max_terms, sizeof(char *));
+    char **terms     = (char **) AIRY_CALLOC(max_terms, sizeof(char *));
     if (!terms)
         return 0;
 
@@ -153,10 +153,10 @@ static size_t tokenize_query(const char *query, char ***out_terms)
             size_t len = (size_t)(p - start);
             if (len > 0 && len < 256 && count < max_terms)
             {
-                terms[count] = (char *) AGENTRT_MALLOC(len + 1);
+                terms[count] = (char *) AIRY_MALLOC(len + 1);
                 if (terms[count])
                 {
-                    AGENTRT_MEMCPY_SAFE(terms[count], start, len, len + 1);
+                    AIRY_MEMCPY_SAFE(terms[count], start, len, len + 1);
                     terms[count][len] = '\0';
                     count++;
                 }
@@ -177,12 +177,12 @@ static void free_tokens(char **tokens, size_t count)
     if (!tokens)
         return;
     for (size_t i = 0; i < count; i++)
-        AGENTRT_FREE(tokens[i]);
-    AGENTRT_FREE(tokens);
+        AIRY_FREE(tokens[i]);
+    AIRY_FREE(tokens);
 }
 
-agentrt_error_t agentrt_hybrid_search_weighted(agentrt_layer2_feature_t *layer,
-                                               agentrt_bm25_index_t     *bm25_idx,
+airy_err_t airy_mr_hybrid_search_weighted(airy_mr_l2_t *layer,
+                                               airy_mr_bm25_t     *bm25_idx,
                                                const char               *query,
                                                uint32_t                  top_k,
                                                float                     vector_weight,
@@ -202,8 +202,8 @@ agentrt_error_t agentrt_hybrid_search_weighted(agentrt_layer2_feature_t *layer,
     char          **vec_ids    = NULL;
     float          *vec_scores = NULL;
     size_t          vec_count  = 0;
-    agentrt_error_t err = agentrt_layer2_feature_search(layer, query, top_k * 2, &vec_ids, &vec_scores, &vec_count);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err = airy_mr_l2_search(layer, query, top_k * 2, &vec_ids, &vec_scores, &vec_count);
+    if (err != AIRY_SUCCESS)
         return err;
 
     // 获取BM25搜索结果
@@ -213,41 +213,41 @@ agentrt_error_t agentrt_hybrid_search_weighted(agentrt_layer2_feature_t *layer,
     char      **bm25_ids      = NULL;
     double     *bm25_dscores  = NULL;
     size_t      bm25_count    = 0;
-    err = agentrt_bm25_index_search(bm25_idx,
+    err = airy_mr_bm25_search(bm25_idx,
                                      (const char **) query_tokens, query_tok_cnt,
                                      top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
-    if (err != AGENTRT_SUCCESS)
+    if (err != AIRY_SUCCESS)
     {
         free_tokens(query_tokens, query_tok_cnt);  /* FIX S8: 清理token */
         for (size_t i = 0; i < vec_count; i++)
-            AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids);
-        AGENTRT_FREE(vec_scores);
+            AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids);
+        AIRY_FREE(vec_scores);
         return err;
     }
 
     // 合并去重
     size_t         cap   = vec_count + bm25_count;
-    hybrid_item_t *items = AGENTRT_CALLOC(cap, sizeof(hybrid_item_t));
+    hybrid_item_t *items = AIRY_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
-        LOG_ERROR("agentrt_hybrid_search_weighted: failed to allocate items (cap=%zu)", cap);
+        LOG_ERROR("airy_mr_hybrid_search_weighted: failed to allocate items (cap=%zu)", cap);
         for (size_t i = 0; i < vec_count; i++)
-            AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids);
-        AGENTRT_FREE(vec_scores);
+            AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids);
+        AIRY_FREE(vec_scores);
         for (size_t i = 0; i < bm25_count; i++)
-            AGENTRT_FREE(bm25_ids[i]);
-        AGENTRT_FREE(bm25_ids);
-        AGENTRT_FREE(bm25_dscores);
-        return AGENTRT_ENOMEM;
+            AIRY_FREE(bm25_ids[i]);
+        AIRY_FREE(bm25_ids);
+        AIRY_FREE(bm25_dscores);
+        return AIRY_ENOMEM;
     }
 
     size_t item_count = 0;
     // 加入向量结果
     for (size_t i = 0; i < vec_count; i++)
     {
-        items[item_count].id       = AGENTRT_STRDUP(vec_ids[i]);
+        items[item_count].id       = AIRY_STRDUP(vec_ids[i]);
         items[item_count].score    = vec_scores[i] * vector_weight;
         items[item_count].vec_rank = i + 1;
         item_count++;
@@ -268,38 +268,38 @@ agentrt_error_t agentrt_hybrid_search_weighted(agentrt_layer2_feature_t *layer,
         {
             items[found].score += (float) bm25_dscores[i] * (1 - vector_weight);
             items[found].bm25_rank = i + 1;
-            AGENTRT_FREE(bm25_ids[i]); // 不再需�?
+            AIRY_FREE(bm25_ids[i]); // 不再需�?
         }
         else
         {
             if (item_count >= cap)
             {
                 cap *= 2;
-                hybrid_item_t *new_items = AGENTRT_REALLOC(items, cap * sizeof(hybrid_item_t));
+                hybrid_item_t *new_items = AIRY_REALLOC(items, cap * sizeof(hybrid_item_t));
                 if (!new_items)
                 {
                     // 内存不足，放弃该结果
-                    AGENTRT_FREE(bm25_ids[i]);
+                    AIRY_FREE(bm25_ids[i]);
                     continue;
                 }
                 items = new_items;
             }
-            items[item_count].id        = AGENTRT_STRDUP(bm25_ids[i]);
+            items[item_count].id        = AIRY_STRDUP(bm25_ids[i]);
             items[item_count].score     = (float) bm25_dscores[i] * (1 - vector_weight);
             items[item_count].bm25_rank = i + 1;
             item_count++;
-            AGENTRT_FREE(bm25_ids[i]);
+            AIRY_FREE(bm25_ids[i]);
         }
     }
-    AGENTRT_FREE(bm25_ids);
+    AIRY_FREE(bm25_ids);
     bm25_ids = NULL;
-    AGENTRT_FREE(bm25_dscores);
+    AIRY_FREE(bm25_dscores);
     bm25_dscores = NULL;
     for (size_t i = 0; i < vec_count; i++)
-        AGENTRT_FREE(vec_ids[i]);
-    AGENTRT_FREE(vec_ids);
+        AIRY_FREE(vec_ids[i]);
+    AIRY_FREE(vec_ids);
     vec_ids = NULL;
-    AGENTRT_FREE(vec_scores);
+    AIRY_FREE(vec_scores);
     vec_scores = NULL;
 
     // 按分数排�?
@@ -312,24 +312,24 @@ agentrt_error_t agentrt_hybrid_search_weighted(agentrt_layer2_feature_t *layer,
     SAFE_MALLOC_ARRAY(result_scores, result_count, sizeof(float));
     for (size_t i = 0; i < result_count; i++)
     {
-        result_ids[i]    = AGENTRT_STRDUP(items[i].id);
+        result_ids[i]    = AIRY_STRDUP(items[i].id);
         result_scores[i] = items[i].score;
     }
 
     /* 清理 */
     for (size_t i = 0; i < item_count; i++)
-        AGENTRT_FREE(items[i].id);
-    AGENTRT_FREE(items);
+        AIRY_FREE(items[i].id);
+    AIRY_FREE(items);
 
     *out_record_ids = result_ids;
     *out_scores     = result_scores;
     *out_count      = result_count;
     free_tokens(query_tokens, query_tok_cnt);  /* FIX S8: 清理token */
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
-                                          agentrt_bm25_index_t     *bm25_idx,
+airy_err_t airy_mr_hybrid_search_rrf(airy_mr_l2_t *layer,
+                                          airy_mr_bm25_t     *bm25_idx,
                                           const char               *query,
                                           uint32_t                  top_k,
                                           char                   ***out_record_ids,
@@ -348,8 +348,8 @@ agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
     char          **vec_ids    = NULL;
     float          *vec_scores = NULL;
     size_t          vec_count  = 0;
-    agentrt_error_t err = agentrt_layer2_feature_search(layer, query, top_k * 2, &vec_ids, &vec_scores, &vec_count);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err = airy_mr_l2_search(layer, query, top_k * 2, &vec_ids, &vec_scores, &vec_count);
+    if (err != AIRY_SUCCESS)
         return err;
 
     /* === FIX S8: 分词查询 === */
@@ -358,40 +358,40 @@ agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
     char      **bm25_ids       = NULL;
     double     *bm25_dscores   = NULL;
     size_t      bm25_count     = 0;
-    err = agentrt_bm25_index_search(bm25_idx,
+    err = airy_mr_bm25_search(bm25_idx,
                                      (const char **) query_tokens2, query_tok_cnt2,
                                      top_k * 2, &bm25_ids, &bm25_dscores, &bm25_count);
-    if (err != AGENTRT_SUCCESS)
+    if (err != AIRY_SUCCESS)
     {
         free_tokens(query_tokens2, query_tok_cnt2);  /* FIX S8 */
         for (size_t i = 0; i < vec_count; i++)
-            AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids);
-        AGENTRT_FREE(vec_scores);
+            AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids);
+        AIRY_FREE(vec_scores);
         return err;
     }
 
     // 构建候选集
     size_t         cap   = vec_count + bm25_count;
-    hybrid_item_t *items = AGENTRT_CALLOC(cap, sizeof(hybrid_item_t));
+    hybrid_item_t *items = AIRY_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
-        LOG_ERROR("agentrt_hybrid_search_rrf: failed to allocate items (cap=%zu)", cap);
+        LOG_ERROR("airy_mr_hybrid_search_rrf: failed to allocate items (cap=%zu)", cap);
         for (size_t i = 0; i < vec_count; i++)
-            AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids);
-        AGENTRT_FREE(vec_scores);
+            AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids);
+        AIRY_FREE(vec_scores);
         for (size_t i = 0; i < bm25_count; i++)
-            AGENTRT_FREE(bm25_ids[i]);
-        AGENTRT_FREE(bm25_ids);
-        AGENTRT_FREE(bm25_dscores);
-        return AGENTRT_ENOMEM;
+            AIRY_FREE(bm25_ids[i]);
+        AIRY_FREE(bm25_ids);
+        AIRY_FREE(bm25_dscores);
+        return AIRY_ENOMEM;
     }
 
     size_t item_count = 0;
     for (size_t i = 0; i < vec_count; i++)
     {
-        items[item_count].id       = AGENTRT_STRDUP(vec_ids[i]);
+        items[item_count].id       = AIRY_STRDUP(vec_ids[i]);
         items[item_count].score    = 1.0f / (RRF_K + i + 1);
         items[item_count].vec_rank = i + 1;
         item_count++;
@@ -411,37 +411,37 @@ agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
         {
             items[found].score += 1.0f / (RRF_K + i + 1);
             items[found].bm25_rank = i + 1;
-            AGENTRT_FREE(bm25_ids[i]);
+            AIRY_FREE(bm25_ids[i]);
         }
         else
         {
             if (item_count >= cap)
             {
                 cap *= 2;
-                hybrid_item_t *new_items = AGENTRT_REALLOC(items, cap * sizeof(hybrid_item_t));
+                hybrid_item_t *new_items = AIRY_REALLOC(items, cap * sizeof(hybrid_item_t));
                 if (!new_items)
                 {
-                    AGENTRT_FREE(bm25_ids[i]);
+                    AIRY_FREE(bm25_ids[i]);
                     continue;
                 }
                 items = new_items;
             }
-            items[item_count].id        = AGENTRT_STRDUP(bm25_ids[i]);
+            items[item_count].id        = AIRY_STRDUP(bm25_ids[i]);
             items[item_count].score     = 1.0f / (RRF_K + i + 1);
             items[item_count].bm25_rank = i + 1;
             item_count++;
-            AGENTRT_FREE(bm25_ids[i]);
+            AIRY_FREE(bm25_ids[i]);
         }
     }
-    AGENTRT_FREE(bm25_ids);
+    AIRY_FREE(bm25_ids);
     bm25_ids = NULL;
-    AGENTRT_FREE(bm25_dscores);
+    AIRY_FREE(bm25_dscores);
     bm25_dscores = NULL;
     for (size_t i = 0; i < vec_count; i++)
-        AGENTRT_FREE(vec_ids[i]);
-    AGENTRT_FREE(vec_ids);
+        AIRY_FREE(vec_ids[i]);
+    AIRY_FREE(vec_ids);
     vec_ids = NULL;
-    AGENTRT_FREE(vec_scores);
+    AIRY_FREE(vec_scores);
     vec_scores = NULL;
 
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
@@ -459,20 +459,20 @@ agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
     }
     for (size_t i = result_count; i < item_count; i++)
     {
-        AGENTRT_FREE(items[i].id);
+        AIRY_FREE(items[i].id);
     }
-    AGENTRT_FREE(items);
+    AIRY_FREE(items);
 
     *out_record_ids = result_ids;
     *out_scores     = result_scores;
     *out_count      = result_count;
     free_tokens(query_tokens2, query_tok_cnt2);  /* FIX S8 */
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* === O15: 自适应混合检索（归一化 + 动态权重 + RRF） ===
  *
- * 相比 agentrt_hybrid_search_weighted 和 _rrf 的改进:
+ * 相比 airy_mr_hybrid_search_weighted 和 _rrf 的改进:
  * 1. 分数归一化: 向量和BM25分数先归一化到 [0,1]，消除量纲差异
  * 2. 自适应权重: 基于变异系数 (CV) 动态调整向量/文本权重
  * 3. 双路融合: 同时计算加权融合和RRF融合，取加权组合
@@ -486,8 +486,8 @@ agentrt_error_t agentrt_hybrid_search_rrf(agentrt_layer2_feature_t *layer,
  *   (Lipani et al., SIGIR 2020)
  * - "Adaptive Fusion for Multi-Stage Retrieval"
  *   (Nogueira et al., TREC 2019) */
-agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
-                                               agentrt_bm25_index_t     *bm25_idx,
+airy_err_t airy_mr_hybrid_search_adaptive(airy_mr_l2_t *layer,
+                                               airy_mr_bm25_t     *bm25_idx,
                                                const char               *query,
                                                uint32_t                  top_k,
                                                float                     base_vector_weight,
@@ -508,8 +508,8 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
     char          **vec_ids    = NULL;
     float          *vec_scores = NULL;
     size_t          vec_count  = 0;
-    agentrt_error_t err = agentrt_layer2_feature_search(layer, query, top_k * 3, &vec_ids, &vec_scores, &vec_count);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err = airy_mr_l2_search(layer, query, top_k * 3, &vec_ids, &vec_scores, &vec_count);
+    if (err != AIRY_SUCCESS)
         return err;
 
     char      **query_tokens  = NULL;
@@ -517,15 +517,15 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
     char      **bm25_ids      = NULL;
     double     *bm25_dscores  = NULL;
     size_t      bm25_count    = 0;
-    err = agentrt_bm25_index_search(bm25_idx,
+    err = airy_mr_bm25_search(bm25_idx,
                                      (const char **) query_tokens, query_tok_cnt,
                                      top_k * 3, &bm25_ids, &bm25_dscores, &bm25_count);
-    if (err != AGENTRT_SUCCESS)
+    if (err != AIRY_SUCCESS)
     {
         free_tokens(query_tokens, query_tok_cnt);
-        for (size_t i = 0; i < vec_count; i++) AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids);
-        AGENTRT_FREE(vec_scores);
+        for (size_t i = 0; i < vec_count; i++) AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids);
+        AIRY_FREE(vec_scores);
         return err;
     }
 
@@ -540,17 +540,17 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
 
     if (vec_count > 0)
     {
-        norm_vec_scores = (float *) AGENTRT_MALLOC(vec_count * sizeof(float));
+        norm_vec_scores = (float *) AIRY_MALLOC(vec_count * sizeof(float));
         if (norm_vec_scores)
         {
-            AGENTRT_MEMCPY_SAFE(norm_vec_scores, vec_scores, vec_count * sizeof(float), vec_count * sizeof(float));
+            AIRY_MEMCPY_SAFE(norm_vec_scores, vec_scores, vec_count * sizeof(float), vec_count * sizeof(float));
             normalize_scores(norm_vec_scores, vec_count);
         }
     }
 
     if (bm25_count > 0)
     {
-        norm_bm25_scores = (float *) AGENTRT_MALLOC(bm25_count * sizeof(float));
+        norm_bm25_scores = (float *) AIRY_MALLOC(bm25_count * sizeof(float));
         if (norm_bm25_scores)
         {
             for (size_t i = 0; i < bm25_count; i++)
@@ -561,18 +561,18 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
 
     /* Step 4: 构建候选集，计算双路分数 */
     size_t         cap   = vec_count + bm25_count;
-    hybrid_item_t *items = AGENTRT_CALLOC(cap, sizeof(hybrid_item_t));
+    hybrid_item_t *items = AIRY_CALLOC(cap, sizeof(hybrid_item_t));
     if (!items)
     {
-        LOG_ERROR("agentrt_hybrid_search_adaptive: failed to allocate items (cap=%zu)", cap);
-        AGENTRT_FREE(norm_vec_scores);
-        AGENTRT_FREE(norm_bm25_scores);
-        for (size_t i = 0; i < vec_count; i++) AGENTRT_FREE(vec_ids[i]);
-        AGENTRT_FREE(vec_ids); AGENTRT_FREE(vec_scores);
-        for (size_t i = 0; i < bm25_count; i++) AGENTRT_FREE(bm25_ids[i]);
-        AGENTRT_FREE(bm25_ids); AGENTRT_FREE(bm25_dscores);
+        LOG_ERROR("airy_mr_hybrid_search_adaptive: failed to allocate items (cap=%zu)", cap);
+        AIRY_FREE(norm_vec_scores);
+        AIRY_FREE(norm_bm25_scores);
+        for (size_t i = 0; i < vec_count; i++) AIRY_FREE(vec_ids[i]);
+        AIRY_FREE(vec_ids); AIRY_FREE(vec_scores);
+        for (size_t i = 0; i < bm25_count; i++) AIRY_FREE(bm25_ids[i]);
+        AIRY_FREE(bm25_ids); AIRY_FREE(bm25_dscores);
         free_tokens(query_tokens, query_tok_cnt);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     size_t item_count = 0;
@@ -580,7 +580,7 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
     /* 加入向量结果 */
     for (size_t i = 0; i < vec_count; i++)
     {
-        items[item_count].id       = AGENTRT_STRDUP(vec_ids[i]);
+        items[item_count].id       = AIRY_STRDUP(vec_ids[i]);
         /* 加权融合分数（使用归一化后分数） */
         float ns = norm_vec_scores ? norm_vec_scores[i] : vec_scores[i];
         items[item_count].score    = ns * adaptive_vec_w;
@@ -608,36 +608,36 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
             items[found].score += alpha * (nbs * adaptive_bm25_w) +
                                   (1.0f - alpha) * rrf_score;
             items[found].bm25_rank = i + 1;
-            AGENTRT_FREE(bm25_ids[i]);
+            AIRY_FREE(bm25_ids[i]);
         }
         else
         {
             if (item_count >= cap)
             {
                 cap *= 2;
-                hybrid_item_t *new_items = AGENTRT_REALLOC(items, cap * sizeof(hybrid_item_t));
-                if (!new_items) { AGENTRT_FREE(bm25_ids[i]); continue; }
+                hybrid_item_t *new_items = AIRY_REALLOC(items, cap * sizeof(hybrid_item_t));
+                if (!new_items) { AIRY_FREE(bm25_ids[i]); continue; }
                 items = new_items;
             }
-            items[item_count].id        = AGENTRT_STRDUP(bm25_ids[i]);
+            items[item_count].id        = AIRY_STRDUP(bm25_ids[i]);
             items[item_count].score     = alpha * (nbs * adaptive_bm25_w) + (1.0f - alpha) * rrf_score;
             items[item_count].bm25_rank = i + 1;
             item_count++;
-            AGENTRT_FREE(bm25_ids[i]);
+            AIRY_FREE(bm25_ids[i]);
         }
     }
-    AGENTRT_FREE(bm25_ids);
+    AIRY_FREE(bm25_ids);
     bm25_ids = NULL;
-    AGENTRT_FREE(bm25_dscores);
+    AIRY_FREE(bm25_dscores);
     bm25_dscores = NULL;
-    AGENTRT_FREE(norm_vec_scores);
+    AIRY_FREE(norm_vec_scores);
     norm_vec_scores = NULL;
-    AGENTRT_FREE(norm_bm25_scores);
+    AIRY_FREE(norm_bm25_scores);
     norm_bm25_scores = NULL;
-    for (size_t i = 0; i < vec_count; i++) AGENTRT_FREE(vec_ids[i]);
-    AGENTRT_FREE(vec_ids);
+    for (size_t i = 0; i < vec_count; i++) AIRY_FREE(vec_ids[i]);
+    AIRY_FREE(vec_ids);
     vec_ids = NULL;
-    AGENTRT_FREE(vec_scores);
+    AIRY_FREE(vec_scores);
     vec_scores = NULL;
 
     qsort(items, item_count, sizeof(hybrid_item_t), cmp_score_desc);
@@ -649,16 +649,16 @@ agentrt_error_t agentrt_hybrid_search_adaptive(agentrt_layer2_feature_t *layer,
     SAFE_MALLOC_ARRAY(result_scores, result_count, sizeof(float));
     for (size_t i = 0; i < result_count; i++)
     {
-        result_ids[i]    = AGENTRT_STRDUP(items[i].id);
+        result_ids[i]    = AIRY_STRDUP(items[i].id);
         result_scores[i] = items[i].score;
     }
 
-    for (size_t i = 0; i < item_count; i++) AGENTRT_FREE(items[i].id);
-    AGENTRT_FREE(items);
+    for (size_t i = 0; i < item_count; i++) AIRY_FREE(items[i].id);
+    AIRY_FREE(items);
 
     *out_record_ids = result_ids;
     *out_scores     = result_scores;
     *out_count      = result_count;
     free_tokens(query_tokens, query_tok_cnt);
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

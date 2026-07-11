@@ -13,7 +13,7 @@
  * - memory_optimizer.c: 优化器主逻辑（本文件）
  */
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "config.h"
 #include "logger.h"
 #include "lru_cache.h"
@@ -28,7 +28,7 @@
 #define DEFAULT_CACHE_SIZE (128 * 1024 * 1024)
 #define DEFRAGMENT_THRESHOLD 0.3
 
-struct agentrt_memory_optimizer
+struct airy_mr_memory_optimizer
 {
     char                    *optimizer_id;
     memory_pool_t           *pools[MAX_MEMORY_POOLS];
@@ -42,25 +42,25 @@ struct agentrt_memory_optimizer
     uint64_t                 cache_misses;
     uint64_t                 defrag_operations;
     double                   fragmentation_ratio;
-    agentrt_mutex_t         *lock;
-    agentrt_observability_t *obs;
+    airy_mr_mutex_t         *lock;
+    airy_mr_observability_t *obs;
     uint64_t                 last_defrag_time_ns;
     uint32_t                 defrag_interval_ms;
     uint8_t                  auto_defrag;
     uint8_t                  auto_compress;
 };
-typedef struct agentrt_memory_optimizer agentrt_memory_optimizer_t;
+typedef struct airy_mr_memory_optimizer airy_mr_optimizer_t;
 
-static agentrt_memory_optimizer_t *g_memory_optimizer = NULL;
+static airy_mr_optimizer_t *g_memory_optimizer = NULL;
 
-agentrt_memory_optimizer_t *agentrt_memory_optimizer_create(void)
+airy_mr_optimizer_t *airy_mr_optimizer_create(void)
 {
-    agentrt_memory_optimizer_t *opt =
-        (agentrt_memory_optimizer_t *) AGENTRT_CALLOC(1, sizeof(agentrt_memory_optimizer_t));
+    airy_mr_optimizer_t *opt =
+        (airy_mr_optimizer_t *) AIRY_CALLOC(1, sizeof(airy_mr_optimizer_t));
     if (!opt)
         return NULL;
 
-    opt->optimizer_id        = AGENTRT_STRDUP("memory_optimizer_default");
+    opt->optimizer_id        = AIRY_STRDUP("memory_optimizer_default");
     opt->pool_count          = 0;
     opt->cache_count         = 0;
     opt->total_allocated     = 0;
@@ -74,30 +74,30 @@ agentrt_memory_optimizer_t *agentrt_memory_optimizer_create(void)
     opt->auto_defrag         = 1;
     opt->auto_compress       = 1;
 
-    opt->lock = agentrt_mutex_create();
+    opt->lock = airy_mr_mutex_create();
     if (!opt->lock)
     {
-        AGENTRT_FREE(opt->optimizer_id);
-        AGENTRT_FREE(opt);
+        AIRY_FREE(opt->optimizer_id);
+        AIRY_FREE(opt);
         return NULL;
     }
 
-    opt->obs = agentrt_observability_create();
+    opt->obs = airy_mr_observability_create();
     if (opt->obs)
     {
-        agentrt_observability_register_metric(
-            opt->obs, "memory_allocated_total", AGENTRT_METRIC_COUNTER, "Total memory allocated");
-        agentrt_observability_register_metric(
-            opt->obs, "memory_freed_total", AGENTRT_METRIC_COUNTER, "Total memory freed");
-        agentrt_observability_register_metric(opt->obs, "memory_peak_usage", AGENTRT_METRIC_GAUGE, "Peak memory usage");
-        agentrt_observability_register_metric(opt->obs, "cache_hit_rate", AGENTRT_METRIC_GAUGE, "Cache hit rate");
+        airy_mr_observability_register_metric(
+            opt->obs, "memory_allocated_total", AIRY_METRIC_COUNTER, "Total memory allocated");
+        airy_mr_observability_register_metric(
+            opt->obs, "memory_freed_total", AIRY_METRIC_COUNTER, "Total memory freed");
+        airy_mr_observability_register_metric(opt->obs, "memory_peak_usage", AIRY_METRIC_GAUGE, "Peak memory usage");
+        airy_mr_observability_register_metric(opt->obs, "cache_hit_rate", AIRY_METRIC_GAUGE, "Cache hit rate");
     }
 
     g_memory_optimizer = opt;
     return opt;
 }
 
-void agentrt_memory_optimizer_destroy(agentrt_memory_optimizer_t *opt)
+void airy_mr_optimizer_destroy(airy_mr_optimizer_t *opt)
 {
     if (!opt)
         return;
@@ -125,56 +125,56 @@ void agentrt_memory_optimizer_destroy(agentrt_memory_optimizer_t *opt)
 
     if (opt->obs)
     {
-        agentrt_observability_destroy(opt->obs);
+        airy_mr_observability_destroy(opt->obs);
     }
 
     if (opt->lock)
     {
-        agentrt_mutex_free(opt->lock);
+        airy_mr_mutex_free(opt->lock);
     }
 
     if (opt->optimizer_id)
     {
-        AGENTRT_FREE(opt->optimizer_id);
+        AIRY_FREE(opt->optimizer_id);
     }
 
-    AGENTRT_FREE(opt);
+    AIRY_FREE(opt);
 }
 
-agentrt_error_t agentrt_memory_optimizer_create_pool(agentrt_memory_optimizer_t *opt,
+airy_err_t airy_mr_optimizer_create_pool(airy_mr_optimizer_t *opt,
                                                      uint8_t                     pool_id,
                                                      const char                 *name,
                                                      uint64_t                    size)
 {
 
     if (!opt || !name)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     if (pool_id >= MAX_MEMORY_POOLS)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(opt->lock);
+    airy_mr_mutex_lock(opt->lock);
 
     if (opt->pools[pool_id])
     {
-        agentrt_mutex_unlock(opt->lock);
-        return AGENTRT_EEXIST;
+        airy_mr_mutex_unlock(opt->lock);
+        return AIRY_EEXIST;
     }
 
     memory_pool_t *pool = memory_pool_create(pool_id, name, size);
     if (!pool)
     {
-        agentrt_mutex_unlock(opt->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_unlock(opt->lock);
+        return AIRY_ENOMEM;
     }
 
     opt->pools[pool_id] = pool;
     opt->pool_count++;
 
-    agentrt_mutex_unlock(opt->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(opt->lock);
+    return AIRY_SUCCESS;
 }
 
-void *agentrt_memory_optimizer_alloc(agentrt_memory_optimizer_t *opt, uint8_t pool_id, size_t size)
+void *airy_mr_optimizer_alloc(airy_mr_optimizer_t *opt, uint8_t pool_id, size_t size)
 {
 
     if (!opt || pool_id >= MAX_MEMORY_POOLS)
@@ -187,19 +187,19 @@ void *agentrt_memory_optimizer_alloc(agentrt_memory_optimizer_t *opt, uint8_t po
     void *ptr = memory_pool_alloc(pool, size);
     if (ptr)
     {
-        agentrt_mutex_lock(opt->lock);
+        airy_mr_mutex_lock(opt->lock);
         opt->total_allocated += size;
         if (opt->total_allocated > opt->peak_usage)
         {
             opt->peak_usage = opt->total_allocated;
         }
-        agentrt_mutex_unlock(opt->lock);
+        airy_mr_mutex_unlock(opt->lock);
     }
 
     return ptr;
 }
 
-void agentrt_memory_optimizer_free(agentrt_memory_optimizer_t *opt, uint8_t pool_id, void *ptr)
+void airy_mr_optimizer_free(airy_mr_optimizer_t *opt, uint8_t pool_id, void *ptr)
 {
 
     if (!opt || pool_id >= MAX_MEMORY_POOLS || !ptr)
@@ -212,40 +212,40 @@ void agentrt_memory_optimizer_free(agentrt_memory_optimizer_t *opt, uint8_t pool
     memory_pool_free(pool, ptr);
 }
 
-agentrt_error_t agentrt_memory_optimizer_create_cache(agentrt_memory_optimizer_t *opt,
+airy_err_t airy_mr_optimizer_create_cache(airy_mr_optimizer_t *opt,
                                                       uint32_t                    cache_id,
                                                       const char                 *name,
                                                       uint64_t                    max_size)
 {
 
     if (!opt || !name)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     if (cache_id >= MAX_MEMORY_POOLS)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(opt->lock);
+    airy_mr_mutex_lock(opt->lock);
 
     if (opt->caches[cache_id])
     {
-        agentrt_mutex_unlock(opt->lock);
-        return AGENTRT_EEXIST;
+        airy_mr_mutex_unlock(opt->lock);
+        return AIRY_EEXIST;
     }
 
     lru_cache_t *cache = lru_cache_create(name, max_size, 1024);
     if (!cache)
     {
-        agentrt_mutex_unlock(opt->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_mutex_unlock(opt->lock);
+        return AIRY_ENOMEM;
     }
 
     opt->caches[cache_id] = cache;
     opt->cache_count++;
 
-    agentrt_mutex_unlock(opt->lock);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(opt->lock);
+    return AIRY_SUCCESS;
 }
 
-void *agentrt_memory_optimizer_cache_get(agentrt_memory_optimizer_t *opt,
+void *airy_mr_optimizer_cache_get(airy_mr_optimizer_t *opt,
                                          uint32_t                    cache_id,
                                          const char                 *key,
                                          size_t                     *out_size)
@@ -260,7 +260,7 @@ void *agentrt_memory_optimizer_cache_get(agentrt_memory_optimizer_t *opt,
 
     void *result = lru_cache_get(cache, key, out_size);
 
-    agentrt_mutex_lock(opt->lock);
+    airy_mr_mutex_lock(opt->lock);
     if (result)
     {
         opt->cache_hits++;
@@ -269,12 +269,12 @@ void *agentrt_memory_optimizer_cache_get(agentrt_memory_optimizer_t *opt,
     {
         opt->cache_misses++;
     }
-    agentrt_mutex_unlock(opt->lock);
+    airy_mr_mutex_unlock(opt->lock);
 
     return result;
 }
 
-int agentrt_memory_optimizer_cache_put(agentrt_memory_optimizer_t *opt,
+int airy_mr_optimizer_cache_put(airy_mr_optimizer_t *opt,
                                        uint32_t                    cache_id,
                                        const char                 *key,
                                        const void                 *value,
@@ -283,32 +283,32 @@ int agentrt_memory_optimizer_cache_put(agentrt_memory_optimizer_t *opt,
 {
 
     if (!opt || cache_id >= MAX_MEMORY_POOLS || !key || !value)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     lru_cache_t *cache = opt->caches[cache_id];
     if (!cache)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     return lru_cache_put(cache, key, value, size, ttl_seconds);
 }
 
-agentrt_error_t agentrt_memory_optimizer_defragment(agentrt_memory_optimizer_t *opt, uint8_t pool_id)
+airy_err_t airy_mr_optimizer_defragment(airy_mr_optimizer_t *opt, uint8_t pool_id)
 {
 
     if (!opt || pool_id >= MAX_MEMORY_POOLS)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     memory_pool_t *pool = opt->pools[pool_id];
     if (!pool)
-        return AGENTRT_ENOENT;
+        return AIRY_ENOENT;
 
     double frag = memory_pool_get_fragmentation_ratio(pool);
     if (frag < DEFRAGMENT_THRESHOLD)
     {
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
-    agentrt_mutex_lock(opt->lock);
+    airy_mr_mutex_lock(opt->lock);
     opt->defrag_operations++;
 
     memory_block_header_t *block     = pool->used_list;
@@ -335,20 +335,20 @@ agentrt_error_t agentrt_memory_optimizer_defragment(agentrt_memory_optimizer_t *
         block = next;
     }
 
-    agentrt_mutex_unlock(opt->lock);
+    airy_mr_mutex_unlock(opt->lock);
 
-    AGENTRT_LOG_INFO("Defragmented pool %u: %zu blocks compacted (frag=%.1f%%)", pool_id, compacted, frag * 100);
+    AIRY_LOG_INFO("Defragmented pool %u: %zu blocks compacted (frag=%.1f%%)", pool_id, compacted, frag * 100);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_memory_optimizer_get_stats(agentrt_memory_optimizer_t *opt, char *out_json, size_t json_size)
+airy_err_t airy_mr_optimizer_get_stats(airy_mr_optimizer_t *opt, char *out_json, size_t json_size)
 {
 
     if (!opt || !out_json)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(opt->lock);
+    airy_mr_mutex_lock(opt->lock);
 
     int written = snprintf(out_json,
                            json_size,
@@ -377,17 +377,17 @@ agentrt_error_t agentrt_memory_optimizer_get_stats(agentrt_memory_optimizer_t *o
                                ? (double) opt->cache_hits / (opt->cache_hits + opt->cache_misses)
                                : 0.0);
 
-    agentrt_mutex_unlock(opt->lock);
+    airy_mr_mutex_unlock(opt->lock);
 
     if (written < 0 || (size_t) written >= json_size)
     {
-        return AGENTRT_ERANGE;
+        return AIRY_ERANGE;
     }
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_memory_optimizer_t *agentrt_memory_optimizer_get_global(void)
+airy_mr_optimizer_t *airy_mr_optimizer_get_global(void)
 {
     return g_memory_optimizer;
 }

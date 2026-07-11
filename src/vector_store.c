@@ -21,13 +21,13 @@
 #include <stdio.h>
 #include <string.h>
 
-/* SQLite 集成（SQLite3 已通过CMake检测并定义 AGENTRT_HAS_SQLITE3=1） */
+/* SQLite 集成（SQLite3 已通过CMake检测并定义 AIRY_HAS_SQLITE3=1） */
 #include <sqlite3.h>
 
 /**
  * @brief 向量存储内部结构
  */
-struct agentrt_vector_store
+struct airy_mr_vector_store
 {
     sqlite3 *db;           /**< SQLite 数据库连接 */
     char     db_path[512]; /**< 数据库路径 */
@@ -38,7 +38,7 @@ struct agentrt_vector_store
 /**
  * @brief 初始化数据库表结构
  */
-static agentrt_error_t vector_store_init_schema(agentrt_vector_store_t *store)
+static airy_err_t vector_store_init_schema(airy_mr_vector_t *store)
 {
     const char *sql = "CREATE TABLE IF NOT EXISTS vectors ("
                       "  id TEXT PRIMARY KEY,"
@@ -54,41 +54,41 @@ static agentrt_error_t vector_store_init_schema(agentrt_vector_store_t *store)
 
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to create vector store schema: %s", err_msg);
+        AIRY_LOG_ERROR("Failed to create vector store schema: %s", err_msg);
         sqlite3_free(err_msg);
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
     sqlite3_free(err_msg); /* 成功时也需要释放，sqlite3_free(NULL)是安全的 */
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 创建向量存储
  */
-agentrt_error_t agentrt_vector_store_create(const agentrt_vector_store_config_t *config,
-                                            agentrt_vector_store_t             **out_store)
+airy_err_t airy_mr_vector_create(const airy_mr_vector_config_t *config,
+                                            airy_mr_vector_t             **out_store)
 {
     if (!config || !config->db_path || !out_store)
     {
-        AGENTRT_LOG_ERROR("Invalid parameters to vector_store_create");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Invalid parameters to vector_store_create");
+        return AIRY_EINVAL;
     }
 
     if (config->dimension == 0 || config->dimension > 4096)
     {
-        AGENTRT_LOG_ERROR("Invalid dimension: %zu", config->dimension);
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Invalid dimension: %zu", config->dimension);
+        return AIRY_EINVAL;
     }
 
-    agentrt_vector_store_t *store = (agentrt_vector_store_t *) AGENTRT_CALLOC(1, sizeof(agentrt_vector_store_t));
+    airy_mr_vector_t *store = (airy_mr_vector_t *) AIRY_CALLOC(1, sizeof(airy_mr_vector_t));
     if (!store)
     {
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     /* 复制配置 */
-    AGENTRT_STRNCPY_TERM(store->db_path, config->db_path, sizeof(store->db_path));
+    AIRY_STRNCPY_TERM(store->db_path, config->db_path, sizeof(store->db_path));
     store->db_path[sizeof(store->db_path) - 1] = '\0';
     store->dimension                           = config->dimension;
 
@@ -96,32 +96,32 @@ agentrt_error_t agentrt_vector_store_create(const agentrt_vector_store_config_t 
     int rc = sqlite3_open(config->db_path, &store->db);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to open SQLite database: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to open SQLite database: %s", sqlite3_errmsg(store->db));
         sqlite3_close(store->db);
-        AGENTRT_FREE(store);
-        return AGENTRT_EUNKNOWN;
+        AIRY_FREE(store);
+        return AIRY_EUNKNOWN;
     }
 
     /* 初始化表结构 */
-    agentrt_error_t err = vector_store_init_schema(store);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err = vector_store_init_schema(store);
+    if (err != AIRY_SUCCESS)
     {
         sqlite3_close(store->db);
-        AGENTRT_FREE(store);
+        AIRY_FREE(store);
         return err;
     }
 
     store->initialized = 1;
     *out_store         = store;
 
-    AGENTRT_LOG_INFO("Vector store created at %s", config->db_path);
-    return AGENTRT_SUCCESS;
+    AIRY_LOG_INFO("Vector store created at %s", config->db_path);
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 销毁向量存储
  */
-void agentrt_vector_store_destroy(agentrt_vector_store_t *store)
+void airy_mr_vector_destroy(airy_mr_vector_t *store)
 {
     if (!store)
         return;
@@ -131,31 +131,31 @@ void agentrt_vector_store_destroy(agentrt_vector_store_t *store)
         sqlite3_close(store->db);
     }
 
-    AGENTRT_FREE(store);
+    AIRY_FREE(store);
 }
 
 /**
  * @brief 存储向量
  */
-agentrt_error_t agentrt_vector_store_put(agentrt_vector_store_t *store,
+airy_err_t airy_mr_vector_put(airy_mr_vector_t *store,
                                          const char             *record_id,
                                          const float            *vector,
                                          size_t                  dim)
 {
     if (!store || !record_id || !vector)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     if (dim != store->dimension)
     {
-        AGENTRT_LOG_ERROR("Dimension mismatch: expected %zu, got %zu", store->dimension, dim);
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Dimension mismatch: expected %zu, got %zu", store->dimension, dim);
+        return AIRY_EINVAL;
     }
 
     /* 准备 SQL 语句 */
@@ -166,9 +166,9 @@ agentrt_error_t agentrt_vector_store_put(agentrt_vector_store_t *store,
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -180,31 +180,31 @@ agentrt_error_t agentrt_vector_store_put(agentrt_vector_store_t *store,
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE)
     {
-        AGENTRT_LOG_ERROR("Failed to insert vector: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to insert vector: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt);
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     sqlite3_finalize(stmt);
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 获取向量
  */
-agentrt_error_t agentrt_vector_store_get(agentrt_vector_store_t *store,
+airy_err_t airy_mr_vector_get(airy_mr_vector_t *store,
                                          const char             *record_id,
                                          float                 **out_vector,
                                          size_t                 *out_dim)
 {
     if (!store || !record_id || !out_vector || !out_dim)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -214,9 +214,9 @@ agentrt_error_t agentrt_vector_store_get(agentrt_vector_store_t *store,
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -236,43 +236,43 @@ agentrt_error_t agentrt_vector_store_get(agentrt_vector_store_t *store,
             size_t expected_bytes = (size_t) dim * sizeof(float);
             if (blob_bytes < 0 || (size_t) blob_bytes != expected_bytes)
             {
-                AGENTRT_LOG_ERROR(
+                AIRY_LOG_ERROR(
                     "BLOB size mismatch: expected %zu bytes, got %d bytes for dim=%d", expected_bytes, blob_bytes, dim);
                 sqlite3_finalize(stmt);
-                return AGENTRT_EINVAL;
+                return AIRY_EINVAL;
             }
-            *out_vector = (float *) AGENTRT_MALLOC(expected_bytes);
+            *out_vector = (float *) AIRY_MALLOC(expected_bytes);
             if (!*out_vector)
             {
                 sqlite3_finalize(stmt);
-                return AGENTRT_ENOMEM;
+                return AIRY_ENOMEM;
             }
 
-            AGENTRT_MEMCPY_SAFE(*out_vector, blob, expected_bytes, expected_bytes);
+            AIRY_MEMCPY_SAFE(*out_vector, blob, expected_bytes, expected_bytes);
             *out_dim = (size_t) dim;
 
             sqlite3_finalize(stmt);
-            return AGENTRT_SUCCESS;
+            return AIRY_SUCCESS;
         }
     }
 
     sqlite3_finalize(stmt);
-    return AGENTRT_ENOENT; /* 未找到 */
+    return AIRY_ENOENT; /* 未找到 */
 }
 
 /**
  * @brief 删除向量
  */
-agentrt_error_t agentrt_vector_store_delete(agentrt_vector_store_t *store, const char *record_id)
+airy_err_t airy_mr_vector_delete(airy_mr_vector_t *store, const char *record_id)
 {
     if (!store || !record_id)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -282,9 +282,9 @@ agentrt_error_t agentrt_vector_store_delete(agentrt_vector_store_t *store, const
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -296,25 +296,25 @@ agentrt_error_t agentrt_vector_store_delete(agentrt_vector_store_t *store, const
 
     if (rc == SQLITE_DONE)
     {
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
-    return AGENTRT_EUNKNOWN;
+    return AIRY_EUNKNOWN;
 }
 
 /**
  * @brief 检查向量是否存在
  */
-agentrt_error_t agentrt_vector_store_exists(agentrt_vector_store_t *store, const char *record_id, int *out_exists)
+airy_err_t airy_mr_vector_exists(airy_mr_vector_t *store, const char *record_id, int *out_exists)
 {
     if (!store || !record_id || !out_exists)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -324,9 +324,9 @@ agentrt_error_t agentrt_vector_store_exists(agentrt_vector_store_t *store, const
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     /* 绑定参数 */
@@ -337,22 +337,22 @@ agentrt_error_t agentrt_vector_store_exists(agentrt_vector_store_t *store, const
     *out_exists = (rc == SQLITE_ROW) ? 1 : 0;
 
     sqlite3_finalize(stmt);
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 获取所有向量 ID
  */
-agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, char ***out_ids, size_t *out_count)
+airy_err_t airy_mr_vector_list_ids(airy_mr_vector_t *store, char ***out_ids, size_t *out_count)
 {
     if (!store || !out_ids || !out_count)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     /* 准备 SQL 语句 */
@@ -362,9 +362,9 @@ agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, cha
     int           rc   = sqlite3_prepare_v2(store->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
+        AIRY_LOG_ERROR("Failed to prepare statement: %s", sqlite3_errmsg(store->db));
         sqlite3_finalize(stmt); /* 即使stmt为NULL也是安全的 */
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
 
     /* 计算结果数量 */
@@ -379,13 +379,13 @@ agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, cha
         sqlite3_finalize(stmt);
         *out_ids   = NULL;
         *out_count = 0;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     /* 分配数组 */
     char **ids = NULL;
     SAFE_MALLOC_ARRAY(ids, count, sizeof(char *));
-    AGENTRT_MEMSET(ids, 0, count * sizeof(char *));
+    AIRY_MEMSET(ids, 0, count * sizeof(char *));
 
     /* 重置语句并重新执行 */
     sqlite3_reset(stmt);
@@ -393,14 +393,14 @@ agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, cha
     while (sqlite3_step(stmt) == SQLITE_ROW && i < count)
     {
         const char *id = (const char *) sqlite3_column_text(stmt, 0);
-        ids[i]         = id ? AGENTRT_STRDUP(id) : NULL;
+        ids[i]         = id ? AIRY_STRDUP(id) : NULL;
         if (!ids[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTRT_FREE(ids[j]);
-            AGENTRT_FREE(ids);
+                AIRY_FREE(ids[j]);
+            AIRY_FREE(ids);
             sqlite3_finalize(stmt);
-            return AGENTRT_ENOMEM;
+            return AIRY_ENOMEM;
         }
         i++;
     }
@@ -410,22 +410,22 @@ agentrt_error_t agentrt_vector_store_list_ids(agentrt_vector_store_t *store, cha
     *out_ids   = ids;
     *out_count = i;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief 清空所有向量
  */
-agentrt_error_t agentrt_vector_store_clear(agentrt_vector_store_t *store)
+airy_err_t airy_mr_vector_clear(airy_mr_vector_t *store)
 {
     if (!store)
     {
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!store->initialized)
     {
-        return AGENTRT_ENOTINIT;
+        return AIRY_ENOTINIT;
     }
 
     const char *sql     = "DELETE FROM vectors";
@@ -434,11 +434,11 @@ agentrt_error_t agentrt_vector_store_clear(agentrt_vector_store_t *store)
     int rc = sqlite3_exec(store->db, sql, NULL, NULL, &err_msg);
     if (rc != SQLITE_OK)
     {
-        AGENTRT_LOG_ERROR("Failed to clear vectors: %s", err_msg);
+        AIRY_LOG_ERROR("Failed to clear vectors: %s", err_msg);
         sqlite3_free(err_msg);
-        return AGENTRT_EUNKNOWN;
+        return AIRY_EUNKNOWN;
     }
     sqlite3_free(err_msg); /* 成功时也需要释放，sqlite3_free(NULL)是安全的 */
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

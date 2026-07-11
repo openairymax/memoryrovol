@@ -11,7 +11,7 @@
 
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "forgetting_internal.h"
 #include "license.h"
 
@@ -37,13 +37,13 @@ typedef struct
 
 static prune_heap_t *heap_create(size_t capacity)
 {
-    prune_heap_t *h = (prune_heap_t *)AGENTRT_CALLOC(1, sizeof(prune_heap_t));
+    prune_heap_t *h = (prune_heap_t *)AIRY_CALLOC(1, sizeof(prune_heap_t));
     if (!h)
         return NULL;
-    h->data = (prune_candidate_t *)AGENTRT_CALLOC(capacity, sizeof(prune_candidate_t));
+    h->data = (prune_candidate_t *)AIRY_CALLOC(capacity, sizeof(prune_candidate_t));
     if (!h->data)
     {
-        AGENTRT_FREE(h);
+        AIRY_FREE(h);
         return NULL;
     }
     h->capacity = capacity;
@@ -56,8 +56,8 @@ static void heap_destroy(prune_heap_t *h)
     if (!h)
         return;
     /* 注意：id 指针指向外部 all_ids 数组，不在此释放 */
-    AGENTRT_FREE(h->data);
-    AGENTRT_FREE(h);
+    AIRY_FREE(h->data);
+    AIRY_FREE(h);
 }
 
 static void heap_push(prune_heap_t *h, char *id, float weight)
@@ -131,14 +131,14 @@ static int heap_pop(prune_heap_t *h, prune_candidate_t *out)
  * @param ids 记录 ID 数组
  * @param count 记录数量
  * @param out_weights 输出权重数组（调用方分配，大小 >= count）
- * @return AGENTRT_SUCCESS 成功
+ * @return AIRY_SUCCESS 成功
  */
-static agentrt_error_t compute_weights_batch(agentrt_forgetting_engine_t *engine,
+static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                                               char                      **ids,
                                               size_t                      count,
                                               float                      *out_weights)
 {
-    uint64_t now = agentrt_time_monotonic_ns();
+    uint64_t now = airy_time_monotonic_ns();
 
     for (size_t i = 0; i < count; i++)
     {
@@ -146,9 +146,9 @@ static agentrt_error_t compute_weights_batch(agentrt_forgetting_engine_t *engine
 
         if (engine->meta_db && ids[i])
         {
-            agentrt_raw_metadata_t *meta = NULL;
-            agentrt_error_t         err  = agentrt_raw_metadata_db_query(engine->meta_db, ids[i], &meta);
-            if (err == AGENTRT_SUCCESS && meta)
+            airy_mr_raw_metadata_t *meta = NULL;
+            airy_err_t         err  = airy_mr_raw_metadata_db_query(engine->meta_db, ids[i], &meta);
+            if (err == AIRY_SUCCESS && meta)
             {
                 /* === S22: 使用 last_access 作为最后访问时间 === */
                 uint64_t last_access = meta->last_access > 0 ? meta->last_access
@@ -158,20 +158,20 @@ static agentrt_error_t compute_weights_batch(agentrt_forgetting_engine_t *engine
 
                 switch (engine->manager.strategy)
                 {
-                case AGENTRT_FORGET_EBBINGHAUS:
+                case AIRY_FORGET_EBBINGHAUS:
                 {
                     /* 使用预计算查表 (O12) */
                     double x = engine->manager.lambda * age_sec;
                     weight   = (float)exp_table_lookup(x);
                     break;
                 }
-                case AGENTRT_FORGET_LINEAR:
+                case AIRY_FORGET_LINEAR:
                 {
                     double w = 1.0 - engine->manager.lambda * age_sec;
                     weight   = (float)(w < 0.0 ? 0.0 : w);
                     break;
                 }
-                case AGENTRT_FORGET_ACCESS_BASED:
+                case AIRY_FORGET_ACCESS_BASED:
                     weight = (meta->access_count >= engine->manager.min_access)
                                  ? 1.0f
                                  : (float)meta->access_count / (float)engine->manager.min_access;
@@ -180,49 +180,49 @@ static agentrt_error_t compute_weights_batch(agentrt_forgetting_engine_t *engine
                     weight = 1.0f;
                     break;
                 }
-                agentrt_raw_metadata_free(meta);
+                airy_mr_raw_metadata_free(meta);
             }
         }
         out_weights[i] = weight;
     }
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_forgetting_prune(agentrt_forgetting_engine_t *engine, uint32_t *out_pruned_count)
+airy_err_t airy_mr_forgetting_prune(airy_mr_forgetting_engine_t *engine, uint32_t *out_pruned_count)
 {
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
     if (!engine)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
-    agentrt_mutex_lock(engine->lock);
+    airy_mr_mutex_lock(engine->lock);
 
     if (!engine->meta_db)
     {
-        agentrt_mutex_unlock(engine->lock);
+        airy_mr_mutex_unlock(engine->lock);
         if (out_pruned_count)
             *out_pruned_count = 0;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     char          **all_ids = NULL;
     size_t          count   = 0;
-    agentrt_error_t err     = agentrt_layer1_raw_list_ids(engine->layer1, &all_ids, &count);
-    if (err != AGENTRT_SUCCESS || count == 0)
+    airy_err_t err     = airy_mr_l1_list_ids(engine->layer1, &all_ids, &count);
+    if (err != AIRY_SUCCESS || count == 0)
     {
-        agentrt_mutex_unlock(engine->lock);
+        airy_mr_mutex_unlock(engine->lock);
         if (out_pruned_count)
             *out_pruned_count = 0;
         return err;
     }
 
     /* === O13: 批量计算所有权重（单次遍历） === */
-    float *weights = (float *)AGENTRT_CALLOC(count, sizeof(float));
+    float *weights = (float *)AIRY_CALLOC(count, sizeof(float));
     if (!weights)
     {
-        agentrt_free_string_array(all_ids, count);
-        agentrt_mutex_unlock(engine->lock);
-        return AGENTRT_ENOMEM;
+        airy_mr_free_string_array(all_ids, count);
+        airy_mr_mutex_unlock(engine->lock);
+        return AIRY_ENOMEM;
     }
     compute_weights_batch(engine, all_ids, count, weights);
 
@@ -230,10 +230,10 @@ agentrt_error_t agentrt_forgetting_prune(agentrt_forgetting_engine_t *engine, ui
     prune_heap_t *heap = heap_create(count);
     if (!heap)
     {
-        AGENTRT_FREE(weights);
-        agentrt_free_string_array(all_ids, count);
-        agentrt_mutex_unlock(engine->lock);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(weights);
+        airy_mr_free_string_array(all_ids, count);
+        airy_mr_mutex_unlock(engine->lock);
+        return AIRY_ENOMEM;
     }
 
     for (size_t i = 0; i < count; i++)
@@ -252,20 +252,20 @@ agentrt_error_t agentrt_forgetting_prune(agentrt_forgetting_engine_t *engine, ui
     {
         if (engine->layer2)
         {
-            agentrt_layer2_feature_remove(engine->layer2, candidate.id);
+            airy_mr_l2_remove(engine->layer2, candidate.id);
         }
-        if (agentrt_layer1_raw_purge(engine->layer1, candidate.id) == AGENTRT_SUCCESS)
+        if (airy_mr_l1_purge(engine->layer1, candidate.id) == AIRY_SUCCESS)
         {
             pruned++;
         }
     }
 
     heap_destroy(heap);
-    AGENTRT_FREE(weights);
-    agentrt_free_string_array(all_ids, count);
-    agentrt_mutex_unlock(engine->lock);
+    AIRY_FREE(weights);
+    airy_mr_free_string_array(all_ids, count);
+    airy_mr_mutex_unlock(engine->lock);
 
     if (out_pruned_count)
         *out_pruned_count = pruned;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

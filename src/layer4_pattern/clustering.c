@@ -29,54 +29,54 @@ typedef struct
     float epsilon;
 } clustering_params_t;
 
-struct agentrt_clustering_engine
+struct airy_mr_clustering_engine
 {
     char                 method[32];
     clustering_params_t *params;
-    agentrt_mutex_t     *lock;
+    airy_mr_mutex_t     *lock;
     int                  dim;
 };
-typedef struct agentrt_clustering_engine agentrt_clustering_engine_t;
+typedef struct airy_mr_clustering_engine airy_mr_clustering_t;
 
-agentrt_error_t agentrt_clustering_engine_create(const char                   *method,
+airy_err_t airy_mr_clustering_create(const char                   *method,
                                                  const char                   *manager,
-                                                 agentrt_clustering_engine_t **out_engine)
+                                                 airy_mr_clustering_t **out_engine)
 {
     (void)manager;
 
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
     if (!method || !out_engine)
     {
-        AGENTRT_LOG_ERROR("agentrt_clustering_engine_create: NULL parameter (method=%p, out_engine=%p)",
+        AIRY_LOG_ERROR("airy_mr_clustering_create: NULL parameter (method=%p, out_engine=%p)",
                           (void*)method, (void*)out_engine);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
-    agentrt_clustering_engine_t *eng =
-        (agentrt_clustering_engine_t *) AGENTRT_CALLOC(1, sizeof(agentrt_clustering_engine_t));
+    airy_mr_clustering_t *eng =
+        (airy_mr_clustering_t *) AIRY_CALLOC(1, sizeof(airy_mr_clustering_t));
     if (!eng)
     {
-        AGENTRT_LOG_ERROR("agentrt_clustering_engine_create: failed to allocate engine");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_clustering_create: failed to allocate engine");
+        return AIRY_ENOMEM;
     }
 
-    AGENTRT_STRNCPY_TERM(eng->method, method, sizeof(eng->method));
-    eng->lock = agentrt_mutex_create();
+    AIRY_STRNCPY_TERM(eng->method, method, sizeof(eng->method));
+    eng->lock = airy_mr_mutex_create();
     if (!eng->lock)
     {
-        AGENTRT_LOG_ERROR("agentrt_clustering_engine_create: failed to create mutex");
-        AGENTRT_FREE(eng);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_clustering_create: failed to create mutex");
+        AIRY_FREE(eng);
+        return AIRY_ENOMEM;
     }
 
-    eng->params = (clustering_params_t *) AGENTRT_CALLOC(1, sizeof(clustering_params_t));
+    eng->params = (clustering_params_t *) AIRY_CALLOC(1, sizeof(clustering_params_t));
     if (!eng->params)
     {
-        AGENTRT_LOG_ERROR("agentrt_clustering_engine_create: failed to allocate params");
-        agentrt_mutex_free(eng->lock);
-        AGENTRT_FREE(eng);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_clustering_create: failed to allocate params");
+        airy_mr_mutex_free(eng->lock);
+        AIRY_FREE(eng);
+        return AIRY_ENOMEM;
     }
     eng->params->min_cluster_size = 5;
     eng->params->min_samples      = 1;
@@ -85,18 +85,18 @@ agentrt_error_t agentrt_clustering_engine_create(const char                   *m
     eng->dim                      = 384;
 
     *out_engine = eng;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_clustering_engine_destroy(agentrt_clustering_engine_t *engine)
+void airy_mr_clustering_destroy(airy_mr_clustering_t *engine)
 {
     if (!engine)
         return;
     if (engine->params)
-        AGENTRT_FREE(engine->params);
+        AIRY_FREE(engine->params);
     if (engine->lock)
-        agentrt_mutex_free(engine->lock);
-    AGENTRT_FREE(engine);
+        airy_mr_mutex_free(engine->lock);
+    AIRY_FREE(engine);
 }
 
 /* qsort comparison: descending order for kdist values */
@@ -109,7 +109,7 @@ static int cmp_kdist_desc(const void *a, const void *b)
     return 0;
 }
 
-agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *engine,
+airy_err_t airy_mr_clustering_cluster(airy_mr_clustering_t *engine,
                                                   const float                 *vectors,
                                                   size_t                       count,
                                                   int                        **out_labels,
@@ -119,16 +119,16 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
 
     if (!engine || !vectors || count == 0 || !out_labels || !out_num_clusters)
     {
-        AGENTRT_LOG_ERROR("agentrt_clustering_engine_cluster: NULL/empty parameter (engine=%p, vectors=%p, count=%zu, out_labels=%p, out_num_clusters=%p)",
+        AIRY_LOG_ERROR("airy_mr_clustering_cluster: NULL/empty parameter (engine=%p, vectors=%p, count=%zu, out_labels=%p, out_num_clusters=%p)",
                           (void*)engine, (void*)vectors, count, (void*)out_labels, (void*)out_num_clusters);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
 #ifdef HAVE_HDBSCAN
     // Use HDBSCAN for clustering - convert float vectors to double for HDBSCAN
-    double *double_vectors = (double *)AGENTRT_MALLOC((size_t)count * (size_t)engine->dim * sizeof(double));
+    double *double_vectors = (double *)AIRY_MALLOC((size_t)count * (size_t)engine->dim * sizeof(double));
     if (!double_vectors)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     for (int i = 0; i < count; i++) {
         for (int d = 0; d < (int)engine->dim; d++) {
             double_vectors[i * (int)engine->dim + d] = (double)vectors[i * (int)engine->dim + d];
@@ -144,11 +144,11 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
     hdbscan_output output;
     hdbscan_cluster(&input, &output);
 
-    AGENTRT_FREE(double_vectors);
+    AIRY_FREE(double_vectors);
 
     int *labels = NULL;
     SAFE_MALLOC_ARRAY(labels, count, sizeof(int));
-    AGENTRT_MEMCPY_SAFE(labels, output.labels, count * sizeof(int), count * sizeof(int));
+    AIRY_MEMCPY_SAFE(labels, output.labels, count * sizeof(int), count * sizeof(int));
 
     // 计算聚类中心（可选，HDBSCAN不直接提供）
     float *centroids    = NULL;
@@ -159,7 +159,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
     *out_labels       = labels;
     *out_centroids    = centroids;
     *out_num_clusters = num_clusters;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 #else
     int   dim     = engine->dim;
     float eps     = engine->params->epsilon;
@@ -192,7 +192,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
      *   二阶差分 Δ²: [0.0, 0.1, 0.1, 0.3, 0.3, 0.3, 0.1, 0.1, 0.0, ...]
      *   归一化二阶: [0.00, 0.08, 0.07, 0.21, 0.27, 0.21, 0.09, 0.10, 0.00...]
      *   拐点位于 j=4 → epsilon = kdist_{(4)} = 0.9 (最近的一个明显密度变化) */
-    double *kdist = (double *) AGENTRT_MALLOC(count * sizeof(double));
+    double *kdist = (double *) AIRY_MALLOC(count * sizeof(double));
     if (kdist)
     {
         int kth = min_pts - 1;
@@ -202,7 +202,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
         {
             const float *pi = vectors + i * dim;
             /* 计算到第 k 近邻的距离（简单选择排序获取第 k 个） */
-            double *dists_i = (double *) AGENTRT_MALLOC(count * sizeof(double));
+            double *dists_i = (double *) AIRY_MALLOC(count * sizeof(double));
             if (!dists_i)
             {
                 kdist[i] = eps; /* 回退到默认值 */
@@ -235,7 +235,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
                 dists_i[min_pos] = tmp;
             }
             kdist[i] = (kth < (int)di) ? dists_i[kth - 1] : dists_i[di - 1];
-            AGENTRT_FREE(dists_i);
+            AIRY_FREE(dists_i);
         }
 
         /* 降序排列 kdist — 使用 qsort O(n log n) 替代冒泡 O(n²) */
@@ -265,15 +265,15 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
         if (auto_eps > 0.0 && auto_eps < 10.0)
         {
             eps = (float) auto_eps;
-            AGENTRT_LOG_INFO("Auto epsilon: kdist[elbow=%zu] = %.4f (min_pts=%d, score=%.4f)",
+            AIRY_LOG_INFO("Auto epsilon: kdist[elbow=%zu] = %.4f (min_pts=%d, score=%.4f)",
                              elbow_pos, auto_eps, min_pts, best_score);
         }
-        AGENTRT_FREE(kdist);
+        AIRY_FREE(kdist);
     }
 
-    int *labels = (int *) AGENTRT_CALLOC(count, sizeof(int));
+    int *labels = (int *) AIRY_CALLOC(count, sizeof(int));
     if (!labels)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     for (size_t i = 0; i < count; i++)
         labels[i] = -1;
 
@@ -282,32 +282,32 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
      * 改为使用动态数组 (realloc) 在一次遍历中完成计数和填充，
      * 将距离计算次数从 2*n² 降至 n²。 */
     float   eps_sq        = eps * eps;
-    int   **neighbor_lists = (int **) AGENTRT_CALLOC(count, sizeof(int *));
-    size_t *neighbor_caps  = (size_t *) AGENTRT_CALLOC(count, sizeof(size_t));
-    size_t *neighbor_cnts  = (size_t *) AGENTRT_CALLOC(count, sizeof(size_t));
+    int   **neighbor_lists = (int **) AIRY_CALLOC(count, sizeof(int *));
+    size_t *neighbor_caps  = (size_t *) AIRY_CALLOC(count, sizeof(size_t));
+    size_t *neighbor_cnts  = (size_t *) AIRY_CALLOC(count, sizeof(size_t));
     if (!neighbor_lists || !neighbor_cnts || !neighbor_caps)
     {
-        AGENTRT_FREE(neighbor_lists);
-        AGENTRT_FREE(neighbor_cnts);
-        AGENTRT_FREE(neighbor_caps);
-        AGENTRT_FREE(labels);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(neighbor_lists);
+        AIRY_FREE(neighbor_cnts);
+        AIRY_FREE(neighbor_caps);
+        AIRY_FREE(labels);
+        return AIRY_ENOMEM;
     }
 
     /* 预分配初始容量（估计邻域大小） */
     for (size_t i = 0; i < count; i++)
     {
         neighbor_caps[i] = 8; /* 初始小容量，按需扩展 */
-        neighbor_lists[i] = (int *) AGENTRT_MALLOC(neighbor_caps[i] * sizeof(int));
+        neighbor_lists[i] = (int *) AIRY_MALLOC(neighbor_caps[i] * sizeof(int));
         if (!neighbor_lists[i])
         {
             for (size_t k = 0; k < i; k++)
-                AGENTRT_FREE(neighbor_lists[k]);
-            AGENTRT_FREE(neighbor_lists);
-            AGENTRT_FREE(neighbor_cnts);
-            AGENTRT_FREE(neighbor_caps);
-            AGENTRT_FREE(labels);
-            return AGENTRT_ENOMEM;
+                AIRY_FREE(neighbor_lists[k]);
+            AIRY_FREE(neighbor_lists);
+            AIRY_FREE(neighbor_cnts);
+            AIRY_FREE(neighbor_caps);
+            AIRY_FREE(labels);
+            return AIRY_ENOMEM;
         }
     }
 
@@ -330,16 +330,16 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
                 if (neighbor_cnts[i] >= neighbor_caps[i])
                 {
                     neighbor_caps[i] *= 2;
-                    int *new_list = (int *) AGENTRT_REALLOC(neighbor_lists[i], neighbor_caps[i] * sizeof(int));
+                    int *new_list = (int *) AIRY_REALLOC(neighbor_lists[i], neighbor_caps[i] * sizeof(int));
                     if (!new_list)
                     {
                         for (size_t k = 0; k < count; k++)
-                            AGENTRT_FREE(neighbor_lists[k]);
-                        AGENTRT_FREE(neighbor_lists);
-                        AGENTRT_FREE(neighbor_cnts);
-                        AGENTRT_FREE(neighbor_caps);
-                        AGENTRT_FREE(labels);
-                        return AGENTRT_ENOMEM;
+                            AIRY_FREE(neighbor_lists[k]);
+                        AIRY_FREE(neighbor_lists);
+                        AIRY_FREE(neighbor_cnts);
+                        AIRY_FREE(neighbor_caps);
+                        AIRY_FREE(labels);
+                        return AIRY_ENOMEM;
                     }
                     neighbor_lists[i] = new_list;
                 }
@@ -349,16 +349,16 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
                 if (neighbor_cnts[j] >= neighbor_caps[j])
                 {
                     neighbor_caps[j] *= 2;
-                    int *new_list2 = (int *) AGENTRT_REALLOC(neighbor_lists[j], neighbor_caps[j] * sizeof(int));
+                    int *new_list2 = (int *) AIRY_REALLOC(neighbor_lists[j], neighbor_caps[j] * sizeof(int));
                     if (!new_list2)
                     {
                         for (size_t k = 0; k < count; k++)
-                            AGENTRT_FREE(neighbor_lists[k]);
-                        AGENTRT_FREE(neighbor_lists);
-                        AGENTRT_FREE(neighbor_cnts);
-                        AGENTRT_FREE(neighbor_caps);
-                        AGENTRT_FREE(labels);
-                        return AGENTRT_ENOMEM;
+                            AIRY_FREE(neighbor_lists[k]);
+                        AIRY_FREE(neighbor_lists);
+                        AIRY_FREE(neighbor_cnts);
+                        AIRY_FREE(neighbor_caps);
+                        AIRY_FREE(labels);
+                        return AIRY_ENOMEM;
                     }
                     neighbor_lists[j] = new_list2;
                 }
@@ -366,7 +366,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
             }
         }
     }
-    AGENTRT_FREE(neighbor_caps);
+    AIRY_FREE(neighbor_caps);
     neighbor_caps = NULL;
 
     /* 第二步：DBSCAN聚类（使用预计算邻居列表） */
@@ -386,16 +386,16 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
         labels[i] = cluster_id;
 
         /* 用栈模拟递归扩展簇 */
-        int   *stack      = (int *) AGENTRT_MALLOC(count * sizeof(int));
+        int   *stack      = (int *) AIRY_MALLOC(count * sizeof(int));
         size_t stack_size = 0;
         if (!stack)
         {
             for (size_t k = 0; k < count; k++)
-                AGENTRT_FREE(neighbor_lists[k]);
-            AGENTRT_FREE(neighbor_lists);
-            AGENTRT_FREE(neighbor_cnts);
-            AGENTRT_FREE(labels);
-            return AGENTRT_ENOMEM;
+                AIRY_FREE(neighbor_lists[k]);
+            AIRY_FREE(neighbor_lists);
+            AIRY_FREE(neighbor_cnts);
+            AIRY_FREE(labels);
+            return AIRY_ENOMEM;
         }
 
         /* 将种子点入栈 */
@@ -429,34 +429,34 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
             }
         }
 
-        AGENTRT_FREE(stack);
+        AIRY_FREE(stack);
     }
 
     int num_clusters = cluster_id;
 
     /* 释放邻居列表 */
     for (size_t k = 0; k < count; k++)
-        AGENTRT_FREE(neighbor_lists[k]);
-    AGENTRT_FREE(neighbor_lists);
+        AIRY_FREE(neighbor_lists[k]);
+    AIRY_FREE(neighbor_lists);
     neighbor_lists = NULL;
-    AGENTRT_FREE(neighbor_cnts);
+    AIRY_FREE(neighbor_cnts);
     neighbor_cnts = NULL;
 
     float *centroids = NULL;
     if (num_clusters > 0 && out_centroids)
     {
-        centroids = (float *) AGENTRT_CALLOC(num_clusters * dim, sizeof(float));
+        centroids = (float *) AIRY_CALLOC(num_clusters * dim, sizeof(float));
         if (!centroids)
         {
-            AGENTRT_FREE(labels);
-            return AGENTRT_ENOMEM;
+            AIRY_FREE(labels);
+            return AIRY_ENOMEM;
         }
-        int *cluster_counts = (int *) AGENTRT_CALLOC(num_clusters, sizeof(int));
+        int *cluster_counts = (int *) AIRY_CALLOC(num_clusters, sizeof(int));
         if (!cluster_counts)
         {
-            AGENTRT_FREE(centroids);
-            AGENTRT_FREE(labels);
-            return AGENTRT_ENOMEM;
+            AIRY_FREE(centroids);
+            AIRY_FREE(labels);
+            return AIRY_ENOMEM;
         }
         for (size_t i = 0; i < count; i++)
         {
@@ -481,7 +481,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
                 }
             }
         }
-        AGENTRT_FREE(cluster_counts);
+        AIRY_FREE(cluster_counts);
         cluster_counts = NULL;
     }
 
@@ -499,7 +499,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
             }
             if (cluster_size < min_pts)
             {
-                AGENTRT_LOG_WARN("Cluster %d size (%d) below min_pts (%d)",
+                AIRY_LOG_WARN("Cluster %d size (%d) below min_pts (%d)",
                                  c + 1, cluster_size, min_pts);
             }
         }
@@ -514,7 +514,7 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
         float noise_ratio = (float)noise_count / (float)count;
         if (noise_ratio > 0.5f)
         {
-            AGENTRT_LOG_WARN("High noise ratio: %.1f%% (%zu/%zu points)",
+            AIRY_LOG_WARN("High noise ratio: %.1f%% (%zu/%zu points)",
                              noise_ratio * 100.0f, noise_count, count);
         }
 
@@ -572,12 +572,12 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
                                  (avg_separation > avg_cohesion ? avg_separation : avg_cohesion);
                 }
 
-                AGENTRT_LOG_INFO("Clustering quality: silhouette=%.3f, noise=%.1f%%, clusters=%d",
+                AIRY_LOG_INFO("Clustering quality: silhouette=%.3f, noise=%.1f%%, clusters=%d",
                                  (double)silhouette, (double)(noise_ratio * 100.0f), num_clusters);
 
                 if (silhouette < 0.5f && silhouette >= 0.0f)
                 {
-                    AGENTRT_LOG_WARN("Low silhouette score (%.3f < 0.5), clustering quality may be poor",
+                    AIRY_LOG_WARN("Low silhouette score (%.3f < 0.5), clustering quality may be poor",
                                      (double)silhouette);
                 }
             }
@@ -587,6 +587,6 @@ agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *e
     *out_labels       = labels;
     *out_centroids    = centroids;
     *out_num_clusters = num_clusters;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 #endif
 }

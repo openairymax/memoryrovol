@@ -15,7 +15,7 @@
 #ifndef LAYER1_RAW_QUEUE_H
 #define LAYER1_RAW_QUEUE_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "memory_compat.h"
 
 #include <stddef.h>
@@ -44,7 +44,7 @@ extern "C"
 
     async_queue_t   *async_queue_create(size_t capacity);
     void             async_queue_destroy(async_queue_t *queue);
-    agentrt_error_t  async_queue_enqueue(async_queue_t *queue, write_request_t *request, uint32_t timeout_ms);
+    airy_err_t  async_queue_enqueue(async_queue_t *queue, write_request_t *request, uint32_t timeout_ms);
     write_request_t *async_queue_dequeue(async_queue_t *queue, uint32_t timeout_ms);
     size_t           async_queue_get_count(async_queue_t *queue);
     int              async_queue_is_shutting_down(async_queue_t *queue);

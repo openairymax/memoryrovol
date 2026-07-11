@@ -4,13 +4,13 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LLM_CLIENT_INTERNAL_H
-#define AGENTRT_LLM_CLIENT_INTERNAL_H
+#ifndef AIRY_LLM_CLIENT_INTERNAL_H
+#define AIRY_LLM_CLIENT_INTERNAL_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "llm_client.h"
 
-struct agentrt_llm_service
+struct airy_llm_service
 {
     char            *model_name;
     char            *api_key;
@@ -19,11 +19,11 @@ struct agentrt_llm_service
     float            temperature;
     uint32_t         max_tokens;
     int              available;
-    agentrt_mutex_t *lock;
+    airy_mr_mutex_t *lock;
     void            *curl_handle;
 };
 
-struct agentrt_dual_think_result
+struct airy_mr_dual_think_result
 {
     char    *final_output;
     size_t   final_output_len;

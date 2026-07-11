@@ -4,16 +4,16 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LAYER3_STRUCTURE_H
-#define AGENTRT_LAYER3_STRUCTURE_H
+#ifndef AIRY_LAYER3_STRUCTURE_H
+#define AIRY_LAYER3_STRUCTURE_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
-    #define AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+#ifndef AIRY_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+    #define AIRY_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
 typedef struct sqlite3 sqlite3;
 #endif
 
@@ -27,41 +27,41 @@ extern "C"
      */
     typedef enum
     {
-        AGENTRT_RELATION_BEFORE = 0,
-        AGENTRT_RELATION_AFTER,
-        AGENTRT_RELATION_CAUSES,
-        AGENTRT_RELATION_ENABLED_BY,
-        AGENTRT_RELATION_MEMBERS_OF,
-        AGENTRT_RELATION_SIMILAR_TO,
-        AGENTRT_RELATION_ANY = 0xFF
-    } agentrt_relation_type_t;
+        AIRY_RELATION_BEFORE = 0,
+        AIRY_RELATION_AFTER,
+        AIRY_RELATION_CAUSES,
+        AIRY_RELATION_ENABLED_BY,
+        AIRY_RELATION_MEMBERS_OF,
+        AIRY_RELATION_SIMILAR_TO,
+        AIRY_RELATION_ANY = 0xFF
+    } airy_mr_relation_type_t;
 
     /**
      * @brief 关系边
      */
-    typedef struct agentrt_relation
+    typedef struct airy_mr_relation
     {
         char                    *from_id;
         char                    *to_id;
-        agentrt_relation_type_t  type;
+        airy_mr_relation_type_t  type;
         float                    weight;
         char                    *metadata_json;
-        struct agentrt_relation *next;
-    } agentrt_relation_t;
+        struct airy_mr_relation *next;
+    } airy_mr_relation_t;
 
-    typedef struct agentrt_binder
+    typedef struct airy_mr_binder
     {
         void            *data;
-        agentrt_mutex_t *lock;
+        airy_mr_mutex_t *lock;
         char            *name;
         uint32_t         dimension;
         float           *Q;
         int              use_complex;
         int              q_repetitions; /**< 绑定重复次数（控制VSA卷积绑定强度，默认1） */
-        void (*bind_matrices)(struct agentrt_binder *self, const float *input, float *output);
-    } agentrt_binder_t;
+        void (*bind_matrices)(struct airy_mr_binder *self, const float *input, float *output);
+    } airy_mr_binder_t;
 
-    agentrt_error_t agentrt_binder_bind(agentrt_binder_t *binder,
+    airy_err_t airy_mr_binder_bind(airy_mr_binder_t *binder,
                                         const float     **vectors,
                                         size_t            count,
                                         float           **out_result);
@@ -72,99 +72,99 @@ extern "C"
      * 使用高斯随机矩阵 + Gram-Schmidt正交化生成随机正交矩阵。
      * 在首次使用Binder之前调用，确保VSA绑定/解绑操作的正交性。
      */
-    agentrt_error_t agentrt_binder_init_random_Q(agentrt_binder_t *binder);
+    airy_err_t airy_mr_binder_init_random_Q(airy_mr_binder_t *binder);
 
-    void agentrt_binder_cleanup(void);
+    void airy_mr_binder_cleanup(void);
 
-    typedef struct agentrt_unbinder
+    typedef struct airy_mr_unbinder
     {
-        agentrt_binder_t *binder;
-        agentrt_mutex_t  *lock;
-    } agentrt_unbinder_t;
+        airy_mr_binder_t *binder;
+        airy_mr_mutex_t  *lock;
+    } airy_mr_unbinder_t;
 
-    typedef struct agentrt_sequence_encoder
+    typedef struct airy_mr_sequence_encoder
     {
         void             *model;
         uint32_t          dimension;
         char             *model_path;
-        agentrt_mutex_t  *lock;
+        airy_mr_mutex_t  *lock;
         float           **position_vectors;
         uint32_t          max_len;
-        agentrt_binder_t *binder;
+        airy_mr_binder_t *binder;
         int               position_encoding;
-    } agentrt_sequence_encoder_t;
+    } airy_mr_sequence_encoder_t;
 
-    typedef struct agentrt_relation_encoder
+    typedef struct airy_mr_relation_encoder
     {
         void             *model;
         uint32_t          dimension;
         char             *model_path;
-        agentrt_mutex_t  *lock;
+        airy_mr_mutex_t  *lock;
         sqlite3          *db;
         char             *db_path;
         float            *role_subject;
         float            *role_predicate;
         float            *role_object;
-        agentrt_binder_t *binder;
-    } agentrt_relation_encoder_t;
+        airy_mr_binder_t *binder;
+    } airy_mr_relation_encoder_t;
 
-    typedef struct agentrt_layer3_structure_config
+    typedef struct airy_mr_l3_config
     {
         uint32_t    max_nodes;
         uint32_t    max_edges;
         float       similarity_threshold;
         const char *storage_path;
         const char *db_path;
-    } agentrt_layer3_structure_config_t;
+    } airy_mr_l3_config_t;
 
     /**
      * @brief 知识图谱句柄
      */
-    typedef struct agentrt_knowledge_graph agentrt_knowledge_graph_t;
+    typedef struct airy_mr_knowledge_graph airy_mr_kg_t;
 
     /**
      * @brief 创建知识图谱
      */
-    agentrt_error_t agentrt_knowledge_graph_create(agentrt_knowledge_graph_t **out);
+    airy_err_t airy_mr_kg_create(airy_mr_kg_t **out);
 
     /**
      * @brief 销毁知识图谱
      */
-    void agentrt_knowledge_graph_destroy(agentrt_knowledge_graph_t *kg);
+    void airy_mr_kg_destroy(airy_mr_kg_t *kg);
 
     /**
      * @brief 添加实体
      */
-    agentrt_error_t agentrt_knowledge_graph_add_entity(agentrt_knowledge_graph_t *kg, const char *entity_id);
+    airy_err_t airy_mr_kg_add_entity(airy_mr_kg_t *kg, const char *entity_id);
 
     /**
      * @brief 添加关系
      */
-    agentrt_error_t agentrt_knowledge_graph_add_relation(agentrt_knowledge_graph_t *kg,
+    airy_err_t airy_mr_kg_add_relation(airy_mr_kg_t *kg,
                                                          const char                *from_id,
                                                          const char                *to_id,
-                                                         agentrt_relation_type_t    type,
+                                                         airy_mr_relation_type_t    type,
                                                          float                      weight);
 
     /**
      * @brief 查询关系
      */
-    agentrt_error_t agentrt_knowledge_graph_query(agentrt_knowledge_graph_t *kg,
+    airy_err_t airy_mr_kg_query(airy_mr_kg_t *kg,
                                                   const char                *entity_id,
-                                                  agentrt_relation_type_t    relation_type,
+                                                  airy_mr_relation_type_t    relation_type,
                                                   char                    ***out_related_ids,
                                                   size_t                    *out_count);
 
     /**
      * @brief 查找最短路径
      */
-    agentrt_error_t agentrt_knowledge_graph_find_path(agentrt_knowledge_graph_t *kg,
+    airy_err_t airy_mr_kg_find_path(airy_mr_kg_t *kg,
                                                       const char                *from_id,
                                                       const char                *to_id,
                                                       char                    ***out_path,
                                                       size_t                    *out_path_length);
 
-    agentrt_error_t agentrt_knowledge_graph_stats(agentrt_knowledge_graph_t *kg,
+    airy_err_t airy_mr_kg_stats(airy_mr_kg_t *kg,
                                                   size_t                    *out_entity_count,
                                                   size_t                    *out_relation_count);
 
@@ -178,14 +178,14 @@ extern "C"
      *   4. 无自环: 禁止节点到自身的边
      *   5. 双向一致性: 如果 A→B 存在边，B→A 的权重必须 <= A→B
      */
-    agentrt_error_t agentrt_knowledge_graph_validate_edge(agentrt_knowledge_graph_t *kg,
+    airy_err_t airy_mr_kg_validate_edge(airy_mr_kg_t *kg,
                                                           const char                *from_id,
                                                           const char                *to_id,
-                                                          agentrt_relation_type_t    type,
+                                                          airy_mr_relation_type_t    type,
                                                           float                      weight);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTRT_LAYER3_STRUCTURE_H */
+#endif /* AIRY_LAYER3_STRUCTURE_H */

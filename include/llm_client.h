@@ -4,17 +4,17 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LLM_CLIENT_H
-#define AGENTRT_LLM_CLIENT_H
+#ifndef AIRY_LLM_CLIENT_H
+#define AIRY_LLM_CLIENT_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct agentrt_llm_service agentrt_llm_service_t;
+typedef struct airy_llm_service airy_llm_service_t;
 
-typedef struct agentrt_llm_config
+typedef struct airy_llm_config
 {
     const char *model_name;
     const char *api_key;
@@ -22,46 +22,46 @@ typedef struct agentrt_llm_config
     uint32_t    timeout_ms;
     float       temperature;
     uint32_t    max_tokens;
-} agentrt_llm_config_t;
+} airy_llm_config_t;
 
-typedef struct agentrt_llm_request
+typedef struct airy_llm_request
 {
     const char *model;
     const char *prompt;
     float       temperature;
     uint32_t    max_tokens;
     const char *system_prompt;
-} agentrt_llm_request_t;
+} airy_llm_request_t;
 
-typedef struct agentrt_llm_response
+typedef struct airy_llm_response
 {
     char    *text;
     uint32_t usage_tokens;
     uint32_t total_tokens;
     uint32_t finish_reason;
-} agentrt_llm_response_t;
+} airy_llm_response_t;
 
-typedef struct agentrt_dual_think_config agentrt_dual_think_config_t;
-typedef struct agentrt_dual_think_result agentrt_dual_think_result_t;
+typedef struct airy_mr_dual_think_config airy_mr_dual_think_config_t;
+typedef struct airy_mr_dual_think_result airy_mr_dual_think_result_t;
 
-agentrt_error_t agentrt_llm_service_create(const agentrt_llm_config_t *config, agentrt_llm_service_t **out_service);
-void            agentrt_llm_service_destroy(agentrt_llm_service_t *service);
-agentrt_error_t agentrt_llm_service_call(agentrt_llm_service_t *service, const char *prompt, char **out_response);
-int             agentrt_llm_service_is_available(const agentrt_llm_service_t *service);
-agentrt_error_t agentrt_llm_complete(agentrt_llm_service_t       *service,
-                                     const agentrt_llm_request_t *request,
-                                     agentrt_llm_response_t     **out_response);
-void            agentrt_llm_response_free(agentrt_llm_response_t *response);
+airy_err_t airy_llm_service_create(const airy_llm_config_t *config, airy_llm_service_t **out_service);
+void            airy_llm_service_destroy(airy_llm_service_t *service);
+airy_err_t airy_llm_service_call(airy_llm_service_t *service, const char *prompt, char **out_response);
+int             airy_llm_service_is_available(const airy_llm_service_t *service);
+airy_err_t airy_llm_complete(airy_llm_service_t       *service,
+                                     const airy_llm_request_t *request,
+                                     airy_llm_response_t     **out_response);
+void            airy_llm_response_free(airy_llm_response_t *response);
 
-agentrt_error_t agentrt_llm_dual_think(agentrt_llm_service_t             *service,
-                                       const agentrt_dual_think_config_t *config,
+airy_err_t airy_llm_dual_think(airy_llm_service_t             *service,
+                                       const airy_mr_dual_think_config_t *config,
                                        const char                        *user_prompt,
-                                       agentrt_dual_think_result_t      **out_result);
-void            agentrt_llm_dual_result_free(agentrt_dual_think_result_t *result);
-agentrt_error_t agentrt_llm_dual_think_simple(agentrt_llm_service_t *service,
+                                       airy_mr_dual_think_result_t      **out_result);
+void            airy_llm_dual_result_free(airy_mr_dual_think_result_t *result);
+airy_err_t airy_llm_dual_think_simple(airy_llm_service_t *service,
                                               const char            *user_prompt,
                                               char                 **out_response);
 
-const agentrt_dual_think_config_t *agentrt_dual_think_config_default(void);
+const airy_mr_dual_think_config_t *airy_mr_dual_think_config_default(void);
 
 #endif

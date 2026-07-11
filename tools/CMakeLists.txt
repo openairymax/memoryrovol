@@ -10,7 +10,7 @@ add_executable(license_sign license_sign.c)
 
 set_source_files_properties(
     license_sign.c
-    PROPERTIES COMPILE_DEFINITIONS "AGENTRT_COMPLIANCE_IMPL"
+    PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
 )
 
 target_link_libraries(license_sign PRIVATE OpenSSL::SSL OpenSSL::Crypto)

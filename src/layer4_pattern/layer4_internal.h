@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LAYER4_INTERNAL_H
-#define AGENTRT_LAYER4_INTERNAL_H
+#ifndef AIRY_LAYER4_INTERNAL_H
+#define AIRY_LAYER4_INTERNAL_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "layer4_pattern.h"
 #include "llm_client.h"
 

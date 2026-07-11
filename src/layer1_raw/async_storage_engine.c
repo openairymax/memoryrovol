@@ -20,7 +20,7 @@
  */
 
 #include "../include/layer1_raw.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "id_utils.h"
 #include "layer1_raw_internal.h"
 #include "layer1_raw_io.h"
@@ -51,7 +51,7 @@ typedef struct worker_context
     uint64_t                 success_count;
     uint64_t                 failure_count;
     uint64_t                 total_processing_time_ns;
-    agentrt_observability_t *obs;
+    airy_mr_observability_t *obs;
 } worker_context_t;
 
 typedef struct storage_engine_inner
@@ -69,14 +69,14 @@ typedef struct storage_engine_inner
     int                         healthy;
     char                       *last_error;
     uint64_t                    last_error_time_ns;
-    agentrt_observability_t    *obs;
-    agentrt_resource_manager_t *resource_manager;
+    airy_mr_observability_t    *obs;
+    airy_mr_resource_manager_t *resource_manager;
     char                       *engine_id;
 
 #ifdef _WIN32
     HANDLE *worker_threads;
 #else
-    agentrt_thread_t *worker_threads;
+    airy_thread_t *worker_threads;
 #endif
 
     int shutdown;
@@ -99,7 +99,7 @@ static void *worker_thread_func(void *param)
 #endif
     }
 
-    AGENTRT_LOG_INFO("Storage worker thread started: %d", ctx->worker_id);
+    AIRY_LOG_INFO("Storage worker thread started: %d", ctx->worker_id);
 
     while (ctx->running)
     {
@@ -111,33 +111,33 @@ static void *worker_thread_func(void *param)
             continue;
         }
 
-        uint64_t        start_time_ns = agentrt_get_monotonic_time_ns();
-        agentrt_error_t result        = AGENTRT_SUCCESS;
+        uint64_t        start_time_ns = airy_mr_get_monotonic_time_ns();
+        airy_err_t result        = AIRY_SUCCESS;
 
         char file_path[MAX_FILE_PATH_LENGTH];
-        if (layer1_raw_build_file_path(ctx->storage_path, request->id, file_path, sizeof(file_path)) == AGENTRT_SUCCESS)
+        if (layer1_raw_build_file_path(ctx->storage_path, request->id, file_path, sizeof(file_path)) == AIRY_SUCCESS)
         {
             result = layer1_raw_safe_write_file(
                 file_path, request->data, request->data_len, request->retry_count > 0 ? request->retry_count : 5);
         }
         else
         {
-            result = AGENTRT_EINVAL;
+            result = AIRY_EINVAL;
         }
 
-        uint64_t end_time_ns        = agentrt_get_monotonic_time_ns();
+        uint64_t end_time_ns        = airy_mr_get_monotonic_time_ns();
         uint64_t processing_time_ns = end_time_ns - start_time_ns;
 
         ctx->processed_count++;
         ctx->total_processing_time_ns += processing_time_ns;
 
-        if (result == AGENTRT_SUCCESS)
+        if (result == AIRY_SUCCESS)
         {
             ctx->success_count++;
             if (ctx->obs)
             {
-                agentrt_observability_increment_counter(ctx->obs, "storage_write_success_total", 1);
-                agentrt_observability_record_histogram(
+                airy_mr_observability_increment_counter(ctx->obs, "storage_write_success_total", 1);
+                airy_mr_observability_record_histogram(
                     ctx->obs, "storage_write_duration_seconds", (double) processing_time_ns / 1e9);
             }
         }
@@ -146,19 +146,19 @@ static void *worker_thread_func(void *param)
             ctx->failure_count++;
             if (ctx->obs)
             {
-                agentrt_observability_increment_counter(ctx->obs, "storage_write_failure_total", 1);
+                airy_mr_observability_increment_counter(ctx->obs, "storage_write_failure_total", 1);
             }
-            AGENTRT_LOG_WARN("Worker %d failed to write record %s: error=%d", ctx->worker_id, request->id, result);
+            AIRY_LOG_WARN("Worker %d failed to write record %s: error=%d", ctx->worker_id, request->id, result);
         }
 
         if (request->id)
-            AGENTRT_FREE(request->id);
+            AIRY_FREE(request->id);
         if (request->data)
-            AGENTRT_FREE(request->data);
-        AGENTRT_FREE(request);
+            AIRY_FREE(request->data);
+        AIRY_FREE(request);
     }
 
-    AGENTRT_LOG_INFO("Storage worker thread stopped: %d", ctx->worker_id);
+    AIRY_LOG_INFO("Storage worker thread stopped: %d", ctx->worker_id);
 
 #ifdef _WIN32
     return 0;
@@ -200,7 +200,7 @@ static void rollback_workers(storage_engine_inner_t *inner, size_t up_to)
         {
             if (inner->worker_threads[i])
             {
-                agentrt_thread_join(inner->worker_threads[i], NULL);
+                airy_thread_join(inner->worker_threads[i], NULL);
             }
         }
     }
@@ -210,68 +210,68 @@ static void rollback_workers(storage_engine_inner_t *inner, size_t up_to)
         if (inner->workers[i])
         {
             if (inner->workers[i]->storage_path)
-                AGENTRT_FREE(inner->workers[i]->storage_path);
-            AGENTRT_FREE(inner->workers[i]);
+                AIRY_FREE(inner->workers[i]->storage_path);
+            AIRY_FREE(inner->workers[i]);
             inner->workers[i] = NULL;
         }
     }
 }
 
-static void cleanup_engine_resources(agentrt_layer1_raw_t *engine)
+static void cleanup_engine_resources(airy_mr_l1_t *engine)
 {
     if (!engine || !engine->inner)
         return;
     if (engine->inner->obs)
-        agentrt_observability_destroy(engine->inner->obs);
+        airy_mr_observability_destroy(engine->inner->obs);
     if (engine->inner->worker_threads)
-        AGENTRT_FREE(engine->inner->worker_threads);
+        AIRY_FREE(engine->inner->worker_threads);
     if (engine->inner->workers)
-        AGENTRT_FREE(engine->inner->workers);
+        AIRY_FREE(engine->inner->workers);
     if (engine->inner->queue)
         async_queue_destroy(engine->inner->queue);
     if (engine->inner->engine_id)
-        AGENTRT_FREE(engine->inner->engine_id);
+        AIRY_FREE(engine->inner->engine_id);
     if (engine->inner->last_error)
-        AGENTRT_FREE(engine->inner->last_error);
-    AGENTRT_FREE(engine->inner);
-    AGENTRT_FREE(engine);
+        AIRY_FREE(engine->inner->last_error);
+    AIRY_FREE(engine->inner);
+    AIRY_FREE(engine);
 }
 
-agentrt_error_t agentrt_layer1_raw_create_production(const agentrt_layer1_raw_config_t *config,
-                                                     agentrt_layer1_raw_t             **out_engine)
+airy_err_t airy_mr_l1_create_production(const airy_mr_l1_config_t *config,
+                                                     airy_mr_l1_t             **out_engine)
 {
 
     if (!config || !out_engine || !config->storage_path)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: invalid parameters (config=%p, out_engine=%p, storage_path=%p)",
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: invalid parameters (config=%p, out_engine=%p, storage_path=%p)",
                           (const void*)config, (void*)out_engine, config ? (const void*)config->storage_path : NULL);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
-    agentrt_layer1_raw_t *engine = (agentrt_layer1_raw_t *) AGENTRT_CALLOC(1, sizeof(agentrt_layer1_raw_t));
+    airy_mr_l1_t *engine = (airy_mr_l1_t *) AIRY_CALLOC(1, sizeof(airy_mr_l1_t));
     if (!engine)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to allocate engine (path=%s)", config->storage_path);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to allocate engine (path=%s)", config->storage_path);
+        return AIRY_ENOMEM;
     }
 
-    engine->inner = (storage_engine_inner_t *) AGENTRT_CALLOC(1, sizeof(storage_engine_inner_t));
+    engine->inner = (storage_engine_inner_t *) AIRY_CALLOC(1, sizeof(storage_engine_inner_t));
     if (!engine->inner)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to allocate inner (path=%s)", config->storage_path);
-        AGENTRT_FREE(engine);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to allocate inner (path=%s)", config->storage_path);
+        AIRY_FREE(engine);
+        return AIRY_ENOMEM;
     }
 
-    AGENTRT_STRNCPY_TERM(engine->inner->storage_path, config->storage_path, sizeof(engine->inner->storage_path));
+    AIRY_STRNCPY_TERM(engine->inner->storage_path, config->storage_path, sizeof(engine->inner->storage_path));
     engine->inner->storage_path[sizeof(engine->inner->storage_path) - 1] = '\0';
 
-    agentrt_error_t dir_result = layer1_raw_ensure_directory_exists(config->storage_path);
-    if (dir_result != AGENTRT_SUCCESS)
+    airy_err_t dir_result = layer1_raw_ensure_directory_exists(config->storage_path);
+    if (dir_result != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to create storage directory (path=%s, error=%d)", config->storage_path, dir_result);
-        AGENTRT_FREE(engine->inner);
-        AGENTRT_FREE(engine);
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to create storage directory (path=%s, error=%d)", config->storage_path, dir_result);
+        AIRY_FREE(engine->inner);
+        AIRY_FREE(engine);
         return dir_result;
     }
 
@@ -279,60 +279,60 @@ agentrt_error_t agentrt_layer1_raw_create_production(const agentrt_layer1_raw_co
     engine->inner->queue  = async_queue_create(queue_capacity);
     if (!engine->inner->queue)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to create async queue (capacity=%zu, path=%s)", queue_capacity, config->storage_path);
-        AGENTRT_FREE(engine->inner);
-        AGENTRT_FREE(engine);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to create async queue (capacity=%zu, path=%s)", queue_capacity, config->storage_path);
+        AIRY_FREE(engine->inner);
+        AIRY_FREE(engine);
+        return AIRY_ENOMEM;
     }
 
     size_t worker_count         = config->async_workers > 0 ? config->async_workers : DEFAULT_WORKER_THREADS;
     engine->inner->worker_count = worker_count;
 
-    engine->inner->workers = (worker_context_t **) AGENTRT_CALLOC(worker_count, sizeof(worker_context_t *));
+    engine->inner->workers = (worker_context_t **) AIRY_CALLOC(worker_count, sizeof(worker_context_t *));
     if (!engine->inner->workers)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to allocate workers array (count=%zu, path=%s)", worker_count, config->storage_path);
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to allocate workers array (count=%zu, path=%s)", worker_count, config->storage_path);
         async_queue_destroy(engine->inner->queue);
-        AGENTRT_FREE(engine->inner);
-        AGENTRT_FREE(engine);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(engine->inner);
+        AIRY_FREE(engine);
+        return AIRY_ENOMEM;
     }
 
 #ifdef _WIN32
-    engine->inner->worker_threads = (HANDLE *) AGENTRT_CALLOC(worker_count, sizeof(HANDLE));
+    engine->inner->worker_threads = (HANDLE *) AIRY_CALLOC(worker_count, sizeof(HANDLE));
 #else
-    engine->inner->worker_threads = (agentrt_thread_t *) AGENTRT_CALLOC(worker_count, sizeof(agentrt_thread_t));
+    engine->inner->worker_threads = (airy_thread_t *) AIRY_CALLOC(worker_count, sizeof(airy_thread_t));
 #endif
 
     if (!engine->inner->worker_threads)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to allocate worker_threads array (count=%zu, path=%s)", worker_count, config->storage_path);
-        AGENTRT_FREE(engine->inner->workers);
+        AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to allocate worker_threads array (count=%zu, path=%s)", worker_count, config->storage_path);
+        AIRY_FREE(engine->inner->workers);
         async_queue_destroy(engine->inner->queue);
-        AGENTRT_FREE(engine->inner);
-        AGENTRT_FREE(engine);
-        return AGENTRT_ENOMEM;
+        AIRY_FREE(engine->inner);
+        AIRY_FREE(engine);
+        return AIRY_ENOMEM;
     }
 
-    engine->inner->obs = agentrt_observability_create();
+    engine->inner->obs = airy_mr_observability_create();
     if (!engine->inner->obs)
     {
-        AGENTRT_LOG_WARN("Failed to create observability for async storage engine, metrics disabled");
+        AIRY_LOG_WARN("Failed to create observability for async storage engine, metrics disabled");
     }
     else
     {
-        agentrt_observability_register_metric(
-            engine->inner->obs, "storage_write_total", AGENTRT_METRIC_COUNTER, "Total writes");
-        agentrt_observability_register_metric(
-            engine->inner->obs, "storage_write_success_total", AGENTRT_METRIC_COUNTER, "Successful writes");
-        agentrt_observability_register_metric(
-            engine->inner->obs, "storage_write_failure_total", AGENTRT_METRIC_COUNTER, "Failed writes");
+        airy_mr_observability_register_metric(
+            engine->inner->obs, "storage_write_total", AIRY_METRIC_COUNTER, "Total writes");
+        airy_mr_observability_register_metric(
+            engine->inner->obs, "storage_write_success_total", AIRY_METRIC_COUNTER, "Successful writes");
+        airy_mr_observability_register_metric(
+            engine->inner->obs, "storage_write_failure_total", AIRY_METRIC_COUNTER, "Failed writes");
     }
 
-    engine->inner->engine_id = agentrt_generate_uuid();
+    engine->inner->engine_id = airy_mr_generate_uuid();
     if (!engine->inner->engine_id)
     {
-        engine->inner->engine_id = AGENTRT_STRDUP("storage_engine_default");
+        engine->inner->engine_id = AIRY_STRDUP("storage_engine_default");
     }
 
     engine->inner->healthy  = 1;
@@ -341,18 +341,18 @@ agentrt_error_t agentrt_layer1_raw_create_production(const agentrt_layer1_raw_co
     size_t created_count = 0;
     for (size_t i = 0; i < worker_count; i++)
     {
-        worker_context_t *worker = (worker_context_t *) AGENTRT_CALLOC(1, sizeof(worker_context_t));
+        worker_context_t *worker = (worker_context_t *) AIRY_CALLOC(1, sizeof(worker_context_t));
         if (!worker)
         {
-            AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to allocate worker %zu (path=%s)", i, config->storage_path);
+            AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to allocate worker %zu (path=%s)", i, config->storage_path);
             rollback_workers(engine->inner, created_count);
             cleanup_engine_resources(engine);
-            return AGENTRT_ENOMEM;
+            return AIRY_ENOMEM;
         }
 
         worker->worker_id                = (int) i;
         worker->queue                    = engine->inner->queue;
-        worker->storage_path             = AGENTRT_STRDUP(config->storage_path);
+        worker->storage_path             = AIRY_STRDUP(config->storage_path);
         worker->running                  = 1;
         worker->processed_count          = 0;
         worker->success_count            = 0;
@@ -366,22 +366,22 @@ agentrt_error_t agentrt_layer1_raw_create_production(const agentrt_layer1_raw_co
         engine->inner->worker_threads[i] = CreateThread(NULL, 0, worker_thread_func, worker, 0, NULL);
         if (!engine->inner->worker_threads[i])
         {
-            AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
-            AGENTRT_FREE(worker->storage_path);
-            AGENTRT_FREE(worker);
+            AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
+            AIRY_FREE(worker->storage_path);
+            AIRY_FREE(worker);
             rollback_workers(engine->inner, created_count);
             cleanup_engine_resources(engine);
-            return AGENTRT_EIO;
+            return AIRY_EIO;
         }
 #else
-        if (agentrt_thread_create(&engine->inner->worker_threads[i], worker_thread_func, worker) != 0)
+        if (airy_thread_create(&engine->inner->worker_threads[i], worker_thread_func, worker) != 0)
         {
-            AGENTRT_LOG_ERROR("agentrt_layer1_raw_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
-            AGENTRT_FREE(worker->storage_path);
-            AGENTRT_FREE(worker);
+            AIRY_LOG_ERROR("airy_mr_l1_create_production: failed to create worker thread %zu (path=%s)", i, config->storage_path);
+            AIRY_FREE(worker->storage_path);
+            AIRY_FREE(worker);
             rollback_workers(engine->inner, created_count);
             cleanup_engine_resources(engine);
-            return AGENTRT_EIO;
+            return AIRY_EIO;
         }
 #endif
         created_count++;
@@ -389,21 +389,21 @@ agentrt_error_t agentrt_layer1_raw_create_production(const agentrt_layer1_raw_co
 
     engine->inner->worker_count = worker_count;
 
-    AGENTRT_LOG_INFO("Production storage engine created: %s (workers: %zu, queue: %zu)",
+    AIRY_LOG_INFO("Production storage engine created: %s (workers: %zu, queue: %zu)",
                      engine->inner->engine_id,
                      worker_count,
                      queue_capacity);
 
     *out_engine = engine;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_layer1_raw_destroy_production(agentrt_layer1_raw_t *engine)
+void airy_mr_l1_destroy_production(airy_mr_l1_t *engine)
 {
     if (!engine || !engine->inner)
         return;
 
-    AGENTRT_LOG_INFO("Destroying production storage engine: %s", engine->inner->engine_id);
+    AIRY_LOG_INFO("Destroying production storage engine: %s", engine->inner->engine_id);
 
     engine->inner->shutdown = 1;
     engine->inner->healthy  = 0;
@@ -436,7 +436,7 @@ void agentrt_layer1_raw_destroy_production(agentrt_layer1_raw_t *engine)
         {
             if (engine->inner->worker_threads[i])
             {
-                agentrt_thread_join(engine->inner->worker_threads[i], NULL);
+                airy_thread_join(engine->inner->worker_threads[i], NULL);
             }
         }
     }
@@ -453,110 +453,110 @@ void agentrt_layer1_raw_destroy_production(agentrt_layer1_raw_t *engine)
             {
                 if (engine->inner->workers[i]->storage_path)
                 {
-                    AGENTRT_FREE(engine->inner->workers[i]->storage_path);
+                    AIRY_FREE(engine->inner->workers[i]->storage_path);
                 }
-                AGENTRT_FREE(engine->inner->workers[i]);
+                AIRY_FREE(engine->inner->workers[i]);
             }
         }
-        AGENTRT_FREE(engine->inner->workers);
+        AIRY_FREE(engine->inner->workers);
     }
 
     if (engine->inner->worker_threads)
     {
-        AGENTRT_FREE(engine->inner->worker_threads);
+        AIRY_FREE(engine->inner->worker_threads);
     }
 
     if (engine->inner->obs)
     {
-        agentrt_observability_destroy(engine->inner->obs);
+        airy_mr_observability_destroy(engine->inner->obs);
     }
 
     if (engine->inner->engine_id)
     {
-        AGENTRT_FREE(engine->inner->engine_id);
+        AIRY_FREE(engine->inner->engine_id);
     }
 
     if (engine->inner->last_error)
     {
-        AGENTRT_FREE(engine->inner->last_error);
+        AIRY_FREE(engine->inner->last_error);
     }
 
-    AGENTRT_FREE(engine->inner);
-    AGENTRT_FREE(engine);
+    AIRY_FREE(engine->inner);
+    AIRY_FREE(engine);
 
-    AGENTRT_LOG_INFO("Production storage engine destroyed");
+    AIRY_LOG_INFO("Production storage engine destroyed");
 }
 
-agentrt_error_t agentrt_layer1_raw_write_async_production(
-    agentrt_layer1_raw_t *engine, const char *id, const void *data, size_t len, uint8_t priority, uint32_t timeout_ms)
+airy_err_t airy_mr_l1_write_async_production(
+    airy_mr_l1_t *engine, const char *id, const void *data, size_t len, uint8_t priority, uint32_t timeout_ms)
 {
 
     if (!engine || !engine->inner || !id || !data || len == 0)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: invalid parameters (engine=%p, id=%p, data=%p, len=%zu)",
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: invalid parameters (engine=%p, id=%p, data=%p, len=%zu)",
                           (void*)engine, (void*)id, (void*)data, len);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
     if (!engine->inner->healthy)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: engine unhealthy (id=%s)", id);
-        return AGENTRT_EIO;
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: engine unhealthy (id=%s)", id);
+        return AIRY_EIO;
     }
 
     /* 资源配额检查 - I/O 操作 */
     if (engine->inner->resource_manager)
     {
-        agentrt_error_t quota_err = agentrt_resource_check_memory(engine->inner->resource_manager, len);
-        if (quota_err != AGENTRT_SUCCESS)
+        airy_err_t quota_err = airy_mr_resource_check_memory(engine->inner->resource_manager, len);
+        if (quota_err != AIRY_SUCCESS)
         {
-            AGENTRT_LOG_WARN("Resource quota exceeded for write: %zu bytes requested", len);
-            return AGENTRT_EDQUOT;
+            AIRY_LOG_WARN("Resource quota exceeded for write: %zu bytes requested", len);
+            return AIRY_EDQUOT;
         }
 
         /* 记录 I/O 使用 */
-        agentrt_resource_record_io(engine->inner->resource_manager);
+        airy_mr_resource_record_io(engine->inner->resource_manager);
     }
 
-    write_request_t *request = (write_request_t *) AGENTRT_CALLOC(1, sizeof(write_request_t));
+    write_request_t *request = (write_request_t *) AIRY_CALLOC(1, sizeof(write_request_t));
     if (!request)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: failed to allocate request (id=%s, len=%zu)", id, len);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: failed to allocate request (id=%s, len=%zu)", id, len);
+        return AIRY_ENOMEM;
     }
 
-    request->id = AGENTRT_STRDUP(id);
+    request->id = AIRY_STRDUP(id);
     if (!request->id)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: failed to duplicate id (id=%s)", id);
-        AGENTRT_FREE(request);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: failed to duplicate id (id=%s)", id);
+        AIRY_FREE(request);
+        return AIRY_ENOMEM;
     }
 
-    request->data = AGENTRT_MALLOC(len);
+    request->data = AIRY_MALLOC(len);
     if (!request->data)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: failed to allocate data buffer (id=%s, len=%zu)", id, len);
-        AGENTRT_FREE(request->id);
-        AGENTRT_FREE(request);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: failed to allocate data buffer (id=%s, len=%zu)", id, len);
+        AIRY_FREE(request->id);
+        AIRY_FREE(request);
+        return AIRY_ENOMEM;
     }
 
-    AGENTRT_MEMCPY_SAFE(request->data, data, len, len);
+    AIRY_MEMCPY_SAFE(request->data, data, len, len);
     request->data_len     = len;
-    request->timestamp_ns = agentrt_get_monotonic_time_ns();
+    request->timestamp_ns = airy_mr_get_monotonic_time_ns();
     request->retry_count  = 0;
     request->priority     = priority;
     request->flags        = 0;
     request->next         = NULL;
 
-    agentrt_error_t result = async_queue_enqueue(engine->inner->queue, request, timeout_ms);
-    if (result != AGENTRT_SUCCESS)
+    airy_err_t result = async_queue_enqueue(engine->inner->queue, request, timeout_ms);
+    if (result != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("agentrt_layer1_raw_write_async_production: failed to enqueue request (id=%s, error=%d, timeout_ms=%u)", id, result, timeout_ms);
-        AGENTRT_FREE(request->data);
-        AGENTRT_FREE(request->id);
-        AGENTRT_FREE(request);
+        AIRY_LOG_ERROR("airy_mr_l1_write_async_production: failed to enqueue request (id=%s, error=%d, timeout_ms=%u)", id, result, timeout_ms);
+        AIRY_FREE(request->data);
+        AIRY_FREE(request->id);
+        AIRY_FREE(request);
         return result;
     }
 
@@ -568,5 +568,5 @@ agentrt_error_t agentrt_layer1_raw_write_async_production(
         engine->inner->peak_queue_depth = current_depth;
     }
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

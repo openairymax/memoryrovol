@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "forgetting_internal.h"
 
 #include <stdio.h>
@@ -51,41 +51,41 @@ static int ensure_archive_dir(const char *path)
     {
 #ifdef _WIN32
         if (mkdir(path) != 0)
-            return AGENTRT_EINVAL;
+            return AIRY_EINVAL;
 #else
         if (mkdir(path, 0755) != 0)
-            return AGENTRT_EINVAL;
+            return AIRY_EINVAL;
 #endif
     }
     return 0;
 }
 
-agentrt_error_t agentrt_forgetting_archive(agentrt_forgetting_engine_t *engine, const char **record_ids, size_t count)
+airy_err_t airy_mr_forgetting_archive(airy_mr_forgetting_engine_t *engine, const char **record_ids, size_t count)
 {
 
     if (!engine || !record_ids || count == 0)
-        return AGENTRT_EINVAL;
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_FORGETTING))
-        return AGENTRT_ELICENSE;
+        return AIRY_EINVAL;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
 
     const char *archive_path = engine->manager.archive_path;
     if (!archive_path)
     {
-        AGENTRT_LOG_ERROR("Archive path not configured");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Archive path not configured");
+        return AIRY_EINVAL;
     }
 
     if (ensure_archive_dir(archive_path) != 0)
     {
-        AGENTRT_LOG_ERROR("Failed to create archive directory %s", archive_path);
-        return AGENTRT_EIO;
+        AIRY_LOG_ERROR("Failed to create archive directory %s", archive_path);
+        return AIRY_EIO;
     }
 
     for (size_t i = 0; i < count; i++)
     {
         // 检查权重是否低于阈�?
         float weight = 1.0f;
-        if (agentrt_forgetting_get_weight(engine, record_ids[i], &weight) != AGENTRT_SUCCESS)
+        if (airy_mr_forgetting_get_weight(engine, record_ids[i], &weight) != AIRY_SUCCESS)
         {
             continue;
         }
@@ -95,17 +95,17 @@ agentrt_error_t agentrt_forgetting_archive(agentrt_forgetting_engine_t *engine, 
         // 读取原始数据
         void           *data = NULL;
         size_t          len  = 0;
-        agentrt_error_t err  = agentrt_layer1_raw_read(engine->layer1, record_ids[i], &data, &len);
-        if (err != AGENTRT_SUCCESS)
+        airy_err_t err  = airy_mr_l1_read(engine->layer1, record_ids[i], &data, &len);
+        if (err != AIRY_SUCCESS)
         {
-            AGENTRT_LOG_WARN("Failed to read L1 record %s", record_ids[i]);
+            AIRY_LOG_WARN("Failed to read L1 record %s", record_ids[i]);
             continue;
         }
 
         if (!is_path_component_safe(record_ids[i]))
         {
-            AGENTRT_LOG_WARN("Unsafe record ID rejected: %s", record_ids[i]);
-            AGENTRT_FREE(data);
+            AIRY_LOG_WARN("Unsafe record ID rejected: %s", record_ids[i]);
+            AIRY_FREE(data);
             continue;
         }
 
@@ -115,28 +115,28 @@ agentrt_error_t agentrt_forgetting_archive(agentrt_forgetting_engine_t *engine, 
         FILE *f = fopen(archive_file, "wb");
         if (!f)
         {
-            AGENTRT_FREE(data);
-            AGENTRT_LOG_WARN("Failed to create archive file %s", archive_file);
+            AIRY_FREE(data);
+            AIRY_LOG_WARN("Failed to create archive file %s", archive_file);
             continue;
         }
         size_t written = fwrite(data, 1, len, f);
         fclose(f);
-        AGENTRT_FREE(data);
+        AIRY_FREE(data);
         if (written != len)
         {
-            AGENTRT_LOG_WARN("Incomplete write to archive file %s, skipping deletion", archive_file);
+            AIRY_LOG_WARN("Incomplete write to archive file %s, skipping deletion", archive_file);
             continue;
         }
 
         // 删除 L2 向量
-        agentrt_layer2_feature_remove(engine->layer2, record_ids[i]);
+        airy_mr_l2_remove(engine->layer2, record_ids[i]);
 
         // === C3 配套: 归档后物理清除 L1 记录（数据已安全写入归档文件，可释放磁盘空间）===
-        if (agentrt_layer1_raw_purge(engine->layer1, record_ids[i]) != AGENTRT_SUCCESS)
+        if (airy_mr_l1_purge(engine->layer1, record_ids[i]) != AIRY_SUCCESS)
         {
-            AGENTRT_LOG_WARN("Failed to purge L1 record %s after archiving", record_ids[i]);
+            AIRY_LOG_WARN("Failed to purge L1 record %s after archiving", record_ids[i]);
         }
     }
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

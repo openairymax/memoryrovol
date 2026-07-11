@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_MEMORYROV_CONFIG_H
-#define AGENTRT_MEMORYROV_CONFIG_H
+#ifndef AIRY_MEMORYROV_CONFIG_H
+#define AIRY_MEMORYROV_CONFIG_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -17,7 +17,7 @@ extern "C"
     /**
      * @brief MemoryRovol 全局配置
      */
-    typedef struct agentrt_memoryrov_config
+    typedef struct airy_mr_config
     {
         /* 存储路径 */
         char *raw_storage_path;     /**< L1原始卷存储根路径 */
@@ -56,31 +56,31 @@ extern "C"
         double   forget_lambda;         /**< 衰减率 */
         double   forget_threshold;      /**< 裁剪阈值 */
         uint32_t forget_check_interval; /**< 检查间隔（秒） */
-    } agentrt_memoryrov_config_t;
+    } airy_mr_config_t;
 
     /**
      * @brief 加载配置文件（JSON/YAML）
      * @param file_path 配置文件路径
      * @param out_config 输出配置结构（需调用者释放）
-     * @return agentrt_error_t
+     * @return airy_err_t
      */
-    agentrt_error_t agentrt_memoryrov_config_load(const char *file_path, agentrt_memoryrov_config_t **out_config);
+    airy_err_t airy_mr_config_load(const char *file_path, airy_mr_config_t **out_config);
 
     /**
      * @brief 释放配置结构
      * @param manager 配置指针
      */
-    void agentrt_memoryrov_config_free(agentrt_memoryrov_config_t *manager);
+    void airy_mr_config_free(airy_mr_config_t *manager);
 
     /**
      * @brief 获取默认配置
      * @param out_config 输出默认配置（需调用者释放）
-     * @return agentrt_error_t
+     * @return airy_err_t
      */
-    agentrt_error_t agentrt_memoryrov_config_default(agentrt_memoryrov_config_t **out_config);
+    airy_err_t airy_mr_config_default(airy_mr_config_t **out_config);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTRT_MEMORYROV_CONFIG_H */
+#endif /* AIRY_MEMORYROV_CONFIG_H */

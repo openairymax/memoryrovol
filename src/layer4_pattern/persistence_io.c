@@ -8,7 +8,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "layer4_pattern.h"
 
 #include "memory_compat.h"
@@ -17,39 +17,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-agentrt_error_t agentrt_persistence_save(const char *file,
+airy_err_t airy_mr_persistence_save(const char *file,
                                          const void *data,
                                          size_t      len)
 {
     if (!file || !data || len == 0)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     FILE *fp = fopen(file, "wb");
     if (!fp)
-        return AGENTRT_EIO;
+        return AIRY_EIO;
 
     size_t written = fwrite(data, 1, len, fp);
     fclose(fp);
 
     if (written != len)
-        return AGENTRT_EIO;
+        return AIRY_EIO;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_persistence_load(const char  *file,
+airy_err_t airy_mr_persistence_load(const char  *file,
                                          void       **out_data,
                                          size_t      *out_len)
 {
     if (!file || !out_data || !out_len)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     *out_data = NULL;
     *out_len  = 0;
 
     FILE *fp = fopen(file, "rb");
     if (!fp)
-        return AGENTRT_ENOENT;
+        return AIRY_ENOENT;
 
     fseek(fp, 0, SEEK_END);
     long fsize = ftell(fp);
@@ -58,15 +58,15 @@ agentrt_error_t agentrt_persistence_load(const char  *file,
     if (fsize <= 0)
     {
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     size_t size = (size_t)fsize;
-    void  *buf  = AGENTRT_MALLOC(size);
+    void  *buf  = AIRY_MALLOC(size);
     if (!buf)
     {
         fclose(fp);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     size_t nread = fread(buf, 1, size, fp);
@@ -74,12 +74,12 @@ agentrt_error_t agentrt_persistence_load(const char  *file,
 
     if (nread != size)
     {
-        AGENTRT_FREE(buf);
-        return AGENTRT_EIO;
+        AIRY_FREE(buf);
+        return AIRY_EIO;
     }
 
     *out_data = buf;
     *out_len  = size;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

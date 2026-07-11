@@ -54,17 +54,17 @@ static int is_path_component_safe(const char *id)
  * 逐级 mkdir 各层级，EEXIST 静默忽略；最终 stat 验证目录确实存在。
  * 支持 POSIX 与 Windows（含盘符前缀如 "C:/data/..."）。
  */
-static agentrt_error_t ensure_dir_recursive(const char *path)
+static airy_err_t ensure_dir_recursive(const char *path)
 {
     if (!path || !*path)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
 
     char    tmp[512];
     size_t  len = strlen(path);
     if (len >= sizeof(tmp))
     {
         LOG_ERROR("ensure_dir_recursive: path too long (len=%zu)", len);
-        return AGENTRT_ENAMETOOLONG;
+        return AIRY_ENAMETOOLONG;
     }
     snprintf(tmp, sizeof(tmp), "%s", path);
 
@@ -102,34 +102,34 @@ static agentrt_error_t ensure_dir_recursive(const char *path)
     if (stat(tmp, &st) != 0)
     {
         LOG_ERROR("ensure_dir_recursive: mkdir failed (path=%s, errno=%d)", tmp, errno);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
     if (!S_ISDIR(st.st_mode))
     {
         LOG_ERROR("ensure_dir_recursive: path exists but not a directory (path=%s)", tmp);
-        return AGENTRT_ENOTDIR;
+        return AIRY_ENOTDIR;
     }
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /**
  * @brief L1 原始卷内部结构
  */
-typedef struct agentrt_layer1_raw_inner
+typedef struct airy_mr_l1_inner
 {
     char              storage_path[256];
     uint32_t          queue_size;
     uint32_t          async_workers;
     void             *queue;
-    agentrt_mutex_t   mutex;
-    agentrt_cond_t    cond;
+    airy_mr_mutex_t   mutex;
+    airy_cond_t    cond;
     int               shutdown;
-    agentrt_thread_t *workers;
-} agentrt_layer1_raw_inner_t;
+    airy_thread_t *workers;
+} airy_mr_l1_inner_t;
 
-struct agentrt_layer1_raw
+struct airy_mr_layer1_raw
 {
-    agentrt_layer1_raw_inner_t *inner;
+    airy_mr_l1_inner_t *inner;
 };
 
 /**
@@ -149,35 +149,35 @@ typedef struct async_queue
     queue_entry_t  *tail;
     size_t          count;
     size_t          max_size;
-    agentrt_mutex_t mutex;
-    agentrt_cond_t  cond;
+    airy_mr_mutex_t mutex;
+    airy_cond_t  cond;
     int             shutdown;
 } async_queue_t;
 
-agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
+airy_err_t airy_mr_l1_create_async(const char            *path,
                                                 uint32_t               queue_size,
                                                 uint32_t               workers,
-                                                agentrt_layer1_raw_t **out)
+                                                airy_mr_l1_t **out)
 {
     if (!out)
     {
-        LOG_ERROR("agentrt_layer1_raw_create_async: out is NULL");
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_create_async: out is NULL");
+        return AIRY_EINVAL;
     }
 
-    agentrt_layer1_raw_t *l1 = (agentrt_layer1_raw_t *) AGENTRT_CALLOC(1, sizeof(agentrt_layer1_raw_t));
+    airy_mr_l1_t *l1 = (airy_mr_l1_t *) AIRY_CALLOC(1, sizeof(airy_mr_l1_t));
     if (!l1)
     {
-        LOG_ERROR("agentrt_layer1_raw_create_async: failed to allocate l1 (path=%s)", path ? path : "(null)");
-        return AGENTRT_ENOMEM;
+        LOG_ERROR("airy_mr_l1_create_async: failed to allocate l1 (path=%s)", path ? path : "(null)");
+        return AIRY_ENOMEM;
     }
 
-    l1->inner = (agentrt_layer1_raw_inner_t *) AGENTRT_CALLOC(1, sizeof(agentrt_layer1_raw_inner_t));
+    l1->inner = (airy_mr_l1_inner_t *) AIRY_CALLOC(1, sizeof(airy_mr_l1_inner_t));
     if (!l1->inner)
     {
-        LOG_ERROR("agentrt_layer1_raw_create_async: failed to allocate inner (path=%s)", path ? path : "(null)");
-        AGENTRT_FREE(l1);
-        return AGENTRT_ENOMEM;
+        LOG_ERROR("airy_mr_l1_create_async: failed to allocate inner (path=%s)", path ? path : "(null)");
+        AIRY_FREE(l1);
+        return AIRY_ENOMEM;
     }
 
     if (path && *path)
@@ -186,13 +186,13 @@ agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
         /* === C8 配套 FIX: 提供路径时递归创建目录（修复此前仅 snprintf 不 mkdir 的潜在缺陷）===
          * 此前 path 非空时仅记录路径而不创建目录，导致后续 write 在目录缺失时失败。
          * 现递归 mkdir 确保 storage_path 可用，并为同域 metadata.db 提供父目录。 */
-        agentrt_error_t dir_err = ensure_dir_recursive(l1->inner->storage_path);
-        if (dir_err != AGENTRT_SUCCESS)
+        airy_err_t dir_err = ensure_dir_recursive(l1->inner->storage_path);
+        if (dir_err != AIRY_SUCCESS)
         {
-            LOG_ERROR("agentrt_layer1_raw_create_async: ensure_dir_recursive failed (path=%s, err=%d)", path,
+            LOG_ERROR("airy_mr_l1_create_async: ensure_dir_recursive failed (path=%s, err=%d)", path,
                       dir_err);
-            AGENTRT_FREE(l1->inner);
-            AGENTRT_FREE(l1);
+            AIRY_FREE(l1->inner);
+            AIRY_FREE(l1);
             return dir_err;
         }
     }
@@ -207,19 +207,19 @@ agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
         if (tmpdir && *tmpdir)
         {
             snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
-                     "%s/agentrt_l1_test_%ld_%llu", tmpdir, pid, (unsigned long long)instance_id);
+                     "%s/airy_mr_l1_test_%ld_%llu", tmpdir, pid, (unsigned long long)instance_id);
         }
 #ifdef P_tmpdir
         else
         {
             snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
-                     "%s/agentrt_l1_test_%ld_%llu", P_tmpdir, pid, (unsigned long long)instance_id);
+                     "%s/airy_mr_l1_test_%ld_%llu", P_tmpdir, pid, (unsigned long long)instance_id);
         }
 #else
         else
         {
             snprintf(l1->inner->storage_path, sizeof(l1->inner->storage_path),
-                     AGENTRT_TMP_DIR "/agentrt_l1_test_%ld_%llu", pid, (unsigned long long)instance_id);
+                     AIRY_TMP_DIR "/airy_mr_l1_test_%ld_%llu", pid, (unsigned long long)instance_id);
         }
 #endif
 
@@ -234,24 +234,24 @@ agentrt_error_t agentrt_layer1_raw_create_async(const char            *path,
     l1->inner->async_workers = workers > 0 ? workers : DEFAULT_WORKERS;
     l1->inner->shutdown      = 0;
 
-    agentrt_mutex_init(&l1->inner->mutex);
-    agentrt_cond_init(&l1->inner->cond);
+    airy_mr_mutex_init(&l1->inner->mutex);
+    airy_cond_init(&l1->inner->cond);
 
     *out = l1;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_layer1_raw_destroy(agentrt_layer1_raw_t *l1)
+void airy_mr_l1_destroy(airy_mr_l1_t *l1)
 {
     if (!l1)
         return;
     if (l1->inner)
     {
         l1->inner->shutdown = 1;
-        agentrt_cond_broadcast(&l1->inner->cond);
+        airy_cond_broadcast(&l1->inner->cond);
 
         const char *path = l1->inner->storage_path;
-        if (path && *path && strstr(path, "agentrt_l1_test_") != NULL)
+        if (path && *path && strstr(path, "airy_mr_l1_test_") != NULL)
         {
             DIR *dir = opendir(path);
             if (dir)
@@ -270,31 +270,31 @@ void agentrt_layer1_raw_destroy(agentrt_layer1_raw_t *l1)
             }
         }
 
-        agentrt_mutex_destroy(&l1->inner->mutex);
-        agentrt_cond_destroy(&l1->inner->cond);
-        AGENTRT_FREE(l1->inner);
+        airy_mr_mutex_destroy(&l1->inner->mutex);
+        airy_cond_destroy(&l1->inner->cond);
+        AIRY_FREE(l1->inner);
     }
-    AGENTRT_FREE(l1);
+    AIRY_FREE(l1);
 }
 
-const char *agentrt_layer1_raw_get_storage_path(agentrt_layer1_raw_t *l1)
+const char *airy_mr_l1_get_storage_path(airy_mr_l1_t *l1)
 {
     if (!l1 || !l1->inner)
         return NULL;
     return l1->inner->storage_path;
 }
 
-agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *id, const void *data, size_t len)
+airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, size_t len)
 {
     if (!l1 || !id || !data)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: NULL parameter (l1=%p, id=%p, data=%p)", (void*)l1, (void*)id, (void*)data);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_write: NULL parameter (l1=%p, id=%p, data=%p)", (void*)l1, (void*)id, (void*)data);
+        return AIRY_EINVAL;
     }
     if (!is_path_component_safe(id))
     {
-        LOG_WARN("agentrt_layer1_raw_write: unsafe path component id=%s", id);
-        return AGENTRT_EINVAL;
+        LOG_WARN("airy_mr_l1_write: unsafe path component id=%s", id);
+        return AIRY_EINVAL;
     }
 
     char filepath[512];
@@ -303,16 +303,16 @@ agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *i
     FILE *fp = fopen(filepath, "wb");
     if (!fp)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: failed to open file for writing (path=%s, id=%s)", filepath, id);
-        return AGENTRT_EIO;
+        LOG_ERROR("airy_mr_l1_write: failed to open file for writing (path=%s, id=%s)", filepath, id);
+        return AIRY_EIO;
     }
 
     size_t written = fwrite(data, 1, len, fp);
     if (written != len)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: incomplete write (id=%s, expected=%zu, written=%zu)", id, len, written);
+        LOG_ERROR("airy_mr_l1_write: incomplete write (id=%s, expected=%zu, written=%zu)", id, len, written);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     /* === C4 FIX: fflush + fsync 确保数据落盘，满足 ACC-DT10 耐久性要求 ===
@@ -320,17 +320,17 @@ agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *i
      * 两者任一失败均视为写入失败（EIO），杜绝"写成功但崩溃后丢失"的伪成功。 */
     if (fflush(fp) != 0)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: fflush failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        LOG_ERROR("airy_mr_l1_write: fflush failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
     int fd = fileno(fp);
     if (fd < 0)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: fileno failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        LOG_ERROR("airy_mr_l1_write: fileno failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
         fclose(fp);
-        return AGENTRT_EIO;
+        return AIRY_EIO;
     }
 
 #ifdef _WIN32
@@ -342,8 +342,8 @@ agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *i
 
     if (sync_rc != 0)
     {
-        LOG_ERROR("agentrt_layer1_raw_write: fsync/_commit failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
-        return AGENTRT_EIO;
+        LOG_ERROR("airy_mr_l1_write: fsync/_commit failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        return AIRY_EIO;
     }
 
     /* === C3 配套: 写入新版本时清除可能遗留的旧 tombstone，确保"写入即复活"语义 ===
@@ -353,20 +353,20 @@ agentrt_error_t agentrt_layer1_raw_write(agentrt_layer1_raw_t *l1, const char *i
     snprintf(tombstone_path, sizeof(tombstone_path), "%s/%s.tombstone", l1->inner->storage_path, id);
     (void) remove(tombstone_path);
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id, void **out_data, size_t *out_len)
+airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, size_t *out_len)
 {
     if (!l1 || !id || !out_data)
     {
-        LOG_ERROR("agentrt_layer1_raw_read: NULL parameter (l1=%p, id=%p, out_data=%p)", (void*)l1, (void*)id, (void*)out_data);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_read: NULL parameter (l1=%p, id=%p, out_data=%p)", (void*)l1, (void*)id, (void*)out_data);
+        return AIRY_EINVAL;
     }
     if (!is_path_component_safe(id))
     {
-        LOG_WARN("agentrt_layer1_raw_read: unsafe path component id=%s", id);
-        return AGENTRT_EINVAL;
+        LOG_WARN("airy_mr_l1_read: unsafe path component id=%s", id);
+        return AIRY_EINVAL;
     }
 
     char filepath[512];
@@ -375,8 +375,8 @@ agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id
     FILE *fp = fopen(filepath, "rb");
     if (!fp)
     {
-        LOG_ERROR("agentrt_layer1_raw_read: failed to open file for reading (path=%s, id=%s)", filepath, id);
-        return AGENTRT_ENOENT;
+        LOG_ERROR("airy_mr_l1_read: failed to open file for reading (path=%s, id=%s)", filepath, id);
+        return AIRY_ENOENT;
     }
 
     fseek(fp, 0, SEEK_END);
@@ -387,18 +387,18 @@ agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id
     {
         fclose(fp);
         if (len < 0)
-            LOG_ERROR("agentrt_layer1_raw_read: ftell failed (id=%s, path=%s)", id, filepath);
+            LOG_ERROR("airy_mr_l1_read: ftell failed (id=%s, path=%s)", id, filepath);
         else
-            LOG_WARN("agentrt_layer1_raw_read: empty file (id=%s, path=%s)", id, filepath);
-        return len < 0 ? AGENTRT_EIO : AGENTRT_ENOENT;
+            LOG_WARN("airy_mr_l1_read: empty file (id=%s, path=%s)", id, filepath);
+        return len < 0 ? AIRY_EIO : AIRY_ENOENT;
     }
 
-    void *data = AGENTRT_MALLOC((size_t) len);
+    void *data = AIRY_MALLOC((size_t) len);
     if (!data)
     {
-        LOG_ERROR("agentrt_layer1_raw_read: allocation failed (id=%s, size=%ld)", id, len);
+        LOG_ERROR("airy_mr_l1_read: allocation failed (id=%s, size=%ld)", id, len);
         fclose(fp);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     size_t read_len = fread(data, 1, len, fp);
@@ -406,29 +406,29 @@ agentrt_error_t agentrt_layer1_raw_read(agentrt_layer1_raw_t *l1, const char *id
 
     if (read_len != (size_t) len)
     {
-        LOG_ERROR("agentrt_layer1_raw_read: incomplete read (id=%s, expected=%ld, actual=%zu)", id, len, read_len);
-        AGENTRT_FREE(data);
-        return AGENTRT_EIO;
+        LOG_ERROR("airy_mr_l1_read: incomplete read (id=%s, expected=%ld, actual=%zu)", id, len, read_len);
+        AIRY_FREE(data);
+        return AIRY_EIO;
     }
 
     *out_data = data;
     if (out_len)
         *out_len = len;
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_layer1_raw_delete(agentrt_layer1_raw_t *l1, const char *id)
+airy_err_t airy_mr_l1_delete(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("agentrt_layer1_raw_delete: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_delete: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        return AIRY_EINVAL;
     }
     if (!is_path_component_safe(id))
     {
-        LOG_WARN("agentrt_layer1_raw_delete: unsafe path component id=%s", id);
-        return AGENTRT_EINVAL;
+        LOG_WARN("airy_mr_l1_delete: unsafe path component id=%s", id);
+        return AIRY_EINVAL;
     }
 
     char filepath[512];
@@ -443,7 +443,7 @@ agentrt_error_t agentrt_layer1_raw_delete(agentrt_layer1_raw_t *l1, const char *
      * 幂等：若 .tombstone 已存在则再次 delete 返回 SUCCESS。 */
     if (rename(filepath, tombstone) == 0)
     {
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     int saved_errno = errno;
@@ -451,25 +451,25 @@ agentrt_error_t agentrt_layer1_raw_delete(agentrt_layer1_raw_t *l1, const char *
     struct stat st;
     if (stat(tombstone, &st) == 0)
     {
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
-    LOG_ERROR("agentrt_layer1_raw_delete: failed to tombstone record (id=%s, path=%s, errno=%d)", id, filepath,
+    LOG_ERROR("airy_mr_l1_delete: failed to tombstone record (id=%s, path=%s, errno=%d)", id, filepath,
               saved_errno);
-    return AGENTRT_ENOENT;
+    return AIRY_ENOENT;
 }
 
-agentrt_error_t agentrt_layer1_raw_is_deleted(agentrt_layer1_raw_t *l1, const char *id)
+airy_err_t airy_mr_l1_is_deleted(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("agentrt_layer1_raw_is_deleted: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_is_deleted: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        return AIRY_EINVAL;
     }
     if (!is_path_component_safe(id))
     {
-        LOG_WARN("agentrt_layer1_raw_is_deleted: unsafe path component id=%s", id);
-        return AGENTRT_EINVAL;
+        LOG_WARN("airy_mr_l1_is_deleted: unsafe path component id=%s", id);
+        return AIRY_EINVAL;
     }
 
     char tombstone[512];
@@ -478,22 +478,22 @@ agentrt_error_t agentrt_layer1_raw_is_deleted(agentrt_layer1_raw_t *l1, const ch
     struct stat st;
     if (stat(tombstone, &st) == 0)
     {
-        return AGENTRT_SUCCESS; /* 已软删除 */
+        return AIRY_SUCCESS; /* 已软删除 */
     }
-    return AGENTRT_ENOENT; /* 未删除（或从未存在） */
+    return AIRY_ENOENT; /* 未删除（或从未存在） */
 }
 
-agentrt_error_t agentrt_layer1_raw_purge(agentrt_layer1_raw_t *l1, const char *id)
+airy_err_t airy_mr_l1_purge(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("agentrt_layer1_raw_purge: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_purge: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        return AIRY_EINVAL;
     }
     if (!is_path_component_safe(id))
     {
-        LOG_WARN("agentrt_layer1_raw_purge: unsafe path component id=%s", id);
-        return AGENTRT_EINVAL;
+        LOG_WARN("airy_mr_l1_purge: unsafe path component id=%s", id);
+        return AIRY_EINVAL;
     }
 
     char filepath[512];
@@ -511,18 +511,18 @@ agentrt_error_t agentrt_layer1_raw_purge(agentrt_layer1_raw_t *l1, const char *i
 
     if (!removed_any)
     {
-        LOG_WARN("agentrt_layer1_raw_purge: no file removed (id=%s, path=%s)", id, filepath);
-        return AGENTRT_ENOENT;
+        LOG_WARN("airy_mr_l1_purge: no file removed (id=%s, path=%s)", id, filepath);
+        return AIRY_ENOENT;
     }
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***out_ids, size_t *out_count)
+airy_err_t airy_mr_l1_list_ids(airy_mr_l1_t *l1, char ***out_ids, size_t *out_count)
 {
     if (!l1 || !out_ids || !out_count)
     {
-        LOG_ERROR("agentrt_layer1_raw_list_ids: NULL parameter (l1=%p, out_ids=%p, out_count=%p)", (void*)l1, (void*)out_ids, (void*)out_count);
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_list_ids: NULL parameter (l1=%p, out_ids=%p, out_count=%p)", (void*)l1, (void*)out_ids, (void*)out_count);
+        return AIRY_EINVAL;
     }
 
     *out_ids   = NULL;
@@ -530,29 +530,29 @@ agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***ou
 
     const char *path = l1->inner->storage_path;
     if (!path || !*path)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
 #ifndef _WIN32
     DIR *dir = opendir(path);
     if (!dir)
     {
-        LOG_WARN("agentrt_layer1_raw_list_ids: failed to open directory (path=%s)", path);
-        return AGENTRT_SUCCESS;
+        LOG_WARN("airy_mr_l1_list_ids: failed to open directory (path=%s)", path);
+        return AIRY_SUCCESS;
     }
 
     size_t capacity = 32;
     size_t count    = 0;
     if (capacity > SIZE_MAX / sizeof(char *)) {
-        LOG_ERROR("agentrt_layer1_raw_list_ids: capacity overflow (capacity=%zu)", capacity);
+        LOG_ERROR("airy_mr_l1_list_ids: capacity overflow (capacity=%zu)", capacity);
         closedir(dir);
-        return AGENTRT_EOVERFLOW;
+        return AIRY_EOVERFLOW;
     }
-    char **ids      = (char **) AGENTRT_MALLOC(capacity * sizeof(char *));
+    char **ids      = (char **) AIRY_MALLOC(capacity * sizeof(char *));
     if (!ids)
     {
-        LOG_ERROR("agentrt_layer1_raw_list_ids: failed to allocate id array (capacity=%zu)", capacity);
+        LOG_ERROR("airy_mr_l1_list_ids: failed to allocate id array (capacity=%zu)", capacity);
         closedir(dir);
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
     }
 
     struct dirent *entry;
@@ -565,29 +565,29 @@ agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***ou
         if (strcmp(name + name_len - 4, ".dat") != 0)
             continue;
 
-        char *id = (char *) AGENTRT_MALLOC(name_len - 3);
+        char *id = (char *) AIRY_MALLOC(name_len - 3);
         if (!id)
         {
-            LOG_WARN("agentrt_layer1_raw_list_ids: failed to allocate id string (name=%s)", name);
+            LOG_WARN("airy_mr_l1_list_ids: failed to allocate id string (name=%s)", name);
             continue;
         }
-        AGENTRT_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
+        AIRY_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
         if (!is_path_component_safe(id))
         {
-            AGENTRT_FREE(id);
+            AIRY_FREE(id);
             continue;
         }
 
         if (count >= capacity)
         {
             capacity *= 2;
-            char **new_ids = (char **) AGENTRT_REALLOC(ids, capacity * sizeof(char *));
+            char **new_ids = (char **) AIRY_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
-                LOG_WARN("agentrt_layer1_raw_list_ids: realloc failed (capacity=%zu)", capacity);
-                AGENTRT_FREE(id);
+                LOG_WARN("airy_mr_l1_list_ids: realloc failed (capacity=%zu)", capacity);
+                AIRY_FREE(id);
                 break;
             }
             ids = new_ids;
@@ -604,7 +604,7 @@ agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***ou
     WIN32_FIND_DATAA find_data;
     HANDLE           hFind = FindFirstFileA(pattern, &find_data);
     if (hFind == INVALID_HANDLE_VALUE)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
     size_t capacity = 32;
     size_t count    = 0;
@@ -618,29 +618,29 @@ agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***ou
         if (name_len < 5)
             continue;
 
-        char *id = (char *) AGENTRT_MALLOC(name_len - 3);
+        char *id = (char *) AIRY_MALLOC(name_len - 3);
         if (!id)
         {
-            LOG_WARN("agentrt_layer1_raw_list_ids: failed to allocate id string (name=%s)", name);
+            LOG_WARN("airy_mr_l1_list_ids: failed to allocate id string (name=%s)", name);
             continue;
         }
-        AGENTRT_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
+        AIRY_MEMCPY_SAFE(id, name, name_len - 4, name_len - 3);
         id[name_len - 4] = '\0';
 
         if (!is_path_component_safe(id))
         {
-            AGENTRT_FREE(id);
+            AIRY_FREE(id);
             continue;
         }
 
         if (count >= capacity)
         {
             capacity *= 2;
-            char **new_ids = (char **) AGENTRT_REALLOC(ids, capacity * sizeof(char *));
+            char **new_ids = (char **) AIRY_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
-                LOG_WARN("agentrt_layer1_raw_list_ids: realloc failed (capacity=%zu)", capacity);
-                AGENTRT_FREE(id);
+                LOG_WARN("airy_mr_l1_list_ids: realloc failed (capacity=%zu)", capacity);
+                AIRY_FREE(id);
                 break;
             }
             ids = new_ids;
@@ -653,18 +653,18 @@ agentrt_error_t agentrt_layer1_raw_list_ids(agentrt_layer1_raw_t *l1, char ***ou
     *out_count = count;
 #endif
 
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_layer1_raw_flush(agentrt_layer1_raw_t *l1, uint32_t timeout_ms)
+airy_err_t airy_mr_l1_flush(airy_mr_l1_t *l1, uint32_t timeout_ms)
 {
     if (!l1)
     {
-        LOG_ERROR("agentrt_layer1_raw_flush: l1 is NULL");
-        return AGENTRT_EINVAL;
+        LOG_ERROR("airy_mr_l1_flush: l1 is NULL");
+        return AIRY_EINVAL;
     }
 
-    agentrt_mutex_lock(&l1->inner->mutex);
+    airy_mr_mutex_lock(&l1->inner->mutex);
 
     if (l1->inner->queue)
     {
@@ -672,40 +672,40 @@ agentrt_error_t agentrt_layer1_raw_flush(agentrt_layer1_raw_t *l1, uint32_t time
         uint64_t       deadline = 0;
         if (timeout_ms > 0)
         {
-            deadline = agentrt_time_ms() + timeout_ms;
+            deadline = airy_time_ms() + timeout_ms;
         }
 
         while (q->count > 0)
         {
             if (timeout_ms > 0)
             {
-                uint64_t now = agentrt_time_ms();
+                uint64_t now = airy_time_ms();
                 if (now >= deadline)
                 {
-                    LOG_WARN("agentrt_layer1_raw_flush: timed out (timeout_ms=%u, remaining=%zu)", timeout_ms, q->count);
-                    agentrt_mutex_unlock(&l1->inner->mutex);
-                    return AGENTRT_ETIMEDOUT;
+                    LOG_WARN("airy_mr_l1_flush: timed out (timeout_ms=%u, remaining=%zu)", timeout_ms, q->count);
+                    airy_mr_mutex_unlock(&l1->inner->mutex);
+                    return AIRY_ETIMEDOUT;
                 }
             }
-            agentrt_mutex_unlock(&l1->inner->mutex);
+            airy_mr_mutex_unlock(&l1->inner->mutex);
             struct timespec wait_ts = {.tv_sec = 0, .tv_nsec = 10000000L};
             nanosleep(&wait_ts, NULL);
-            agentrt_mutex_lock(&l1->inner->mutex);
+            airy_mr_mutex_lock(&l1->inner->mutex);
         }
     }
 
-    agentrt_mutex_unlock(&l1->inner->mutex);
-    return AGENTRT_SUCCESS;
+    airy_mr_mutex_unlock(&l1->inner->mutex);
+    return AIRY_SUCCESS;
 }
 
-void agentrt_free_string_array(char **arr, size_t count)
+void airy_mr_free_string_array(char **arr, size_t count)
 {
     if (!arr)
         return;
     for (size_t i = 0; i < count; i++)
     {
         if (arr[i])
-            AGENTRT_FREE(arr[i]);
+            AIRY_FREE(arr[i]);
     }
-    AGENTRT_FREE(arr);
+    AIRY_FREE(arr);
 }

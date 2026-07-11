@@ -10,7 +10,7 @@
 #include "../include/layer2_feature.h"
 #include "../include/license.h"
 #include "../include/retrieval.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stdlib.h>
 
@@ -21,32 +21,32 @@
 #include <math.h>
 #include <string.h>
 
-struct agentrt_attractor_network
+struct airy_mr_attractor_network
 {
-    agentrt_layer2_feature_t  *layer2;  /**< 特征层，用于获取向量 */
-    agentrt_retrieval_config_t manager; /**< 配置 */
-    agentrt_mutex_t           *lock;    /**< 线程锁 */
+    airy_mr_l2_t  *layer2;  /**< 特征层，用于获取向量 */
+    airy_mr_retrieval_config_t manager; /**< 配置 */
+    airy_mr_mutex_t           *lock;    /**< 线程锁 */
 };
 
-agentrt_error_t agentrt_attractor_network_create(agentrt_layer2_feature_t         *layer2,
-                                                 const agentrt_retrieval_config_t *manager,
-                                                 agentrt_attractor_network_t     **out_net)
+airy_err_t airy_mr_attractor_create(airy_mr_l2_t         *layer2,
+                                                 const airy_mr_retrieval_config_t *manager,
+                                                 airy_mr_attractor_t     **out_net)
 {
     if (!layer2 || !out_net)
     {
-        AGENTRT_LOG_ERROR("agentrt_attractor_network_create: invalid parameters, layer2=%p out_net=%p",
+        AIRY_LOG_ERROR("airy_mr_attractor_create: invalid parameters, layer2=%p out_net=%p",
                           (const void *)layer2, (const void *)out_net);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_ATTRACTOR))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_ATTRACTOR))
+        return AIRY_ELICENSE;
 
-    agentrt_attractor_network_t *net =
-        (agentrt_attractor_network_t *) AGENTRT_CALLOC(1, sizeof(agentrt_attractor_network_t));
+    airy_mr_attractor_t *net =
+        (airy_mr_attractor_t *) AIRY_CALLOC(1, sizeof(airy_mr_attractor_t));
     if (!net)
     {
-        AGENTRT_LOG_ERROR("Failed to allocate attractor network");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("Failed to allocate attractor network");
+        return AIRY_ENOMEM;
     }
 
     net->layer2 = layer2;
@@ -60,25 +60,25 @@ agentrt_error_t agentrt_attractor_network_create(agentrt_layer2_feature_t       
         net->manager.tolerance      = 1e-6f;
         net->manager.beta           = 1.0f;
     }
-    net->lock = agentrt_mutex_create();
+    net->lock = airy_mr_mutex_create();
     if (!net->lock)
     {
-        AGENTRT_LOG_ERROR("agentrt_attractor_network_create: failed to create mutex");
-        AGENTRT_FREE(net);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_attractor_create: failed to create mutex");
+        AIRY_FREE(net);
+        return AIRY_ENOMEM;
     }
 
     *out_net = net;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_attractor_network_destroy(agentrt_attractor_network_t *net)
+void airy_mr_attractor_destroy(airy_mr_attractor_t *net)
 {
     if (!net)
         return;
     if (net->lock)
-        agentrt_mutex_free(net->lock);
-    AGENTRT_FREE(net);
+        airy_mr_mutex_free(net->lock);
+    AIRY_FREE(net);
 }
 
 /**
@@ -92,16 +92,16 @@ void agentrt_attractor_network_destroy(agentrt_attractor_network_t *net)
  *
  * 优势: 存储容量从 O(d) 提升至 O(exp(d))，可存储指数级模式
  */
-static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
+static airy_err_t attractor_iterate(airy_mr_attractor_t *net,
                                          const float                 *query_vector,
                                          const char                 **candidate_ids,
                                          size_t                       candidate_count,
                                          char                       **best_id,
                                          float                       *best_confidence)
 {
-    agentrt_error_t           err       = AGENTRT_SUCCESS;
+    airy_err_t           err       = AIRY_SUCCESS;
     size_t                    dim       = 0;
-    agentrt_feature_vector_t *first_vec = NULL;
+    airy_mr_feature_t *first_vec = NULL;
     float                    *patterns  = NULL;
     float                    *state     = NULL;
     float                    *new_state = NULL;
@@ -112,44 +112,44 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
     {
         *best_id         = NULL;
         *best_confidence = 0.0f;
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
     }
 
     /* 获取维度 */
-    err = agentrt_layer2_feature_get_vector(net->layer2, candidate_ids[0], &first_vec);
-    if (err != AGENTRT_SUCCESS)
+    err = airy_mr_l2_get_vector(net->layer2, candidate_ids[0], &first_vec);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("Failed to get vector for %s", candidate_ids[0]);
+        AIRY_LOG_ERROR("Failed to get vector for %s", candidate_ids[0]);
         goto cleanup;
     }
     dim = first_vec->dim;
-    agentrt_feature_vector_free(first_vec);
+    airy_mr_feature_free(first_vec);
     first_vec = NULL;
 
     /* 构建候选向量矩阵 (L2归一化)
      * FIX S28: 将 candidate_count * dim 拆分为两个参数传入，避免
      * 在 SAFE_MALLOC_ARRAY 宏外部发生乘法溢出。
-     * SAFE_MALLOC_ARRAY 内部通过 agentrt_malloc_array 进行溢出保护。 */
+     * SAFE_MALLOC_ARRAY 内部通过 airy_mr_malloc_array 进行溢出保护。 */
     patterns = NULL;
     SAFE_MALLOC_ARRAY(patterns, candidate_count, dim * sizeof(float));
     if (!patterns)
     {
-        AGENTRT_LOG_ERROR("attractor_iterate: failed to allocate patterns, candidate_count=%zu dim=%zu",
+        AIRY_LOG_ERROR("attractor_iterate: failed to allocate patterns, candidate_count=%zu dim=%zu",
                           candidate_count, dim);
-        err = AGENTRT_ENOMEM;
+        err = AIRY_ENOMEM;
         goto cleanup;
     }
 
     for (size_t i = 0; i < candidate_count; i++)
     {
-        agentrt_feature_vector_t *vec = NULL;
-        err = agentrt_layer2_feature_get_vector(net->layer2, candidate_ids[i], &vec);
-        if (err != AGENTRT_SUCCESS)
+        airy_mr_feature_t *vec = NULL;
+        err = airy_mr_l2_get_vector(net->layer2, candidate_ids[i], &vec);
+        if (err != AIRY_SUCCESS)
             goto cleanup;
         if (vec->dim != dim)
         {
-            agentrt_feature_vector_free(vec);
-            err = AGENTRT_EINVAL;
+            airy_mr_feature_free(vec);
+            err = AIRY_EINVAL;
             goto cleanup;
         }
         float norm = 0.0f;
@@ -163,9 +163,9 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
         }
         else
         {
-            AGENTRT_MEMSET(patterns + i * dim, 0, dim * sizeof(float));
+            AIRY_MEMSET(patterns + i * dim, 0, dim * sizeof(float));
         }
-        agentrt_feature_vector_free(vec);
+        airy_mr_feature_free(vec);
     }
 
     /* 初始状态 = 查询向量 (L2归一化) */
@@ -173,8 +173,8 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
     SAFE_MALLOC_ARRAY(state, dim, sizeof(float));
     if (!state)
     {
-        AGENTRT_LOG_ERROR("attractor_iterate: failed to allocate state, dim=%zu", dim);
-        err = AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("attractor_iterate: failed to allocate state, dim=%zu", dim);
+        err = AIRY_ENOMEM;
         goto cleanup;
     }
     float q_norm = 0.0f;
@@ -188,7 +188,7 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
     }
     else
     {
-        AGENTRT_MEMSET(state, 0, dim * sizeof(float));
+        AIRY_MEMSET(state, 0, dim * sizeof(float));
     }
 
     /* 临时数组 */
@@ -201,9 +201,9 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
     SAFE_MALLOC_ARRAY(attn_wts, candidate_count, sizeof(float));
     if (!new_state || !dot_prods || !attn_wts)
     {
-        AGENTRT_LOG_ERROR("attractor_iterate: failed to allocate temp arrays, dim=%zu candidate_count=%zu",
+        AIRY_LOG_ERROR("attractor_iterate: failed to allocate temp arrays, dim=%zu candidate_count=%zu",
                           dim, candidate_count);
-        err = AGENTRT_ENOMEM;
+        err = AIRY_ENOMEM;
         goto cleanup;
     }
 
@@ -242,7 +242,7 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
             attn_wts[i] *= inv_sum;
 
         /* Step 3: 状态更新 x(t+1) = sum_i attn[i] * xi_i */
-        AGENTRT_MEMSET(new_state, 0, dim * sizeof(float));
+        AIRY_MEMSET(new_state, 0, dim * sizeof(float));
         for (size_t i = 0; i < candidate_count; i++)
         {
             const float *pat = patterns + i * dim;
@@ -317,7 +317,7 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
                     new_state[j] = mixin_ratio * normalized + (1.0f - mixin_ratio) * new_state[j];
                 }
 
-                AGENTRT_LOG_DEBUG("Hopfield: ||x_raw||=%.4f energy_delta≈%.4f mixin=%.2f",
+                AIRY_LOG_DEBUG("Hopfield: ||x_raw||=%.4f energy_delta≈%.4f mixin=%.2f",
                                   (double)ns_norm,
                                   (double)(0.5f * (1.0f - ns_norm_sq)),
                                   (double)mixin_ratio);
@@ -342,13 +342,13 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
         }
         if (prev_attn)
         {
-            AGENTRT_MEMCPY_SAFE(prev_attn, attn_wts, candidate_count * sizeof(float), candidate_count * sizeof(float));
+            AIRY_MEMCPY_SAFE(prev_attn, attn_wts, candidate_count * sizeof(float), candidate_count * sizeof(float));
         }
-        AGENTRT_MEMCPY_SAFE(state, new_state, dim * sizeof(float), dim * sizeof(float));
+        AIRY_MEMCPY_SAFE(state, new_state, dim * sizeof(float), dim * sizeof(float));
         if (state_diff < net->manager.tolerance && attn_diff < attention_tol)
             break;
     }
-    AGENTRT_FREE(prev_attn);
+    AIRY_FREE(prev_attn);
     prev_attn = NULL;
 
     /* 找到与最终状态最接近的候选模式，并计算归一化置信度 */
@@ -369,7 +369,7 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
 
     if (best_idx >= 0)
     {
-        *best_id = AGENTRT_STRDUP(candidate_ids[best_idx]);
+        *best_id = AIRY_STRDUP(candidate_ids[best_idx]);
         /* O1: 归一化置信度到 [0,1]
          * 余弦相似度 ∈ [-1, 1], 线性映射: conf = (sim + 1) / 2 */
         *best_confidence = (best_sim + 1.0f) * 0.5f;
@@ -380,24 +380,24 @@ static agentrt_error_t attractor_iterate(agentrt_attractor_network_t *net,
         *best_confidence = 0.0f;
     }
 
-    AGENTRT_FREE(patterns);
-    AGENTRT_FREE(state);
-    AGENTRT_FREE(new_state);
-    AGENTRT_FREE(dot_prods);
-    AGENTRT_FREE(attn_wts);
-    return AGENTRT_SUCCESS;
+    AIRY_FREE(patterns);
+    AIRY_FREE(state);
+    AIRY_FREE(new_state);
+    AIRY_FREE(dot_prods);
+    AIRY_FREE(attn_wts);
+    return AIRY_SUCCESS;
 
 cleanup:
-    AGENTRT_FREE(prev_attn);
-    AGENTRT_FREE(patterns);
-    AGENTRT_FREE(state);
-    AGENTRT_FREE(new_state);
-    AGENTRT_FREE(dot_prods);
-    AGENTRT_FREE(attn_wts);
-    return AGENTRT_ENOMEM;
+    AIRY_FREE(prev_attn);
+    AIRY_FREE(patterns);
+    AIRY_FREE(state);
+    AIRY_FREE(new_state);
+    AIRY_FREE(dot_prods);
+    AIRY_FREE(attn_wts);
+    return AIRY_ENOMEM;
 }
 
-agentrt_error_t agentrt_attractor_network_retrieve(agentrt_attractor_network_t *net,
+airy_err_t airy_mr_attractor_retrieve(airy_mr_attractor_t *net,
                                                    const float                 *query_vector,
                                                    const char                 **candidate_ids,
                                                    size_t                       candidate_count,
@@ -406,18 +406,18 @@ agentrt_error_t agentrt_attractor_network_retrieve(agentrt_attractor_network_t *
 {
     if (!net || !query_vector || !out_best_id || !out_confidence)
     {
-        AGENTRT_LOG_ERROR("agentrt_attractor_network_retrieve: invalid parameters, net=%p query_vector=%p out_best_id=%p out_confidence=%p",
+        AIRY_LOG_ERROR("airy_mr_attractor_retrieve: invalid parameters, net=%p query_vector=%p out_best_id=%p out_confidence=%p",
                           (const void *)net, (const void *)query_vector,
                           (void *)out_best_id, (void *)out_confidence);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_ATTRACTOR))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_ATTRACTOR))
+        return AIRY_ELICENSE;
 
     /* FIX S28: 加锁保护检索操作的线程安全性 */
-    agentrt_mutex_lock(net->lock);
-    agentrt_error_t err = attractor_iterate(
+    airy_mr_mutex_lock(net->lock);
+    airy_err_t err = attractor_iterate(
         net, query_vector, candidate_ids, candidate_count, out_best_id, out_confidence);
-    agentrt_mutex_unlock(net->lock);
+    airy_mr_mutex_unlock(net->lock);
     return err;
 }

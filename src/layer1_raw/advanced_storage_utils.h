@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_ADVANCED_STORAGE_UTILS_H
-#define AGENTRT_ADVANCED_STORAGE_UTILS_H
+#ifndef AIRY_ADVANCED_STORAGE_UTILS_H
+#define AIRY_ADVANCED_STORAGE_UTILS_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -40,9 +40,9 @@ typedef enum
  * @param data 输入数据
  * @param data_len 数据长度
  * @param out_hash 输出哈希（需要调用者释放）
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t advanced_storage_generate_hash(const void *data, size_t data_len, char **out_hash);
+airy_err_t advanced_storage_generate_hash(const void *data, size_t data_len, char **out_hash);
 
 /**
  * @brief 验证数据完整性
@@ -61,9 +61,9 @@ int advanced_storage_verify_hash(const void *data, size_t data_len, const char *
  * @param level 压缩级别
  * @param out_compressed 输出压缩数据（需要调用者释放）
  * @param out_compressed_len 输出压缩后长度
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t advanced_storage_compress(const void             *data,
+airy_err_t advanced_storage_compress(const void             *data,
                                           size_t                  data_len,
                                           compression_algorithm_t algorithm,
                                           int                     level,
@@ -78,9 +78,9 @@ agentrt_error_t advanced_storage_compress(const void             *data,
  * @param original_len 原始长度（如果已知）
  * @param out_data 输出解压数据（需要调用者释放）
  * @param out_data_len 输出解压后长度
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t advanced_storage_decompress(const void             *compressed_data,
+airy_err_t advanced_storage_decompress(const void             *compressed_data,
                                             size_t                  compressed_len,
                                             compression_algorithm_t algorithm,
                                             size_t                  original_len,
@@ -100,9 +100,9 @@ agentrt_error_t advanced_storage_decompress(const void             *compressed_d
  * @param out_ciphertext_len 输出密文长度
  * @param out_tag 输出认证标签（需要调用者释放）
  * @param out_tag_len 输出标签长度
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t advanced_storage_encrypt(const void            *plaintext,
+airy_err_t advanced_storage_encrypt(const void            *plaintext,
                                          size_t                 plaintext_len,
                                          encryption_algorithm_t algorithm,
                                          const uint8_t         *key,
@@ -127,9 +127,9 @@ agentrt_error_t advanced_storage_encrypt(const void            *plaintext,
  * @param tag_len 标签长度
  * @param out_plaintext 输出明文（需要调用者释放）
  * @param out_plaintext_len 输出明文长度
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t advanced_storage_decrypt(const void            *ciphertext,
+airy_err_t advanced_storage_decrypt(const void            *ciphertext,
                                          size_t                 ciphertext_len,
                                          encryption_algorithm_t algorithm,
                                          const uint8_t         *key,
@@ -141,4 +141,4 @@ agentrt_error_t advanced_storage_decrypt(const void            *ciphertext,
                                          void                 **out_plaintext,
                                          size_t                *out_plaintext_len);
 
-#endif /* AGENTRT_ADVANCED_STORAGE_UTILS_H */
+#endif /* AIRY_ADVANCED_STORAGE_UTILS_H */

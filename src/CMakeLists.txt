@@ -131,11 +131,11 @@ if(NOT TARGET agentrt_atoms)
         logging_stub.c
     )
     target_sources(agentrt_memoryrovol PRIVATE ${AGENTRT_PLATFORM_SOURCES})
-    if(AGENTRT_COMPLIANCE_STRICT)
+    if(AIRY_COMPLIANCE_STRICT)
         set_source_files_properties(
             ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
             ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
-            PROPERTIES COMPILE_DEFINITIONS "AGENTRT_COMPLIANCE_IMPL"
+            PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
         )
     endif()
     # 对平台源文件放宽编译警告（第三方代码）

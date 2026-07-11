@@ -7,7 +7,7 @@
 #include "../include/layer1_raw.h"
 #include "../include/license.h"
 #include "../include/retrieval.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stdlib.h>
 
@@ -17,13 +17,13 @@
 
 #include <string.h>
 
-struct agentrt_token_counter
+struct airy_mr_token_counter
 {
     void *impl;
 };
-typedef struct agentrt_token_counter agentrt_token_counter_t;
+typedef struct airy_mr_token_counter airy_mr_token_t;
 
-static size_t agentrt_token_counter_count(void *counter __attribute__((unused)), const char *text)
+static size_t airy_mr_token_count(void *counter __attribute__((unused)), const char *text)
 {
     if (!text)
         return 0;
@@ -57,73 +57,73 @@ typedef struct mount_entry
     struct mount_entry *prev;  /**< O9: 双向链表前驱指针，支持 O(1) 尾部删除 */
 } mount_entry_t;
 
-struct agentrt_mounter
+struct airy_mr_mounter
 {
-    agentrt_layer1_raw_t *layer1;        /**< 原始层，用于读取内容 */
+    airy_mr_l1_t *layer1;        /**< 原始层，用于读取内容 */
     void                 *token_counter; /**< token 计数器（opaque handle）*/
     size_t                token_limit;   /**< 最大允许 token 数 */
     mount_entry_t        *mounted;       /**< 已挂载的记忆链表（头=最新） */
     mount_entry_t        *tail;          /**< O9: 链表尾指针（最旧=LRU候选项） */
-    agentrt_mutex_t      *lock;
+    airy_mr_mutex_t      *lock;
 };
-typedef struct agentrt_mounter agentrt_mounter_t;
+typedef struct airy_mr_mounter airy_mr_mounter_t;
 
-agentrt_error_t agentrt_mounter_create(agentrt_layer1_raw_t *layer1,
+airy_err_t airy_mr_mounter_create(airy_mr_l1_t *layer1,
                                        void                 *token_counter,
                                        size_t                token_limit,
-                                       agentrt_mounter_t   **out_mounter)
+                                       airy_mr_mounter_t   **out_mounter)
 {
 
     if (!layer1 || !token_counter || token_limit == 0 || !out_mounter)
     {
-        AGENTRT_LOG_ERROR("Invalid parameters to mounter_create");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("Invalid parameters to mounter_create");
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
+        return AIRY_ELICENSE;
 
-    agentrt_mounter_t *m = (agentrt_mounter_t *) AGENTRT_CALLOC(1, sizeof(agentrt_mounter_t));
+    airy_mr_mounter_t *m = (airy_mr_mounter_t *) AIRY_CALLOC(1, sizeof(airy_mr_mounter_t));
     if (!m)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_create: failed to allocate mounter");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_mounter_create: failed to allocate mounter");
+        return AIRY_ENOMEM;
     }
 
     m->layer1        = layer1;
     m->token_counter = token_counter;
     m->token_limit   = token_limit;
-    m->lock          = agentrt_mutex_create();
+    m->lock          = airy_mr_mutex_create();
     if (!m->lock)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_create: failed to create mutex");
-        AGENTRT_FREE(m);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_mounter_create: failed to create mutex");
+        AIRY_FREE(m);
+        return AIRY_ENOMEM;
     }
 
     *out_mounter = m;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_mounter_destroy(agentrt_mounter_t *mounter)
+void airy_mr_mounter_destroy(airy_mr_mounter_t *mounter)
 {
     if (!mounter)
         return;
-    agentrt_mutex_lock(mounter->lock);
+    airy_mr_mutex_lock(mounter->lock);
     mount_entry_t *e = mounter->mounted;
     while (e)
     {
         mount_entry_t *next = e->next;
-        AGENTRT_FREE(e->record_id);
-        AGENTRT_FREE(e->content);
-        AGENTRT_FREE(e);
+        AIRY_FREE(e->record_id);
+        AIRY_FREE(e->content);
+        AIRY_FREE(e);
         e = next;
     }
-    agentrt_mutex_unlock(mounter->lock);
-    agentrt_mutex_free(mounter->lock);
-    AGENTRT_FREE(mounter);
+    airy_mr_mutex_unlock(mounter->lock);
+    airy_mr_mutex_free(mounter->lock);
+    AIRY_FREE(mounter);
 }
 
-agentrt_error_t agentrt_mounter_mount(agentrt_mounter_t *mounter,
+airy_err_t airy_mr_mounter_mount(airy_mr_mounter_t *mounter,
                                       const char        *record_id,
                                       const char        *context,
                                       char             **out_content)
@@ -132,20 +132,20 @@ agentrt_error_t agentrt_mounter_mount(agentrt_mounter_t *mounter,
     (void)context;
     if (!mounter || !record_id || !out_content)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_mount: invalid parameters, mounter=%p record_id=%p out_content=%p",
+        AIRY_LOG_ERROR("airy_mr_mounter_mount: invalid parameters, mounter=%p record_id=%p out_content=%p",
                           (const void *)mounter, (const void *)record_id, (void *)out_content);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
+        return AIRY_ELICENSE;
 
     // 从原始层读取数据
     void           *data = NULL;
     size_t          len  = 0;
-    agentrt_error_t err  = agentrt_layer1_raw_read(mounter->layer1, record_id, &data, &len);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err  = airy_mr_l1_read(mounter->layer1, record_id, &data, &len);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_mount: failed to read raw data for %s, err=%d", record_id, err);
+        AIRY_LOG_ERROR("airy_mr_mounter_mount: failed to read raw data for %s, err=%d", record_id, err);
         return err;
     }
 
@@ -153,32 +153,32 @@ agentrt_error_t agentrt_mounter_mount(agentrt_mounter_t *mounter,
     char *text = (char *) data;
     if (len == 0)
     {
-        *out_content = AGENTRT_STRDUP("");
-        AGENTRT_FREE(data);
-        return AGENTRT_SUCCESS;
+        *out_content = AIRY_STRDUP("");
+        AIRY_FREE(data);
+        return AIRY_SUCCESS;
     }
     if (text[len - 1] != '\0')
     {
-        char *new_text = (char *) AGENTRT_MALLOC(len + 1);
+        char *new_text = (char *) AIRY_MALLOC(len + 1);
         if (!new_text)
         {
-            AGENTRT_LOG_ERROR("agentrt_mounter_mount: failed to allocate new_text, len=%zu", len);
-            AGENTRT_FREE(data);
-            return AGENTRT_ENOMEM;
+            AIRY_LOG_ERROR("airy_mr_mounter_mount: failed to allocate new_text, len=%zu", len);
+            AIRY_FREE(data);
+            return AIRY_ENOMEM;
         }
-        AGENTRT_MEMCPY_SAFE(new_text, data, len, len + 1);
+        AIRY_MEMCPY_SAFE(new_text, data, len, len + 1);
         new_text[len] = '\0';
-        AGENTRT_FREE(data);
+        AIRY_FREE(data);
         data = NULL;
         text = new_text;
     }
 
     // 计算 token �?
-    size_t tokens = agentrt_token_counter_count(mounter->token_counter, text);
+    size_t tokens = airy_mr_token_count(mounter->token_counter, text);
 
     // 检查是否超过限�?
     size_t current_tokens = 0;
-    agentrt_mutex_lock(mounter->lock);
+    airy_mr_mutex_lock(mounter->lock);
     mount_entry_t *e = mounter->mounted;
     while (e)
     {
@@ -207,33 +207,33 @@ agentrt_error_t agentrt_mounter_mount(agentrt_mounter_t *mounter,
             mounter->mounted = NULL;
             mounter->tail    = NULL;
         }
-        AGENTRT_FREE(lru->record_id);
-        AGENTRT_FREE(lru->content);
-        AGENTRT_FREE(lru);
+        AIRY_FREE(lru->record_id);
+        AIRY_FREE(lru->content);
+        AIRY_FREE(lru);
     }
 
     if (current_tokens + tokens > mounter->token_limit)
     {
         /* 即使淘汰所有条目后仍超过限制（单个条目太大） */
-        agentrt_mutex_unlock(mounter->lock);
-        AGENTRT_FREE(text);
-        AGENTRT_LOG_WARN("agentrt_mounter_mount: entry too large (%zu tokens) for token limit (%zu)", tokens, mounter->token_limit);
-        return AGENTRT_ERESOURCE;
+        airy_mr_mutex_unlock(mounter->lock);
+        AIRY_FREE(text);
+        AIRY_LOG_WARN("airy_mr_mounter_mount: entry too large (%zu tokens) for token limit (%zu)", tokens, mounter->token_limit);
+        return AIRY_ERESOURCE;
     }
 
     // 添加到挂载链?
-    mount_entry_t *entry = (mount_entry_t *) AGENTRT_MALLOC(sizeof(mount_entry_t));
+    mount_entry_t *entry = (mount_entry_t *) AIRY_MALLOC(sizeof(mount_entry_t));
     if (!entry)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_mount: failed to allocate mount entry");
-        agentrt_mutex_unlock(mounter->lock);
-        AGENTRT_FREE(text);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_mounter_mount: failed to allocate mount entry");
+        airy_mr_mutex_unlock(mounter->lock);
+        AIRY_FREE(text);
+        return AIRY_ENOMEM;
     }
-    entry->record_id   = AGENTRT_STRDUP(record_id);
+    entry->record_id   = AIRY_STRDUP(record_id);
     entry->content     = text; // 转移所有权
     entry->token_count = tokens;
-    entry->last_access = agentrt_time_monotonic_ns();
+    entry->last_access = airy_time_monotonic_ns();
     /* O9: 双向链表，插入头部 */
     entry->next        = mounter->mounted;
     entry->prev        = NULL;
@@ -242,25 +242,25 @@ agentrt_error_t agentrt_mounter_mount(agentrt_mounter_t *mounter,
     mounter->mounted   = entry;
     if (!mounter->tail)
         mounter->tail = entry; /* 第一个节点，同时是尾 */
-    agentrt_mutex_unlock(mounter->lock);
+    airy_mr_mutex_unlock(mounter->lock);
 
-    *out_content = AGENTRT_STRDUP(entry->content);
-    return AGENTRT_SUCCESS;
+    *out_content = AIRY_STRDUP(entry->content);
+    return AIRY_SUCCESS;
 }
 
-agentrt_error_t agentrt_mounter_unmount(agentrt_mounter_t *mounter, const char *record_id)
+airy_err_t airy_mr_mounter_unmount(airy_mr_mounter_t *mounter, const char *record_id)
 {
 
     if (!mounter || !record_id)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_unmount: invalid parameters, mounter=%p record_id=%p",
+        AIRY_LOG_ERROR("airy_mr_mounter_unmount: invalid parameters, mounter=%p record_id=%p",
                           (const void *)mounter, (const void *)record_id);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
+        return AIRY_ELICENSE;
 
-    agentrt_mutex_lock(mounter->lock);
+    airy_mr_mutex_lock(mounter->lock);
     /* O9: 双向链表 O(1) 移除 */
     mount_entry_t *e = mounter->mounted;
     while (e)
@@ -277,31 +277,31 @@ agentrt_error_t agentrt_mounter_unmount(agentrt_mounter_t *mounter, const char *
                 e->next->prev = e->prev;
             else
                 mounter->tail = e->prev;
-            AGENTRT_FREE(e->record_id);
-            AGENTRT_FREE(e->content);
-            AGENTRT_FREE(e);
-            agentrt_mutex_unlock(mounter->lock);
-            return AGENTRT_SUCCESS;
+            AIRY_FREE(e->record_id);
+            AIRY_FREE(e->content);
+            AIRY_FREE(e);
+            airy_mr_mutex_unlock(mounter->lock);
+            return AIRY_SUCCESS;
         }
         e = e->next;
     }
-    agentrt_mutex_unlock(mounter->lock);
-    return AGENTRT_ENOENT;
+    airy_mr_mutex_unlock(mounter->lock);
+    return AIRY_ENOENT;
 }
 
-agentrt_error_t agentrt_mounter_list(agentrt_mounter_t *mounter, char ***out_ids, size_t *out_count)
+airy_err_t airy_mr_mounter_list(airy_mr_mounter_t *mounter, char ***out_ids, size_t *out_count)
 {
 
     if (!mounter || !out_ids || !out_count)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_list: invalid parameters, mounter=%p out_ids=%p out_count=%p",
+        AIRY_LOG_ERROR("airy_mr_mounter_list: invalid parameters, mounter=%p out_ids=%p out_count=%p",
                           (const void *)mounter, (void *)out_ids, (void *)out_count);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L3_STRUCTURE))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
+        return AIRY_ELICENSE;
 
-    agentrt_mutex_lock(mounter->lock);
+    airy_mr_mutex_lock(mounter->lock);
     size_t         count = 0;
     mount_entry_t *e     = mounter->mounted;
     while (e)
@@ -312,36 +312,36 @@ agentrt_error_t agentrt_mounter_list(agentrt_mounter_t *mounter, char ***out_ids
 
     if (count > SIZE_MAX / sizeof(char *))
     {
-        agentrt_mutex_unlock(mounter->lock);
-        return AGENTRT_EOVERFLOW;
+        airy_mr_mutex_unlock(mounter->lock);
+        return AIRY_EOVERFLOW;
     }
-    char **ids = (char **) AGENTRT_MALLOC(count * sizeof(char *));
+    char **ids = (char **) AIRY_MALLOC(count * sizeof(char *));
     if (!ids)
     {
-        AGENTRT_LOG_ERROR("agentrt_mounter_list: failed to allocate ids, count=%zu", count);
-        agentrt_mutex_unlock(mounter->lock);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_mounter_list: failed to allocate ids, count=%zu", count);
+        airy_mr_mutex_unlock(mounter->lock);
+        return AIRY_ENOMEM;
     }
 
     size_t i = 0;
     e        = mounter->mounted;
     while (e)
     {
-        ids[i] = AGENTRT_STRDUP(e->record_id);
+        ids[i] = AIRY_STRDUP(e->record_id);
         if (!ids[i])
         {
             for (size_t j = 0; j < i; j++)
-                AGENTRT_FREE(ids[j]);
-            AGENTRT_FREE(ids);
-            agentrt_mutex_unlock(mounter->lock);
-            return AGENTRT_ENOMEM;
+                AIRY_FREE(ids[j]);
+            AIRY_FREE(ids);
+            airy_mr_mutex_unlock(mounter->lock);
+            return AIRY_ENOMEM;
         }
         i++;
         e = e->next;
     }
-    agentrt_mutex_unlock(mounter->lock);
+    airy_mr_mutex_unlock(mounter->lock);
 
     *out_ids   = ids;
     *out_count = count;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }

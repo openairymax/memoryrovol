@@ -4,7 +4,7 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "clustering.h"
 #include "layer4_internal.h"
 #include "license.h"
@@ -44,7 +44,7 @@
 #define DEFAULT_PERSISTENCE_THRESHOLD 0.1
 #define DEFAULT_MINING_INTERVAL 3600
 
-struct agentrt_layer4_pattern_config
+struct airy_mr_l4_config
 {
     int    auto_mining;
     int    mining_interval_sec;
@@ -54,26 +54,26 @@ struct agentrt_layer4_pattern_config
     char  *pattern_storage_path;
     char   data_source[128];
 };
-typedef struct agentrt_layer4_pattern_config agentrt_layer4_pattern_config_t;
+typedef struct airy_mr_l4_config airy_mr_l4_config_t;
 
-struct agentrt_layer4_pattern
+struct airy_mr_layer4_pattern
 {
-    agentrt_persistence_calculator_t *pers_calc;
-    agentrt_clustering_engine_t      *cluster_engine;
-    agentrt_rule_generator_t         *rule_gen;
-    agentrt_pattern_validator_t      *validator;
-    agentrt_mutex_t                  *lock;
-    agentrt_layer4_pattern_config_t   manager;
-    agentrt_thread_t                  auto_thread;
+    airy_mr_persistence_t *pers_calc;
+    airy_mr_clustering_t      *cluster_engine;
+    airy_mr_rule_gen_t         *rule_gen;
+    airy_mr_pattern_validator_t      *validator;
+    airy_mr_mutex_t                  *lock;
+    airy_mr_l4_config_t   manager;
+    airy_thread_t                  auto_thread;
     int                               auto_running;
     void                             *data_source_ctx;
-    agentrt_error_t (*get_vectors_func)(void *ctx, float **out_vectors, char ***out_ids, size_t *out_count);
-    agentrt_pattern_t **last_discovered_patterns;
+    airy_err_t (*get_vectors_func)(void *ctx, float **out_vectors, char ***out_ids, size_t *out_count);
+    airy_mr_pattern_t **last_discovered_patterns;
     size_t              last_discovered_count;
 };
-typedef struct agentrt_layer4_pattern agentrt_layer4_pattern_t;
+typedef struct airy_mr_layer4_pattern airy_mr_l4_t;
 
-static void agentrt_pattern_miner_stop_auto(agentrt_layer4_pattern_t *miner);
+static void airy_mr_pattern_miner_stop_auto(airy_mr_l4_t *miner);
 
 /* ==================== 内部辅助函数 ==================== */
 
@@ -92,15 +92,15 @@ static float *compute_distance_matrix(const float *vectors, size_t count, size_t
     if (count > SIZE_MAX / count)
         return NULL;
     size_t matrix_size = count * count;
-    float *dist = (float *) agentrt_malloc_array(matrix_size, sizeof(float));
+    float *dist = (float *) airy_mr_malloc_array(matrix_size, sizeof(float));
     if (!dist)
         return NULL;
 
     /* === A6 FIX: 先L2归一化所有向量 === */
-    float *normalized = (float *) agentrt_malloc_array(count * dim, sizeof(float));
+    float *normalized = (float *) airy_mr_malloc_array(count * dim, sizeof(float));
     if (!normalized)
     {
-        AGENTRT_FREE(dist);
+        AIRY_FREE(dist);
         return NULL;
     }
     for (size_t i = 0; i < count; i++)
@@ -119,7 +119,7 @@ static float *compute_distance_matrix(const float *vectors, size_t count, size_t
         }
         else
         {
-            AGENTRT_MEMSET(ni, 0, dim * sizeof(float));
+            AIRY_MEMSET(ni, 0, dim * sizeof(float));
         }
     }
 
@@ -140,29 +140,29 @@ static float *compute_distance_matrix(const float *vectors, size_t count, size_t
             dist[j * count + i] = d;
         }
     }
-    AGENTRT_FREE(normalized);
+    AIRY_FREE(normalized);
     return dist;
 }
 
 /**
  * @brief 执行持久同调计算
  */
-static agentrt_error_t compute_persistence(agentrt_layer4_pattern_t        *miner,
+static airy_err_t compute_persistence(airy_mr_l4_t        *miner,
                                            const float                     *distance_matrix,
                                            size_t                           count,
-                                           agentrt_persistence_feature_t ***out_features,
+                                           airy_mr_persistence_feature_t ***out_features,
                                            size_t                          *out_count)
 {
 
     if (!miner->pers_calc)
-        return AGENTRT_ENOTSUP;
-    return agentrt_persistence_calculator_compute(miner->pers_calc, distance_matrix, count, out_features, out_count);
+        return AIRY_ENOTSUP;
+    return airy_mr_persistence_compute(miner->pers_calc, distance_matrix, count, out_features, out_count);
 }
 
 /**
  * @brief 执行聚类
  */
-static agentrt_error_t perform_clustering(agentrt_layer4_pattern_t *miner,
+static airy_err_t perform_clustering(airy_mr_l4_t *miner,
                                           const float              *vectors,
                                           size_t                    count,
                                           int                     **out_labels,
@@ -171,34 +171,34 @@ static agentrt_error_t perform_clustering(agentrt_layer4_pattern_t *miner,
 {
 
     if (!miner->cluster_engine)
-        return AGENTRT_ENOTSUP;
-    return agentrt_clustering_engine_cluster(
+        return AIRY_ENOTSUP;
+    return airy_mr_clustering_cluster(
         miner->cluster_engine, vectors, count, out_labels, out_centroids, out_num_clusters);
 }
 
 /**
  * @brief 为每个聚类生成规�?
  */
-static agentrt_error_t generate_rules_for_clusters(agentrt_layer4_pattern_t *miner,
+static airy_err_t generate_rules_for_clusters(airy_mr_l4_t *miner,
                                                    const float              *vectors,
                                                    const char              **vector_ids,
                                                    size_t                    count,
                                                    const int                *labels,
                                                    int                       num_clusters,
-                                                   agentrt_pattern_t      ***out_patterns,
+                                                   airy_mr_pattern_t      ***out_patterns,
                                                    size_t                   *out_count)
 {
 
     if (!miner->rule_gen)
-        return AGENTRT_ENOTSUP;
+        return AIRY_ENOTSUP;
 
     size_t              dim         = MINER_DEFAULT_EMBEDDING_DIM;
     size_t              pattern_cap = 16;
     size_t              pattern_cnt = 0;
-    agentrt_pattern_t **patterns = NULL;
-    SAFE_MALLOC_ARRAY(patterns, pattern_cap, sizeof(agentrt_pattern_t *));
+    airy_mr_pattern_t **patterns = NULL;
+    SAFE_MALLOC_ARRAY(patterns, pattern_cap, sizeof(airy_mr_pattern_t *));
     if (!patterns)
-        return AGENTRT_ENOMEM;
+        return AIRY_ENOMEM;
 
     for (int c = 0; c < num_clusters; c++)
     {
@@ -218,19 +218,19 @@ static agentrt_error_t generate_rules_for_clusters(agentrt_layer4_pattern_t *min
         SAFE_MALLOC_ARRAY(cluster_vectors, cluster_size * dim, sizeof(float));
         SAFE_MALLOC_ARRAY(cluster_ids, cluster_size, sizeof(const char *));
         if (!cluster_vectors || !cluster_ids) {
-            if (cluster_vectors) AGENTRT_FREE(cluster_vectors);
-            if (cluster_ids) AGENTRT_FREE(cluster_ids);
+            if (cluster_vectors) AIRY_FREE(cluster_vectors);
+            if (cluster_ids) AIRY_FREE(cluster_ids);
             for (size_t k = 0; k < pattern_cnt; k++)
-                AGENTRT_FREE(patterns[k]);
-            AGENTRT_FREE(patterns);
-            return AGENTRT_ENOMEM;
+                AIRY_FREE(patterns[k]);
+            AIRY_FREE(patterns);
+            return AIRY_ENOMEM;
         }
         size_t idx = 0;
         for (size_t i = 0; i < count; i++)
         {
             if (labels[i] == c)
             {
-                AGENTRT_MEMCPY_SAFE(cluster_vectors + idx * dim, vectors + i * dim, dim * sizeof(float), dim * sizeof(float));
+                AIRY_MEMCPY_SAFE(cluster_vectors + idx * dim, vectors + i * dim, dim * sizeof(float), dim * sizeof(float));
                 cluster_ids[idx] = vector_ids[i];
                 idx++;
             }
@@ -238,12 +238,12 @@ static agentrt_error_t generate_rules_for_clusters(agentrt_layer4_pattern_t *min
 
         // 生成规则
         char           *rule_json = NULL;
-        agentrt_error_t err =
-            agentrt_rule_generator_from_cluster(miner->rule_gen, cluster_ids, cluster_size, &rule_json);
-        if (err == AGENTRT_SUCCESS && rule_json)
+        airy_err_t err =
+            airy_mr_rule_gen_from_cluster(miner->rule_gen, cluster_ids, cluster_size, &rule_json);
+        if (err == AIRY_SUCCESS && rule_json)
         {
             // 计算聚类中心（可用均值）
-            float *centroid = (float *) AGENTRT_CALLOC(dim, sizeof(float));
+            float *centroid = (float *) AIRY_CALLOC(dim, sizeof(float));
             if (centroid)
             {
                 for (size_t j = 0; j < cluster_size; j++)
@@ -273,64 +273,64 @@ static agentrt_error_t generate_rules_for_clusters(agentrt_layer4_pattern_t *min
             }
             if (!centroid)
             {
-                AGENTRT_FREE(rule_json);
-                AGENTRT_FREE(cluster_vectors);
-                AGENTRT_FREE(cluster_ids);
+                AIRY_FREE(rule_json);
+                AIRY_FREE(cluster_vectors);
+                AIRY_FREE(cluster_ids);
                 continue;
             }
-            agentrt_pattern_t *pat = agentrt_pattern_create("Auto-mined pattern", rule_json, 0.8f, centroid, dim);
+            airy_mr_pattern_t *pat = airy_mr_pattern_create("Auto-mined pattern", rule_json, 0.8f, centroid, dim);
             if (pat)
             {
                 if (pattern_cnt >= pattern_cap)
                 {
                     pattern_cap *= 2;
-                    agentrt_pattern_t **new_pats =
-                        (agentrt_pattern_t **) AGENTRT_REALLOC(patterns, pattern_cap * sizeof(agentrt_pattern_t *));
+                    airy_mr_pattern_t **new_pats =
+                        (airy_mr_pattern_t **) AIRY_REALLOC(patterns, pattern_cap * sizeof(airy_mr_pattern_t *));
                     if (!new_pats)
                     {
-                        agentrt_pattern_free(pat);
-                        AGENTRT_FREE(rule_json);
-                        AGENTRT_FREE(cluster_vectors);
-                        AGENTRT_FREE(cluster_ids);
-                        AGENTRT_FREE(centroid);
+                        airy_mr_pattern_free(pat);
+                        AIRY_FREE(rule_json);
+                        AIRY_FREE(cluster_vectors);
+                        AIRY_FREE(cluster_ids);
+                        AIRY_FREE(centroid);
                         continue;
                     }
                     patterns = new_pats;
                 }
                 patterns[pattern_cnt++] = pat;
             }
-            AGENTRT_FREE(rule_json);
+            AIRY_FREE(rule_json);
             if (centroid)
-                AGENTRT_FREE(centroid);
+                AIRY_FREE(centroid);
         }
-        AGENTRT_FREE(cluster_vectors);
-        AGENTRT_FREE(cluster_ids);
+        AIRY_FREE(cluster_vectors);
+        AIRY_FREE(cluster_ids);
     }
 
     *out_patterns = patterns;
     *out_count    = pattern_cnt;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 公共接口 ==================== */
 
-agentrt_error_t agentrt_pattern_miner_create(const agentrt_layer4_pattern_config_t *manager,
-                                             agentrt_layer4_pattern_t             **out_miner)
+airy_err_t airy_mr_pattern_miner_create(const airy_mr_l4_config_t *manager,
+                                             airy_mr_l4_t             **out_miner)
 {
 
-    if (!MR_LICENSE_CHECK(AGENTRT_FEATURE_L4_PATTERN))
-        return AGENTRT_ELICENSE;
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L4_PATTERN))
+        return AIRY_ELICENSE;
     if (!out_miner)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_miner_create: NULL output parameter");
-        return AGENTRT_EINVAL;
+        AIRY_LOG_ERROR("airy_mr_pattern_miner_create: NULL output parameter");
+        return AIRY_EINVAL;
     }
 
-    agentrt_layer4_pattern_t *miner = (agentrt_layer4_pattern_t *) AGENTRT_CALLOC(1, sizeof(agentrt_layer4_pattern_t));
+    airy_mr_l4_t *miner = (airy_mr_l4_t *) AIRY_CALLOC(1, sizeof(airy_mr_l4_t));
     if (!miner)
     {
-        AGENTRT_LOG_ERROR("Failed to allocate pattern miner");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("Failed to allocate pattern miner");
+        return AIRY_ENOMEM;
     }
 
     // 设置配置
@@ -347,112 +347,112 @@ agentrt_error_t agentrt_pattern_miner_create(const agentrt_layer4_pattern_config
     }
 
     // 创建子组�?
-    agentrt_error_t err;
+    airy_err_t err;
 
-    err = agentrt_persistence_calculator_create(NULL, &miner->pers_calc);
-    if (err != AGENTRT_SUCCESS)
+    err = airy_mr_persistence_create(NULL, &miner->pers_calc);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("Failed to create persistence calculator");
-        AGENTRT_FREE(miner);
+        AIRY_LOG_ERROR("Failed to create persistence calculator");
+        AIRY_FREE(miner);
         return err;
     }
 
-    err = agentrt_clustering_engine_create("hdbscan", "{\"min_cluster_size\":5}", &miner->cluster_engine);
-    if (err != AGENTRT_SUCCESS)
+    err = airy_mr_clustering_create("hdbscan", "{\"min_cluster_size\":5}", &miner->cluster_engine);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("Failed to create clustering engine");
-        agentrt_persistence_calculator_destroy(miner->pers_calc);
-        AGENTRT_FREE(miner);
+        AIRY_LOG_ERROR("Failed to create clustering engine");
+        airy_mr_persistence_destroy(miner->pers_calc);
+        AIRY_FREE(miner);
         return err;
     }
 
-    err = agentrt_rule_generator_create(NULL, &miner->rule_gen);
-    if (err != AGENTRT_SUCCESS)
+    err = airy_mr_rule_gen_create(NULL, &miner->rule_gen);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("Failed to create rule generator");
-        agentrt_persistence_calculator_destroy(miner->pers_calc);
-        agentrt_clustering_engine_destroy(miner->cluster_engine);
-        AGENTRT_FREE(miner);
+        AIRY_LOG_ERROR("Failed to create rule generator");
+        airy_mr_persistence_destroy(miner->pers_calc);
+        airy_mr_clustering_destroy(miner->cluster_engine);
+        AIRY_FREE(miner);
         return err;
     }
 
-    err = agentrt_pattern_validator_create(NULL, &miner->validator);
-    if (err != AGENTRT_SUCCESS)
+    err = airy_mr_pattern_validator_create(NULL, &miner->validator);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("Failed to create pattern validator");
-        agentrt_persistence_calculator_destroy(miner->pers_calc);
-        agentrt_clustering_engine_destroy(miner->cluster_engine);
-        agentrt_rule_generator_destroy(miner->rule_gen);
-        AGENTRT_FREE(miner);
+        AIRY_LOG_ERROR("Failed to create pattern validator");
+        airy_mr_persistence_destroy(miner->pers_calc);
+        airy_mr_clustering_destroy(miner->cluster_engine);
+        airy_mr_rule_gen_destroy(miner->rule_gen);
+        AIRY_FREE(miner);
         return err;
     }
 
-    miner->lock = agentrt_mutex_create();
+    miner->lock = airy_mr_mutex_create();
     if (!miner->lock)
     {
-        AGENTRT_LOG_ERROR("Failed to create mutex");
-        agentrt_persistence_calculator_destroy(miner->pers_calc);
-        agentrt_clustering_engine_destroy(miner->cluster_engine);
-        agentrt_rule_generator_destroy(miner->rule_gen);
-        agentrt_pattern_validator_destroy(miner->validator);
-        AGENTRT_FREE(miner);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("Failed to create mutex");
+        airy_mr_persistence_destroy(miner->pers_calc);
+        airy_mr_clustering_destroy(miner->cluster_engine);
+        airy_mr_rule_gen_destroy(miner->rule_gen);
+        airy_mr_pattern_validator_destroy(miner->validator);
+        AIRY_FREE(miner);
+        return AIRY_ENOMEM;
     }
 
     *out_miner = miner;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_pattern_miner_destroy(agentrt_layer4_pattern_t *miner)
+void airy_mr_pattern_miner_destroy(airy_mr_l4_t *miner)
 {
     if (!miner)
         return;
 
-    agentrt_pattern_miner_stop_auto(miner);
+    airy_mr_pattern_miner_stop_auto(miner);
 
-    agentrt_mutex_lock(miner->lock);
+    airy_mr_mutex_lock(miner->lock);
 
     if (miner->pers_calc)
-        agentrt_persistence_calculator_destroy(miner->pers_calc);
+        airy_mr_persistence_destroy(miner->pers_calc);
     if (miner->cluster_engine)
-        agentrt_clustering_engine_destroy(miner->cluster_engine);
+        airy_mr_clustering_destroy(miner->cluster_engine);
     if (miner->rule_gen)
-        agentrt_rule_generator_destroy(miner->rule_gen);
+        airy_mr_rule_gen_destroy(miner->rule_gen);
     if (miner->validator)
-        agentrt_pattern_validator_destroy(miner->validator);
+        airy_mr_pattern_validator_destroy(miner->validator);
 
     if (miner->last_discovered_patterns)
     {
         for (size_t i = 0; i < miner->last_discovered_count; i++)
         {
-            agentrt_pattern_free(miner->last_discovered_patterns[i]);
+            airy_mr_pattern_free(miner->last_discovered_patterns[i]);
         }
-        AGENTRT_FREE(miner->last_discovered_patterns);
+        AIRY_FREE(miner->last_discovered_patterns);
     }
     if (miner->manager.pattern_storage_path)
-        AGENTRT_FREE(miner->manager.pattern_storage_path);
+        AIRY_FREE(miner->manager.pattern_storage_path);
 
-    agentrt_mutex_unlock(miner->lock);
-    agentrt_mutex_free(miner->lock);
-    AGENTRT_FREE(miner);
+    airy_mr_mutex_unlock(miner->lock);
+    airy_mr_mutex_free(miner->lock);
+    AIRY_FREE(miner);
 }
 
-agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
+airy_err_t airy_mr_pattern_miner_mine(airy_mr_l4_t *miner,
                                            const float              *vectors,
                                            const char              **vector_ids,
                                            size_t                    count,
-                                           agentrt_pattern_t      ***out_patterns,
+                                           airy_mr_pattern_t      ***out_patterns,
                                            size_t                   *out_count)
 {
 
     if (!miner || !vectors || !vector_ids || count == 0 || !out_patterns || !out_count)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_miner_mine: NULL/empty parameter (miner=%p, vectors=%p, vector_ids=%p, count=%zu, out_patterns=%p, out_count=%p)",
+        AIRY_LOG_ERROR("airy_mr_pattern_miner_mine: NULL/empty parameter (miner=%p, vectors=%p, vector_ids=%p, count=%zu, out_patterns=%p, out_count=%p)",
                           (void*)miner, (void*)vectors, (void*)vector_ids, count, (void*)out_patterns, (void*)out_count);
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     }
 
-    agentrt_mutex_lock(miner->lock);
+    airy_mr_mutex_lock(miner->lock);
 
     /* === FIX S30: 保存原始 min_cluster_size，函数结束前恢复 === */
     const int saved_min_cluster_size = miner->manager.min_cluster_size;
@@ -462,13 +462,13 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
     float *distance_matrix = compute_distance_matrix(vectors, count, dim);
     if (!distance_matrix)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_miner_mine: failed to compute distance matrix (count=%zu, dim=%zu)", count, dim);
-        agentrt_mutex_unlock(miner->lock);
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("airy_mr_pattern_miner_mine: failed to compute distance matrix (count=%zu, dim=%zu)", count, dim);
+        airy_mr_mutex_unlock(miner->lock);
+        return AIRY_ENOMEM;
     }
 
     // 2. 计算持久特征（用于聚类稳定性过滤）
-    agentrt_persistence_feature_t **features      = NULL;
+    airy_mr_persistence_feature_t **features      = NULL;
     size_t                          feature_count = 0;
     compute_persistence(miner, distance_matrix, count, &features, &feature_count);
 
@@ -479,7 +479,7 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
     float *point_stability = NULL;
     if (features && feature_count > 0)
     {
-        point_stability = (float *) AGENTRT_CALLOC(count, sizeof(float));
+        point_stability = (float *) AIRY_CALLOC(count, sizeof(float));
         if (point_stability)
         {
             /* 计算持久值的均值作为参考阈值 */
@@ -500,11 +500,11 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
              *         = total_pers - prefix_sum[idx-1] (交换求和次序)
              * 步骤: (1) death升序排列 (2) pers前缀和 (3) 二分查找 */
             {
-                AGENTRT_LOG_INFO("O7 stability: %zu features, %zu points, estimating O(%.0f) complexity",
+                AIRY_LOG_INFO("O7 stability: %zu features, %zu points, estimating O(%.0f) complexity",
                                  feature_count, count, (double)count * count * log2((double)feature_count));
 
                 typedef struct { double death; double persistence; } sf_t;
-                sf_t *sorted = (sf_t *) AGENTRT_MALLOC(feature_count * sizeof(sf_t));
+                sf_t *sorted = (sf_t *) AIRY_MALLOC(feature_count * sizeof(sf_t));
                 if (sorted)
                 {
                     for (size_t f = 0; f < feature_count; f++)
@@ -522,14 +522,14 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
                         sorted[j] = key;
                     }
 
-                    AGENTRT_LOG_DEBUG("O7 sorted features: death range [%.4f, %.4f], "
+                    AIRY_LOG_DEBUG("O7 sorted features: death range [%.4f, %.4f], "
                                       "persistence range [%.4f, %.4f]",
                                       sorted[0].death,
                                       sorted[feature_count - 1].death,
                                       sorted[0].persistence,
                                       sorted[feature_count - 1].persistence);
 
-                    double *pref = (double *) AGENTRT_MALLOC(feature_count * sizeof(double));
+                    double *pref = (double *) AIRY_MALLOC(feature_count * sizeof(double));
                     if (pref)
                     {
                         double run = 0.0;
@@ -537,7 +537,7 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
                             { run += sorted[f].persistence; pref[f] = run; }
                         double total_pers = pref[feature_count - 1];
 
-                        AGENTRT_LOG_DEBUG("O7 prefix sum: total_persistence=%.6f, "
+                        AIRY_LOG_DEBUG("O7 prefix sum: total_persistence=%.6f, "
                                           "first_half_sum=%.6f, second_half_sum=%.6f",
                                           total_pers,
                                           feature_count >= 2 ? pref[feature_count / 2 - 1] : 0.0,
@@ -570,7 +570,7 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
                                     /* 前3对点输出详细二分查找日志 */
                                     if (sample_count < 3)
                                     {
-                                        AGENTRT_LOG_DEBUG("O7 binary_search[%zu]: "
+                                        AIRY_LOG_DEBUG("O7 binary_search[%zu]: "
                                             "dist(p=%zu,q=%zu)=%.6f, "
                                             "idx=%zu (death=%.4f, %zu/%zu features matched), "
                                             "prefix[idx-1]=%.6f, total=%.6f, contrib=%.6f, "
@@ -586,13 +586,13 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
                             }
                         }
 
-                        AGENTRT_LOG_DEBUG("O7 completed: %zu pairs processed, %zu binary searches logged",
+                        AIRY_LOG_DEBUG("O7 completed: %zu pairs processed, %zu binary searches logged",
                                           count * (count - 1) / 2, sample_count);
 
-                        AGENTRT_FREE(pref);
+                        AIRY_FREE(pref);
                         pref = NULL;
                     }
-                    AGENTRT_FREE(sorted);
+                    AIRY_FREE(sorted);
                     sorted = NULL;
                 }
             }
@@ -628,22 +628,22 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
 
     if (features)
     {
-        agentrt_persistence_features_free(features, feature_count);
+        airy_mr_persistence_features_free(features, feature_count);
     }
-    AGENTRT_FREE(distance_matrix);
+    AIRY_FREE(distance_matrix);
 
     // 3. 执行聚类
     int            *labels       = NULL;
     float          *centroids    = NULL;
     int             num_clusters = 0;
-    agentrt_error_t err          = perform_clustering(miner, vectors, count, &labels, &centroids, &num_clusters);
-    if (err != AGENTRT_SUCCESS)
+    airy_err_t err          = perform_clustering(miner, vectors, count, &labels, &centroids, &num_clusters);
+    if (err != AIRY_SUCCESS)
     {
-        AGENTRT_LOG_ERROR("agentrt_pattern_miner_mine: clustering failed (error=%d, count=%zu)", err, count);
-        if (point_stability) AGENTRT_FREE(point_stability);
+        AIRY_LOG_ERROR("airy_mr_pattern_miner_mine: clustering failed (error=%d, count=%zu)", err, count);
+        if (point_stability) AIRY_FREE(point_stability);
         /* FIX S30: 恢复原始 min_cluster_size */
         miner->manager.min_cluster_size = saved_min_cluster_size;
-        agentrt_mutex_unlock(miner->lock);
+        airy_mr_mutex_unlock(miner->lock);
         return err;
     }
 
@@ -658,45 +658,45 @@ agentrt_error_t agentrt_pattern_miner_mine(agentrt_layer4_pattern_t *miner,
             }
         }
     }
-    if (point_stability) AGENTRT_FREE(point_stability);
+    if (point_stability) AIRY_FREE(point_stability);
 
     // 4. 生成规则
-    agentrt_pattern_t **patterns      = NULL;
+    airy_mr_pattern_t **patterns      = NULL;
     size_t              pattern_count = 0;
     err =
         generate_rules_for_clusters(miner, vectors, vector_ids, count, labels, num_clusters, &patterns, &pattern_count);
 
-    AGENTRT_FREE(labels);
+    AIRY_FREE(labels);
     labels = NULL;
     if (centroids)
-        AGENTRT_FREE(centroids);
+        AIRY_FREE(centroids);
     centroids = NULL;
 
     /* FIX S30: 恢复原始 min_cluster_size */
     miner->manager.min_cluster_size = saved_min_cluster_size;
-    agentrt_mutex_unlock(miner->lock);
+    airy_mr_mutex_unlock(miner->lock);
 
-    if (err != AGENTRT_SUCCESS)
+    if (err != AIRY_SUCCESS)
     {
         if (patterns)
         {
             for (size_t i = 0; i < pattern_count; i++)
-                agentrt_pattern_free(patterns[i]);
-            AGENTRT_FREE(patterns);
+                airy_mr_pattern_free(patterns[i]);
+            AIRY_FREE(patterns);
         }
         return err;
     }
 
     *out_patterns = patterns;
     *out_count    = pattern_count;
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
 /* ==================== 自动挖掘线程 ==================== */
 
 static void *auto_miner_thread_func(void *arg)
 {
-    agentrt_layer4_pattern_t *miner = (agentrt_layer4_pattern_t *) arg;
+    airy_mr_l4_t *miner = (airy_mr_l4_t *) arg;
 
     while (miner->auto_running)
     {
@@ -709,98 +709,98 @@ static void *auto_miner_thread_func(void *arg)
         // 需要获取向量数�?
         if (!miner->get_vectors_func)
         {
-            AGENTRT_LOG_WARN("No vector source set for auto mining");
+            AIRY_LOG_WARN("No vector source set for auto mining");
             continue;
         }
 
         float          *vectors = NULL;
         char          **ids     = NULL;
         size_t          count   = 0;
-        agentrt_error_t err     = miner->get_vectors_func(miner->data_source_ctx, &vectors, &ids, &count);
-        if (err != AGENTRT_SUCCESS)
+        airy_err_t err     = miner->get_vectors_func(miner->data_source_ctx, &vectors, &ids, &count);
+        if (err != AIRY_SUCCESS)
         {
-            AGENTRT_LOG_ERROR("Failed to get vectors for auto mining");
+            AIRY_LOG_ERROR("Failed to get vectors for auto mining");
             continue;
         }
 
         if (count == 0)
         {
             if (vectors)
-                AGENTRT_FREE(vectors);
+                AIRY_FREE(vectors);
             if (ids)
             {
                 for (size_t i = 0; i < count; i++)
-                    AGENTRT_FREE(ids[i]);
-                AGENTRT_FREE(ids);
+                    AIRY_FREE(ids[i]);
+                AIRY_FREE(ids);
             }
             continue;
         }
 
-        agentrt_pattern_t **patterns      = NULL;
+        airy_mr_pattern_t **patterns      = NULL;
         size_t              pattern_count = 0;
-        err = agentrt_pattern_miner_mine(miner, vectors, (const char **) ids, count, &patterns, &pattern_count);
-        if (err == AGENTRT_SUCCESS && pattern_count > 0)
+        err = airy_mr_pattern_miner_mine(miner, vectors, (const char **) ids, count, &patterns, &pattern_count);
+        if (err == AIRY_SUCCESS && pattern_count > 0)
         {
-            AGENTRT_LOG_INFO("Auto mining discovered %zu patterns", pattern_count);
-            agentrt_mutex_lock(miner->lock);
+            AIRY_LOG_INFO("Auto mining discovered %zu patterns", pattern_count);
+            airy_mr_mutex_lock(miner->lock);
             if (miner->last_discovered_patterns)
             {
-                agentrt_patterns_free(miner->last_discovered_patterns, miner->last_discovered_count);
+                airy_mr_patterns_free(miner->last_discovered_patterns, miner->last_discovered_count);
             }
             miner->last_discovered_patterns = patterns;
             miner->last_discovered_count    = pattern_count;
-            agentrt_mutex_unlock(miner->lock);
+            airy_mr_mutex_unlock(miner->lock);
         }
 
-        AGENTRT_FREE(vectors);
+        AIRY_FREE(vectors);
         for (size_t i = 0; i < count; i++)
-            AGENTRT_FREE(ids[i]);
-        AGENTRT_FREE(ids);
+            AIRY_FREE(ids[i]);
+        AIRY_FREE(ids);
     }
     return NULL;
 }
 
-agentrt_error_t agentrt_pattern_miner_start_auto(agentrt_layer4_pattern_t *miner)
+airy_err_t airy_mr_pattern_miner_start_auto(airy_mr_l4_t *miner)
 {
     if (!miner)
-        return AGENTRT_EINVAL;
+        return AIRY_EINVAL;
     if (miner->manager.mining_interval_sec == 0)
     {
-        AGENTRT_LOG_WARN("Auto mining interval is 0, not starting thread");
-        return AGENTRT_SUCCESS;
+        AIRY_LOG_WARN("Auto mining interval is 0, not starting thread");
+        return AIRY_SUCCESS;
     }
     if (miner->auto_running)
-        return AGENTRT_SUCCESS;
+        return AIRY_SUCCESS;
 
     miner->auto_running = 1;
-    if (agentrt_thread_create(&miner->auto_thread, auto_miner_thread_func, miner) != 0)
+    if (airy_thread_create(&miner->auto_thread, auto_miner_thread_func, miner) != 0)
     {
         miner->auto_running = 0;
-        AGENTRT_LOG_ERROR("Failed to create auto mining thread");
-        return AGENTRT_ENOMEM;
+        AIRY_LOG_ERROR("Failed to create auto mining thread");
+        return AIRY_ENOMEM;
     }
-    return AGENTRT_SUCCESS;
+    return AIRY_SUCCESS;
 }
 
-void agentrt_pattern_miner_stop_auto(agentrt_layer4_pattern_t *miner)
+void airy_mr_pattern_miner_stop_auto(airy_mr_l4_t *miner)
 {
     if (!miner || !miner->auto_running)
         return;
     miner->auto_running = 0;
-    agentrt_thread_join(miner->auto_thread, NULL);
+    airy_thread_join(miner->auto_thread, NULL);
 }
 
 /* ==================== 设置数据源回�?==================== */
 
-void agentrt_pattern_miner_set_data_source(agentrt_layer4_pattern_t *miner,
+void airy_mr_pattern_miner_set_data_source(airy_mr_l4_t *miner,
                                            void                     *ctx,
-                                           agentrt_error_t (*get_vectors)(void *, float **, char ***, size_t *))
+                                           airy_err_t (*get_vectors)(void *, float **, char ***, size_t *))
 {
 
     if (!miner)
         return;
-    agentrt_mutex_lock(miner->lock);
+    airy_mr_mutex_lock(miner->lock);
     miner->data_source_ctx  = ctx;
     miner->get_vectors_func = get_vectors;
-    agentrt_mutex_unlock(miner->lock);
+    airy_mr_mutex_unlock(miner->lock);
 }

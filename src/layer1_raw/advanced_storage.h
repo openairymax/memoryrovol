@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_ADVANCED_STORAGE_H
-#define AGENTRT_ADVANCED_STORAGE_H
+#ifndef AIRY_ADVANCED_STORAGE_H
+#define AIRY_ADVANCED_STORAGE_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,24 +20,24 @@ extern "C"
     /**
      * @brief 增强存储管理器句柄
      */
-    typedef struct agentrt_advanced_storage agentrt_advanced_storage_t;
+    typedef struct airy_mr_advanced_storage airy_mr_storage_t;
 
     /**
      * @brief 创建增强存储管理器
      * @param storage_id 存储 ID
      * @param base_path 基础路径
      * @param out_storage 输出存储句柄
-     * @return AGENTRT_SUCCESS 成功，其他为错误码
+     * @return AIRY_SUCCESS 成功，其他为错误码
      */
-    agentrt_error_t agentrt_advanced_storage_create(const char                  *storage_id,
+    airy_err_t airy_mr_storage_create(const char                  *storage_id,
                                                     const char                  *base_path,
-                                                    agentrt_advanced_storage_t **out_storage);
+                                                    airy_mr_storage_t **out_storage);
 
     /**
      * @brief 销毁增强存储管理器
      * @param storage 存储句柄
      */
-    void agentrt_advanced_storage_destroy(agentrt_advanced_storage_t *storage);
+    void airy_mr_storage_destroy(airy_mr_storage_t *storage);
 
     /**
      * @brief 写入数据（带压缩和加密）
@@ -45,9 +45,9 @@ extern "C"
      * @param id 数据 ID
      * @param data 数据
      * @param data_len 数据长度
-     * @return AGENTRT_SUCCESS 成功，其他为错误码
+     * @return AIRY_SUCCESS 成功，其他为错误码
      */
-    agentrt_error_t agentrt_advanced_storage_write(agentrt_advanced_storage_t *storage,
+    airy_err_t airy_mr_storage_write(airy_mr_storage_t *storage,
                                                    const char                 *id,
                                                    const void                 *data,
                                                    size_t                      data_len);
@@ -58,9 +58,9 @@ extern "C"
      * @param id 数据 ID
      * @param out_data 输出数据（需要调用者释放）
      * @param out_len 输出数据长度
-     * @return AGENTRT_SUCCESS 成功，其他为错误码
+     * @return AIRY_SUCCESS 成功，其他为错误码
      */
-    agentrt_error_t agentrt_advanced_storage_read(agentrt_advanced_storage_t *storage,
+    airy_err_t airy_mr_storage_read(airy_mr_storage_t *storage,
                                                   const char                 *id,
                                                   void                      **out_data,
                                                   size_t                     *out_len);
@@ -69,9 +69,9 @@ extern "C"
      * @brief 删除数据
      * @param storage 存储句柄
      * @param id 数据 ID
-     * @return AGENTRT_SUCCESS 成功，其他为错误码
+     * @return AIRY_SUCCESS 成功，其他为错误码
      */
-    agentrt_error_t agentrt_advanced_storage_delete(agentrt_advanced_storage_t *storage, const char *id);
+    airy_err_t airy_mr_storage_delete(airy_mr_storage_t *storage, const char *id);
 
     /**
      * @brief 获取统计信息
@@ -80,7 +80,7 @@ extern "C"
      * @param total_reads 总读取次数
      * @param total_errors 总错误次数
      */
-    void agentrt_advanced_storage_get_stats(agentrt_advanced_storage_t *storage,
+    void airy_mr_storage_get_stats(airy_mr_storage_t *storage,
                                             uint64_t                   *total_writes,
                                             uint64_t                   *total_reads,
                                             uint64_t                   *total_errors);
@@ -89,4 +89,4 @@ extern "C"
 }
 #endif
 
-#endif /* AGENTRT_ADVANCED_STORAGE_H */
+#endif /* AIRY_ADVANCED_STORAGE_H */

@@ -80,20 +80,20 @@ static char *make_temp_db_path(void)
     return path;
 }
 
-static agentrt_vector_store_t *create_test_store(char **out_db_path)
+static airy_mr_vector_t *create_test_store(char **out_db_path)
 {
-    agentrt_vector_store_config_t config;
-    AGENTRT_MEMSET(&config, 0, sizeof(config));
+    airy_mr_vector_config_t config;
+    AIRY_MEMSET(&config, 0, sizeof(config));
     char *db_path = make_temp_db_path();
     if (!db_path)
         return NULL;
     config.db_path   = db_path;
     config.dimension = TEST_DIM;
 
-    agentrt_vector_store_t *store = NULL;
-    agentrt_error_t         rc    = agentrt_vector_store_create(&config, &store);
+    airy_mr_vector_t *store = NULL;
+    airy_err_t         rc    = airy_mr_vector_create(&config, &store);
     free(db_path);
-    if (rc != AGENTRT_SUCCESS)
+    if (rc != AIRY_SUCCESS)
         return NULL;
     if (out_db_path)
         *out_db_path = NULL;
@@ -102,32 +102,32 @@ static agentrt_vector_store_t *create_test_store(char **out_db_path)
 
 int test_vs_create_destroy(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL after create");
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
     TEST_PASS("vs_create_destroy");
     return 0;
 }
 
 int test_vs_create_null_config(void)
 {
-    agentrt_vector_store_t *store = NULL;
-    agentrt_error_t         rc    = agentrt_vector_store_create(NULL, &store);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "create with NULL config should fail");
+    airy_mr_vector_t *store = NULL;
+    airy_err_t         rc    = airy_mr_vector_create(NULL, &store);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "create with NULL config should fail");
     TEST_PASS("vs_create_null_config");
     return 0;
 }
 
 int test_vs_create_null_output(void)
 {
-    agentrt_vector_store_config_t config  = {0};
+    airy_mr_vector_config_t config  = {0};
     char                         *db_path = make_temp_db_path();
     if (!db_path)
         return -1;
     config.db_path     = db_path;
     config.dimension   = TEST_DIM;
-    agentrt_error_t rc = agentrt_vector_store_create(&config, NULL);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "create with NULL output should fail");
+    airy_err_t rc = airy_mr_vector_create(&config, NULL);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "create with NULL output should fail");
     free(db_path);
     TEST_PASS("vs_create_null_output");
     return 0;
@@ -135,24 +135,24 @@ int test_vs_create_null_output(void)
 
 int test_vs_destroy_null(void)
 {
-    agentrt_vector_store_destroy(NULL);
+    airy_mr_vector_destroy(NULL);
     TEST_PASS("vs_destroy_null");
     return 0;
 }
 
 int test_vs_put_get_basic(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float           input_vec[TEST_DIM] = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f};
-    agentrt_error_t rc                  = agentrt_vector_store_put(store, "test_id_1", input_vec, TEST_DIM);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "put should succeed");
+    airy_err_t rc                  = airy_mr_vector_put(store, "test_id_1", input_vec, TEST_DIM);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "put should succeed");
 
     float *output_vec = NULL;
     size_t output_dim = 0;
-    rc                = agentrt_vector_store_get(store, "test_id_1", &output_vec, &output_dim);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "get should succeed");
+    rc                = airy_mr_vector_get(store, "test_id_1", &output_vec, &output_dim);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "get should succeed");
     TEST_ASSERT(output_vec != NULL, "output vector should not be NULL");
     TEST_ASSERT(output_dim == TEST_DIM, "output dimension should match input");
 
@@ -169,42 +169,42 @@ int test_vs_put_get_basic(void)
     }
 
     free(output_vec);
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
     TEST_PASS("vs_put_get_basic");
     return 0;
 }
 
 int test_vs_get_nonexistent(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float          *output_vec = NULL;
     size_t          output_dim = 0;
-    agentrt_error_t rc         = agentrt_vector_store_get(store, "nonexistent_id", &output_vec, &output_dim);
-    TEST_ASSERT(rc == AGENTRT_ENOENT, "get nonexistent should return ENOENT");
+    airy_err_t rc         = airy_mr_vector_get(store, "nonexistent_id", &output_vec, &output_dim);
+    TEST_ASSERT(rc == AIRY_ENOENT, "get nonexistent should return ENOENT");
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
     TEST_PASS("vs_get_nonexistent");
     return 0;
 }
 
 int test_vs_put_null_params(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float           vec[TEST_DIM] = {0};
-    agentrt_error_t rc            = agentrt_vector_store_put(NULL, "id1", vec, TEST_DIM);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "put with NULL store should fail");
+    airy_err_t rc            = airy_mr_vector_put(NULL, "id1", vec, TEST_DIM);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "put with NULL store should fail");
 
-    rc = agentrt_vector_store_put(store, NULL, vec, TEST_DIM);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "put with NULL id should fail");
+    rc = airy_mr_vector_put(store, NULL, vec, TEST_DIM);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "put with NULL id should fail");
 
-    rc = agentrt_vector_store_put(store, "id1", NULL, TEST_DIM);
-    TEST_ASSERT(rc != AGENTRT_SUCCESS, "put with NULL vector should fail");
+    rc = airy_mr_vector_put(store, "id1", NULL, TEST_DIM);
+    TEST_ASSERT(rc != AIRY_SUCCESS, "put with NULL vector should fail");
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_put_null_params");
     return 0;
@@ -212,22 +212,22 @@ int test_vs_put_null_params(void)
 
 int test_vs_delete_basic(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float           vec[TEST_DIM] = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f};
-    agentrt_error_t rc            = agentrt_vector_store_put(store, "del_test", vec, TEST_DIM);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "put should succeed");
+    airy_err_t rc            = airy_mr_vector_put(store, "del_test", vec, TEST_DIM);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "put should succeed");
 
-    rc = agentrt_vector_store_delete(store, "del_test");
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "delete should succeed");
+    rc = airy_mr_vector_delete(store, "del_test");
+    TEST_ASSERT(rc == AIRY_SUCCESS, "delete should succeed");
 
     float *output_vec = NULL;
     size_t output_dim = 0;
-    rc                = agentrt_vector_store_get(store, "del_test", &output_vec, &output_dim);
-    TEST_ASSERT(rc == AGENTRT_ENOENT, "get after delete should return ENOENT");
+    rc                = airy_mr_vector_get(store, "del_test", &output_vec, &output_dim);
+    TEST_ASSERT(rc == AIRY_ENOENT, "get after delete should return ENOENT");
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_delete_basic");
     return 0;
@@ -235,13 +235,13 @@ int test_vs_delete_basic(void)
 
 int test_vs_delete_nonexistent(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
-    agentrt_error_t rc = agentrt_vector_store_delete(store, "nonexistent");
-    TEST_ASSERT(rc == AGENTRT_ENOENT || rc == AGENTRT_SUCCESS, "delete nonexistent should return ENOENT or SUCCESS");
+    airy_err_t rc = airy_mr_vector_delete(store, "nonexistent");
+    TEST_ASSERT(rc == AIRY_ENOENT || rc == AIRY_SUCCESS, "delete nonexistent should return ENOENT or SUCCESS");
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_delete_nonexistent");
     return 0;
@@ -249,13 +249,13 @@ int test_vs_delete_nonexistent(void)
 
 int test_vs_list_ids_empty(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     char          **ids   = NULL;
     size_t          count = 0;
-    agentrt_error_t rc    = agentrt_vector_store_list_ids(store, &ids, &count);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "list_ids on empty store should succeed");
+    airy_err_t rc    = airy_mr_vector_list_ids(store, &ids, &count);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "list_ids on empty store should succeed");
     TEST_ASSERT(count == 0, "empty store should have 0 ids");
 
     if (ids)
@@ -265,7 +265,7 @@ int test_vs_list_ids_empty(void)
         free(ids);
     }
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_list_ids_empty");
     return 0;
@@ -273,7 +273,7 @@ int test_vs_list_ids_empty(void)
 
 int test_vs_list_ids_after_puts(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float       vec[TEST_DIM] = {0};
@@ -282,14 +282,14 @@ int test_vs_list_ids_after_puts(void)
     {
         for (size_t d = 0; d < TEST_DIM; d++)
             vec[d] = (float) (i * TEST_DIM + d);
-        agentrt_error_t rc = agentrt_vector_store_put(store, test_ids[i], vec, TEST_DIM);
-        TEST_ASSERT(rc == AGENTRT_SUCCESS, "put should succeed");
+        airy_err_t rc = airy_mr_vector_put(store, test_ids[i], vec, TEST_DIM);
+        TEST_ASSERT(rc == AIRY_SUCCESS, "put should succeed");
     }
 
     char          **ids   = NULL;
     size_t          count = 0;
-    agentrt_error_t rc    = agentrt_vector_store_list_ids(store, &ids, &count);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "list_ids should succeed");
+    airy_err_t rc    = airy_mr_vector_list_ids(store, &ids, &count);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "list_ids should succeed");
     TEST_ASSERT(count == 3, "should have 3 ids after 3 puts");
 
     if (ids)
@@ -299,7 +299,7 @@ int test_vs_list_ids_after_puts(void)
         free(ids);
     }
 
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_list_ids_after_puts");
     return 0;
@@ -307,22 +307,22 @@ int test_vs_list_ids_after_puts(void)
 
 int test_vs_put_overwrite(void)
 {
-    agentrt_vector_store_t *store = create_test_store(NULL);
+    airy_mr_vector_t *store = create_test_store(NULL);
     TEST_ASSERT(store != NULL, "store should not be NULL");
 
     float vec1[TEST_DIM] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     float vec2[TEST_DIM] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-    agentrt_error_t rc = agentrt_vector_store_put(store, "overwrite_id", vec1, TEST_DIM);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "first put should succeed");
+    airy_err_t rc = airy_mr_vector_put(store, "overwrite_id", vec1, TEST_DIM);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "first put should succeed");
 
-    rc = agentrt_vector_store_put(store, "overwrite_id", vec2, TEST_DIM);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "overwrite put should succeed");
+    rc = airy_mr_vector_put(store, "overwrite_id", vec2, TEST_DIM);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "overwrite put should succeed");
 
     float *output_vec = NULL;
     size_t output_dim = 0;
-    rc                = agentrt_vector_store_get(store, "overwrite_id", &output_vec, &output_dim);
-    TEST_ASSERT(rc == AGENTRT_SUCCESS, "get after overwrite should succeed");
+    rc                = airy_mr_vector_get(store, "overwrite_id", &output_vec, &output_dim);
+    TEST_ASSERT(rc == AIRY_SUCCESS, "get after overwrite should succeed");
 
     if (output_vec && output_dim == TEST_DIM)
     {
@@ -331,7 +331,7 @@ int test_vs_put_overwrite(void)
     }
 
     free(output_vec);
-    agentrt_vector_store_destroy(store);
+    airy_mr_vector_destroy(store);
 
     TEST_PASS("vs_put_overwrite");
     return 0;

@@ -8,8 +8,8 @@
  * 外部模块应使用 layer1_raw.h 中的前向声明和 API 接口。
  */
 
-#ifndef AGENTRT_LAYER1_RAW_INTERNAL_H
-#define AGENTRT_LAYER1_RAW_INTERNAL_H
+#ifndef AIRY_LAYER1_RAW_INTERNAL_H
+#define AIRY_LAYER1_RAW_INTERNAL_H
 
 #include "layer1_raw.h"
 #include "platform.h"
@@ -26,14 +26,14 @@ extern "C"
     typedef struct worker_thread worker_thread_t;
     typedef struct shard_manager shard_manager_t;
 
-    struct agentrt_layer1_raw
+    struct airy_mr_layer1_raw
     {
         char            *storage_path;
         async_queue_t   *queue;
         worker_thread_t *workers;
         uint32_t         worker_count;
-        agentrt_mutex_t  lock;
-        agentrt_cond_t   cond;
+        airy_mr_mutex_t  lock;
+        airy_cond_t   cond;
         int              shutdown;
 
         shard_manager_t *shards;
@@ -50,4 +50,4 @@ extern "C"
 }
 #endif
 
-#endif /* AGENTRT_LAYER1_RAW_INTERNAL_H */
+#endif /* AIRY_LAYER1_RAW_INTERNAL_H */

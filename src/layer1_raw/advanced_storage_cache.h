@@ -4,11 +4,11 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_ADVANCED_STORAGE_CACHE_H
-#define AGENTRT_ADVANCED_STORAGE_CACHE_H
+#ifndef AIRY_ADVANCED_STORAGE_CACHE_H
+#define AIRY_ADVANCED_STORAGE_CACHE_H
 
 #include "advanced_storage_utils.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -43,7 +43,7 @@ typedef struct cache_entry
     char                   *integrity_hash;   /**< 完整性哈希 */
     struct cache_entry     *prev;             /**< 前一个条目 */
     struct cache_entry     *next;             /**< 后一个条目 */
-    agentrt_mutex_t        *lock;             /**< 条目锁 */
+    airy_mr_mutex_t        *lock;             /**< 条目锁 */
 } cache_entry_t;
 
 /**
@@ -56,8 +56,8 @@ typedef struct cache_manager
     size_t               entry_count;       /**< 条目数量 */
     size_t               total_memory_used; /**< 总内存使用 */
     size_t               max_memory;        /**< 最大内存限制 */
-    agentrt_mutex_t     *lock;              /**< 缓存锁 */
-    agentrt_condition_t *evict_cond;        /**< 驱逐条件变量 */
+    airy_mr_mutex_t     *lock;              /**< 缓存锁 */
+    airy_cond_t *evict_cond;        /**< 驱逐条件变量 */
     uint64_t             hit_count;         /**< 命中次数 */
     uint64_t             miss_count;        /**< 未命中次数 */
     uint64_t             eviction_count;    /**< 驱逐次数 */
@@ -132,4 +132,4 @@ size_t advanced_cache_flush_dirty(cache_manager_t *cache, shard_manager_t *shard
  */
 double advanced_cache_get_hit_rate(cache_manager_t *cache);
 
-#endif /* AGENTRT_ADVANCED_STORAGE_CACHE_H */
+#endif /* AIRY_ADVANCED_STORAGE_CACHE_H */

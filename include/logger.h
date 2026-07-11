@@ -10,8 +10,8 @@
  * 此模块使用 corekern 模块的错误处理基础设施。
  */
 
-#ifndef AGENTRT_LOGGER_H
-#define AGENTRT_LOGGER_H
+#ifndef AIRY_LOGGER_H
+#define AIRY_LOGGER_H
 
 #include "error.h"
 
@@ -25,15 +25,15 @@ extern "C"
 /**
  * @brief 日志级别枚举 — 与 AgentRT 标准对齐（syslog 风格，数值越小越重要）
  */
-#ifndef AGENTRT_LOG_LEVEL_T_DEFINED
-    #define AGENTRT_LOG_LEVEL_T_DEFINED
-    typedef enum agentrt_log_level_e
+#ifndef AIRY_LOG_LEVEL_T_DEFINED
+    #define AIRY_LOG_LEVEL_T_DEFINED
+    typedef enum airy_mr_log_level_e
     {
-        AGENTRT_LOG_ERROR = 1, /**< 错误信息，需要立即处理（最高优先级） */
-        AGENTRT_LOG_WARN  = 2, /**< 警告信息，可能需要关注 */
-        AGENTRT_LOG_INFO  = 3, /**< 一般信息，正常运行状态 */
-        AGENTRT_LOG_DEBUG = 4  /**< 调试信息，仅开发阶段使用（最低优先级） */
-    } agentrt_log_level_t;
+        AIRY_LOG_ERROR = 1, /**< 错误信息，需要立即处理（最高优先级） */
+        AIRY_LOG_WARN  = 2, /**< 警告信息，可能需要关注 */
+        AIRY_LOG_INFO  = 3, /**< 一般信息，正常运行状态 */
+        AIRY_LOG_DEBUG = 4  /**< 调试信息，仅开发阶段使用（最低优先级） */
+    } airy_mr_log_level_t;
 #endif
 
 /* ==================== 日志宏接口 ==================== */
@@ -46,7 +46,7 @@ extern "C"
  * 仅在调试构建中输出，生产环境不产生任何代码。
  */
 #ifndef NDEBUG
-    #define LOG_DEBUG(fmt, ...) AGENTRT_LOG_DEBUG(fmt, ##__VA_ARGS__)
+    #define LOG_DEBUG(fmt, ...) AIRY_LOG_DEBUG(fmt, ##__VA_ARGS__)
 #else
     #define LOG_DEBUG(fmt, ...) ((void) 0)
 #endif
@@ -56,24 +56,24 @@ extern "C"
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
-#define LOG_INFO(fmt, ...) AGENTRT_LOG_INFO(fmt, ##__VA_ARGS__)
+#define LOG_INFO(fmt, ...) AIRY_LOG_INFO(fmt, ##__VA_ARGS__)
 
 /**
  * @brief 输出警告日志
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
-#define LOG_WARN(fmt, ...) AGENTRT_LOG_WARN(fmt, ##__VA_ARGS__)
+#define LOG_WARN(fmt, ...) AIRY_LOG_WARN(fmt, ##__VA_ARGS__)
 
 /**
  * @brief 输出错误日志
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
-#define LOG_ERROR(fmt, ...) AGENTRT_LOG_ERROR(fmt, ##__VA_ARGS__)
+#define LOG_ERROR(fmt, ...) AIRY_LOG_ERROR(fmt, ##__VA_ARGS__)
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AGENTRT_LOGGER_H */
+#endif /* AIRY_LOGGER_H */

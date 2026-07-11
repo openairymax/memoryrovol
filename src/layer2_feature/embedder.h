@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_EMBEDDER_H
-#define AGENTRT_EMBEDDER_H
+#ifndef AIRY_EMBEDDER_H
+#define AIRY_EMBEDDER_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stddef.h>
 
@@ -18,11 +18,11 @@ extern "C"
 
     typedef enum
     {
-        AGENTRT_EMBEDDER_LOCAL = 0,
-        AGENTRT_EMBEDDER_OPENAI,
-        AGENTRT_EMBEDDER_DEEPSEEK,
-        AGENTRT_EMBEDDER_SENTENCE_TRANSFORMERS,
-        AGENTRT_EMBEDDER_ONNX_RUNTIME,
+        AIRY_EMBEDDER_LOCAL = 0,
+        AIRY_EMBEDDER_OPENAI,
+        AIRY_EMBEDDER_DEEPSEEK,
+        AIRY_EMBEDDER_SENTENCE_TRANSFORMERS,
+        AIRY_EMBEDDER_ONNX_RUNTIME,
         /**
          * @brief BM25+TF-IDF 纯 C 语义嵌入（P3.13）
          *
@@ -31,44 +31,44 @@ extern "C"
          * hash（LOCAL）保留为降级后端，降级时 out_degraded=1（ACC-DT14）。
          * 1.0.1 可通过替换后端升级为 ONNX 神经嵌入。
          */
-        AGENTRT_EMBEDDER_BM25_TFIDF
-    } agentrt_embedder_type_t;
+        AIRY_EMBEDDER_BM25_TFIDF
+    } airy_mr_embedder_type_t;
 
-    typedef struct agentrt_embedder_config
+    typedef struct airy_mr_embedder_config
     {
-        agentrt_embedder_type_t type;
+        airy_mr_embedder_type_t type;
         const char             *api_key;
         const char             *base_url;
         int                     dimension;
         const char             *model_path;
         int                     enable_fallback;
         float                   timeout_sec;
-    } agentrt_embedder_config_t;
+    } airy_mr_embedder_config_t;
 
-    agentrt_error_t agentrt_embedder_init(const char *api_key, const char *base_url, int dimension);
+    airy_err_t airy_mr_embedder_init(const char *api_key, const char *base_url, int dimension);
 
-    agentrt_error_t agentrt_embedder_init_ex(const agentrt_embedder_config_t *config);
+    airy_err_t airy_mr_embedder_init_ex(const airy_mr_embedder_config_t *config);
 
-    agentrt_error_t agentrt_embedder_set_type(agentrt_embedder_type_t type);
+    airy_err_t airy_mr_embedder_set_type(airy_mr_embedder_type_t type);
 
-    agentrt_embedder_type_t agentrt_embedder_get_type(void);
+    airy_mr_embedder_type_t airy_mr_embedder_get_type(void);
 
-    agentrt_error_t agentrt_embedder_embed(const char *text, float **out_embedding, size_t *out_dim);
+    airy_err_t airy_mr_embedder_embed(const char *text, float **out_embedding, size_t *out_dim);
 
     /**
      * @brief 扩展嵌入接口（带降级标记，ACC-DT14）
      * @param text 输入文本
-     * @param out_embedding 输出嵌入向量（调用方负责 AGENTRT_FREE）
+     * @param out_embedding 输出嵌入向量（调用方负责 AIRY_FREE）
      * @param out_dim 输出维度
      * @param out_degraded 输出降级标记：1=hash 降级（非语义），0=正常（可为 NULL）
-     * @return AGENTRT_SUCCESS 或错误码
+     * @return AIRY_SUCCESS 或错误码
      */
-    agentrt_error_t agentrt_embedder_embed_ex(const char *text,
+    airy_err_t airy_mr_embedder_embed_ex(const char *text,
                                               float          **out_embedding,
                                               size_t           *out_dim,
                                               int              *out_degraded);
 
-    void agentrt_embedder_cleanup(void);
+    void airy_mr_embedder_cleanup(void);
 
 #ifdef __cplusplus
 }

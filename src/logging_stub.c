@@ -8,10 +8,10 @@
  * 将日志输出重定向到 stderr。
  *
  * 日志级别值与 AgentRT 标准对齐（TERMINOLOGY.md v4.0 / logging_system.md）：
- *   AGENTRT_LOG_LEVEL_ERROR = 1  （最高优先级，始终输出）
- *   AGENTRT_LOG_LEVEL_WARN  = 2
- *   AGENTRT_LOG_LEVEL_INFO  = 3  （默认级别）
- *   AGENTRT_LOG_LEVEL_DEBUG = 4  （最低优先级，仅调试）
+ *   AIRY_LOG_LEVEL_ERROR = 1  （最高优先级，始终输出）
+ *   AIRY_LOG_LEVEL_WARN  = 2
+ *   AIRY_LOG_LEVEL_INFO  = 3  （默认级别）
+ *   AIRY_LOG_LEVEL_DEBUG = 4  （最低优先级，仅调试）
  *
  * 过滤语义：level <= g_min_log_level 时输出（syslog 风格，数值越小越重要）
  *
@@ -26,13 +26,13 @@
 #include <unistd.h>
 
 /* 日志级别定义 — 与 AgentRT 标准对齐（ERROR=1 最重要，DEBUG=4 最详细） */
-#define AGENTRT_LOG_LEVEL_ERROR 1
-#define AGENTRT_LOG_LEVEL_WARN  2
-#define AGENTRT_LOG_LEVEL_INFO  3
-#define AGENTRT_LOG_LEVEL_DEBUG 4
+#define AIRY_LOG_LEVEL_ERROR 1
+#define AIRY_LOG_LEVEL_WARN  2
+#define AIRY_LOG_LEVEL_INFO  3
+#define AIRY_LOG_LEVEL_DEBUG 4
 
 /* 最小日志级别过滤（默认 INFO，即输出 ERROR/WARN/INFO，过滤 DEBUG） */
-static int g_min_log_level = AGENTRT_LOG_LEVEL_INFO;
+static int g_min_log_level = AIRY_LOG_LEVEL_INFO;
 
 /* 线程安全：使用简单自旋锁避免日志交错 */
 static volatile int g_log_lock = 0;
@@ -52,10 +52,10 @@ static void log_lock_release(void)
 static const char *level_str(int level)
 {
     switch (level) {
-    case AGENTRT_LOG_LEVEL_DEBUG: return "DEBUG";
-    case AGENTRT_LOG_LEVEL_INFO:  return "INFO";
-    case AGENTRT_LOG_LEVEL_WARN:  return "WARN";
-    case AGENTRT_LOG_LEVEL_ERROR: return "ERROR";
+    case AIRY_LOG_LEVEL_DEBUG: return "DEBUG";
+    case AIRY_LOG_LEVEL_INFO:  return "INFO";
+    case AIRY_LOG_LEVEL_WARN:  return "WARN";
+    case AIRY_LOG_LEVEL_ERROR: return "ERROR";
     default:                       return "NONE";
     }
 }
@@ -64,7 +64,7 @@ static const char *level_str(int level)
  * @brief 设置最小日志级别
  * @param level 最小日志级别（低于此级别的日志将被过滤）
  */
-void agentrt_log_set_level(int level)
+void airy_mr_log_set_level(int level)
 {
     g_min_log_level = level;
 }
@@ -83,7 +83,7 @@ void agentrt_log_set_level(int level)
  * @param fmt   格式字符串
  * @param ...   可变参数
  */
-void agentrt_log_write(int level, const char *file, int line,
+void airy_mr_log_write(int level, const char *file, int line,
                        const char *fmt, ...)
 {
     /* 级别过滤（syslog 风格：数值越小越重要，level > min_level 时被过滤） */

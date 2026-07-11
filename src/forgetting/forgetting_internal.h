@@ -4,21 +4,21 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_FORGETTING_INTERNAL_H
-#define AGENTRT_FORGETTING_INTERNAL_H
+#ifndef AIRY_FORGETTING_INTERNAL_H
+#define AIRY_FORGETTING_INTERNAL_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "forgetting.h"
 
-struct agentrt_forgetting_engine
+struct airy_mr_forgetting_engine
 {
-    agentrt_forgetting_config_t manager;
-    agentrt_layer1_raw_t       *layer1;
-    agentrt_layer2_feature_t   *layer2;
-    agentrt_raw_metadata_db_t  *meta_db;
-    agentrt_mutex_t            *lock;
+    airy_mr_forgetting_config_t manager;
+    airy_mr_l1_t       *layer1;
+    airy_mr_l2_t   *layer2;
+    airy_mr_raw_metadata_db_t  *meta_db;
+    airy_mr_mutex_t            *lock;
     int                         auto_running;
-    agentrt_thread_t            auto_thread;
+    airy_thread_t            auto_thread;
     void                       *adaptive;
 };
 

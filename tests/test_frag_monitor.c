@@ -48,13 +48,13 @@ static int test_set_thresholds(void)
     assert(fm->critical_threshold == 0.70);
 
     ret = frag_monitor_set_thresholds(fm, 0.50, 0.30);
-    assert(ret == AGENTRT_EINVAL);
+    assert(ret == AIRY_EINVAL);
 
     ret = frag_monitor_set_thresholds(fm, 1.5, 2.0);
-    assert(ret == AGENTRT_EINVAL);
+    assert(ret == AIRY_EINVAL);
 
     ret = frag_monitor_set_thresholds(fm, -0.1, 0.5);
-    assert(ret == AGENTRT_EINVAL);
+    assert(ret == AIRY_EINVAL);
 
     frag_monitor_destroy(fm);
     return 0;
@@ -71,7 +71,7 @@ static int test_set_interval(void)
     assert(fm->check_interval_sec == 60);
 
     ret = frag_monitor_set_check_interval(fm, 0);
-    assert(ret == AGENTRT_EINVAL);
+    assert(ret == AIRY_EINVAL);
 
     frag_monitor_destroy(fm);
     return 0;

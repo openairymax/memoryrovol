@@ -4,17 +4,17 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_LAYER3_INTERNAL_H
-#define AGENTRT_LAYER3_INTERNAL_H
+#ifndef AIRY_LAYER3_INTERNAL_H
+#define AIRY_LAYER3_INTERNAL_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "layer3_structure.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
-    #define AGENTRT_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+#ifndef AIRY_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
+    #define AIRY_LAYER3_STRUCTURE_SQLITE3_TYPEDEF
 typedef struct sqlite3 sqlite3;
 #endif
 

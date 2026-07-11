@@ -93,70 +93,70 @@ static char *make_temp_dir(const char *prefix)
 
 TEST(bm25_create_destroy)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_create_zero_capacity)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(0);
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(0);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_add_single_doc)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"hello", "world", "test"};
-    int         rc      = agentrt_bm25_index_add_doc(idx, "doc1", terms, 3);
+    int         rc      = airy_mr_bm25_add_doc(idx, "doc1", terms, 3);
     ASSERT_EQ(rc, 0);
 
-    size_t count = agentrt_bm25_index_doc_count(idx);
+    size_t count = airy_mr_bm25_doc_count(idx);
     ASSERT_EQ(count, 1);
 
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_add_multiple_docs)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms1[] = {"machine", "learning", "algorithm"};
     const char *terms2[] = {"deep", "learning", "neural"};
     const char *terms3[] = {"natural", "language", "processing"};
 
-    agentrt_bm25_index_add_doc(idx, "doc1", terms1, 3);
-    agentrt_bm25_index_add_doc(idx, "doc2", terms2, 3);
-    agentrt_bm25_index_add_doc(idx, "doc3", terms3, 3);
+    airy_mr_bm25_add_doc(idx, "doc1", terms1, 3);
+    airy_mr_bm25_add_doc(idx, "doc2", terms2, 3);
+    airy_mr_bm25_add_doc(idx, "doc3", terms3, 3);
 
-    size_t count = agentrt_bm25_index_doc_count(idx);
+    size_t count = airy_mr_bm25_doc_count(idx);
     ASSERT_EQ(count, 3);
 
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_search_basic)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms1[] = {"machine", "learning", "algorithm"};
     const char *terms2[] = {"deep", "learning", "neural"};
     const char *terms3[] = {"natural", "language", "processing"};
 
-    agentrt_bm25_index_add_doc(idx, "doc1", terms1, 3);
-    agentrt_bm25_index_add_doc(idx, "doc2", terms2, 3);
-    agentrt_bm25_index_add_doc(idx, "doc3", terms3, 3);
+    airy_mr_bm25_add_doc(idx, "doc1", terms1, 3);
+    airy_mr_bm25_add_doc(idx, "doc2", terms2, 3);
+    airy_mr_bm25_add_doc(idx, "doc3", terms3, 3);
 
     const char *query[]      = {"learning"};
     char      **result_ids   = NULL;
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentrt_bm25_index_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
+    int rc = airy_mr_bm25_search(idx, query, 1, 10, &result_ids, &scores, &result_count);
     ASSERT_EQ(rc, 0);
     ASSERT_EQ(result_count >= 2, true);
 
@@ -168,74 +168,74 @@ TEST(bm25_search_basic)
     }
     free(scores);
 
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_search_no_match)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"hello", "world"};
-    agentrt_bm25_index_add_doc(idx, "doc1", terms, 2);
+    airy_mr_bm25_add_doc(idx, "doc1", terms, 2);
 
     const char *query[]      = {"quantum", "physics"};
     char      **result_ids   = NULL;
     double     *scores       = NULL;
     size_t      result_count = 0;
 
-    int rc = agentrt_bm25_index_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
+    int rc = airy_mr_bm25_search(idx, query, 2, 10, &result_ids, &scores, &result_count);
     ASSERT_EQ(rc, 0);
     ASSERT_EQ(result_count, 0);
 
     free(result_ids);
     free(scores);
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_reset)
 {
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
     ASSERT_NOT_NULL(idx);
 
     const char *terms[] = {"test"};
-    agentrt_bm25_index_add_doc(idx, "doc1", terms, 1);
-    ASSERT_EQ(agentrt_bm25_index_doc_count(idx), 1);
+    airy_mr_bm25_add_doc(idx, "doc1", terms, 1);
+    ASSERT_EQ(airy_mr_bm25_doc_count(idx), 1);
 
-    agentrt_bm25_index_reset(idx);
-    ASSERT_EQ(agentrt_bm25_index_doc_count(idx), 0);
+    airy_mr_bm25_reset(idx);
+    ASSERT_EQ(airy_mr_bm25_doc_count(idx), 0);
 
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(bm25_null_params)
 {
-    agentrt_bm25_index_destroy(NULL);
+    airy_mr_bm25_destroy(NULL);
 
-    agentrt_bm25_index_t *idx = agentrt_bm25_index_create(100);
-    int                   rc  = agentrt_bm25_index_add_doc(NULL, "doc1", NULL, 0);
+    airy_mr_bm25_t *idx = airy_mr_bm25_create(100);
+    int                   rc  = airy_mr_bm25_add_doc(NULL, "doc1", NULL, 0);
     ASSERT_NEQ(rc, 0);
 
-    rc = agentrt_bm25_index_add_doc(idx, NULL, NULL, 0);
+    rc = airy_mr_bm25_add_doc(idx, NULL, NULL, 0);
     ASSERT_NEQ(rc, 0);
 
-    agentrt_bm25_index_destroy(idx);
+    airy_mr_bm25_destroy(idx);
 }
 
 TEST(feature_create_destroy)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2");
-    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    airy_mr_l2_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 128,
-                                               .index_type      = AGENTRT_INDEX_FLAT,
+                                               .index_type      = AIRY_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentrt_layer2_feature_t       *l2      = NULL;
-    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
-    if (rc == AGENTRT_SUCCESS && l2)
+    airy_mr_l2_t       *l2      = NULL;
+    airy_err_t                 rc      = airy_mr_l2_create(&config, &l2);
+    if (rc == AIRY_SUCCESS && l2)
     {
-        agentrt_layer2_feature_destroy(l2);
+        airy_mr_l2_destroy(l2);
     }
     rmdir(tmp_dir);
     free(tmp_dir);
@@ -244,29 +244,29 @@ TEST(feature_create_destroy)
 TEST(feature_add_search)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2s");
-    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    airy_mr_l2_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTRT_INDEX_FLAT,
+                                               .index_type      = AIRY_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentrt_layer2_feature_t       *l2      = NULL;
-    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
-    if (rc != AGENTRT_SUCCESS || !l2)
+    airy_mr_l2_t       *l2      = NULL;
+    airy_err_t                 rc      = airy_mr_l2_create(&config, &l2);
+    if (rc != AIRY_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentrt_layer2_feature_add(l2, "mem1", "hello world test");
-    agentrt_layer2_feature_add(l2, "mem2", "machine learning algorithm");
-    agentrt_layer2_feature_add(l2, "mem3", "natural language processing");
+    airy_mr_l2_add(l2, "mem1", "hello world test");
+    airy_mr_l2_add(l2, "mem2", "machine learning algorithm");
+    airy_mr_l2_add(l2, "mem3", "natural language processing");
 
     char **ids    = NULL;
     float *scores = NULL;
     size_t count  = 0;
-    rc            = agentrt_layer2_feature_search(l2, "learning", 2, &ids, &scores, &count);
+    rc            = airy_mr_l2_search(l2, "learning", 2, &ids, &scores, &count);
 
     if (ids)
     {
@@ -276,7 +276,7 @@ TEST(feature_add_search)
     }
     free(scores);
 
-    agentrt_layer2_feature_destroy(l2);
+    airy_mr_l2_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
@@ -284,28 +284,28 @@ TEST(feature_add_search)
 TEST(feature_remove)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2r");
-    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    airy_mr_l2_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTRT_INDEX_FLAT,
+                                               .index_type      = AIRY_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentrt_layer2_feature_t       *l2      = NULL;
-    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
-    if (rc != AGENTRT_SUCCESS || !l2)
+    airy_mr_l2_t       *l2      = NULL;
+    airy_err_t                 rc      = airy_mr_l2_create(&config, &l2);
+    if (rc != AIRY_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentrt_layer2_feature_add(l2, "mem1", "test data");
-    agentrt_layer2_feature_remove(l2, "mem1");
+    airy_mr_l2_add(l2, "mem1", "test data");
+    airy_mr_l2_remove(l2, "mem1");
 
     size_t count = 0;
-    agentrt_layer2_feature_stats(l2, &count);
+    airy_mr_l2_stats(l2, &count);
 
-    agentrt_layer2_feature_destroy(l2);
+    airy_mr_l2_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
@@ -313,40 +313,40 @@ TEST(feature_remove)
 TEST(feature_stats)
 {
     char                           *tmp_dir = make_temp_dir("mr_l2st");
-    agentrt_layer2_feature_config_t config  = {.index_path      = tmp_dir,
+    airy_mr_l2_config_t config  = {.index_path      = tmp_dir,
                                                .embedding_model = "default",
                                                .dimension       = 64,
-                                               .index_type      = AGENTRT_INDEX_FLAT,
+                                               .index_type      = AIRY_INDEX_FLAT,
                                                .hnsw_m          = 16,
                                                .ivf_nlist       = 10};
-    agentrt_layer2_feature_t       *l2      = NULL;
-    agentrt_error_t                 rc      = agentrt_layer2_feature_create(&config, &l2);
-    if (rc != AGENTRT_SUCCESS || !l2)
+    airy_mr_l2_t       *l2      = NULL;
+    airy_err_t                 rc      = airy_mr_l2_create(&config, &l2);
+    if (rc != AIRY_SUCCESS || !l2)
     {
         rmdir(tmp_dir);
         free(tmp_dir);
         return;
     }
 
-    agentrt_layer2_feature_add(l2, "mem1", "data one");
-    agentrt_layer2_feature_add(l2, "mem2", "data two");
+    airy_mr_l2_add(l2, "mem1", "data one");
+    airy_mr_l2_add(l2, "mem2", "data two");
 
     size_t count = 0;
-    agentrt_layer2_feature_stats(l2, &count);
+    airy_mr_l2_stats(l2, &count);
     ASSERT_EQ(count >= 2, true);
 
-    agentrt_layer2_feature_destroy(l2);
+    airy_mr_l2_destroy(l2);
     rmdir(tmp_dir);
     free(tmp_dir);
 }
 
 TEST(feature_null_params)
 {
-    agentrt_layer2_feature_destroy(NULL);
-    agentrt_layer2_feature_add(NULL, "id", "text");
-    agentrt_layer2_feature_remove(NULL, "id");
-    agentrt_layer2_feature_search(NULL, "q", 1, NULL, NULL, NULL);
-    agentrt_layer2_feature_stats(NULL, NULL);
+    airy_mr_l2_destroy(NULL);
+    airy_mr_l2_add(NULL, "id", "text");
+    airy_mr_l2_remove(NULL, "id");
+    airy_mr_l2_search(NULL, "q", 1, NULL, NULL, NULL);
+    airy_mr_l2_stats(NULL, NULL);
 }
 
 int main(void)

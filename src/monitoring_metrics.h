@@ -4,10 +4,10 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_MONITORING_METRICS_H
-#define AGENTRT_MONITORING_METRICS_H
+#ifndef AIRY_MONITORING_METRICS_H
+#define AIRY_MONITORING_METRICS_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 
 #include <stdint.h>
 
@@ -43,9 +43,9 @@ void monitoring_metrics_destroy(metrics_collector_t *collector);
  * @param name 指标名称
  * @param description 描述
  * @param unit 单位
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t monitoring_add_counter(metrics_collector_t *collector,
+airy_err_t monitoring_add_counter(metrics_collector_t *collector,
                                        const char          *name,
                                        const char          *description,
                                        const char          *unit);
@@ -56,9 +56,9 @@ agentrt_error_t monitoring_add_counter(metrics_collector_t *collector,
  * @param name 指标名称
  * @param description 描述
  * @param unit 单位
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t monitoring_add_gauge(metrics_collector_t *collector,
+airy_err_t monitoring_add_gauge(metrics_collector_t *collector,
                                      const char          *name,
                                      const char          *description,
                                      const char          *unit);
@@ -68,25 +68,25 @@ agentrt_error_t monitoring_add_gauge(metrics_collector_t *collector,
  * @param collector 指标收集器
  * @param name 指标名称
  * @param value 值
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t monitoring_update_metric(metrics_collector_t *collector, const char *name, double value);
+airy_err_t monitoring_update_metric(metrics_collector_t *collector, const char *name, double value);
 
 /**
  * @brief 获取指标值
  * @param collector 指标收集器
  * @param name 指标名称
  * @param out_value 输出值
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t monitoring_get_metric(metrics_collector_t *collector, const char *name, double *out_value);
+airy_err_t monitoring_get_metric(metrics_collector_t *collector, const char *name, double *out_value);
 
 /**
  * @brief 导出指标为 JSON
  * @param collector 指标收集器
  * @param out_json 输出 JSON 字符串（需要调用者释放）
- * @return AGENTRT_SUCCESS 成功，其他为错误码
+ * @return AIRY_SUCCESS 成功，其他为错误码
  */
-agentrt_error_t monitoring_export_metrics_json(metrics_collector_t *collector, char **out_json);
+airy_err_t monitoring_export_metrics_json(metrics_collector_t *collector, char **out_json);
 
-#endif /* AGENTRT_MONITORING_METRICS_H */
+#endif /* AIRY_MONITORING_METRICS_H */

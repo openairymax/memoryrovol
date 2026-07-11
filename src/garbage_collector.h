@@ -1,7 +1,7 @@
 #ifndef GARBAGE_COLLECTOR_H
 #define GARBAGE_COLLECTOR_H
 
-#include "agentrt.h"
+#include "airy_rt.h"
 #include "memory_compat.h"
 
 #include <stdbool.h>

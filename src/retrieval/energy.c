@@ -7,7 +7,7 @@
 #include "../include/forgetting.h"
 #include "../include/layer2_feature.h"
 #include "../include/retrieval.h"
-#include "agentrt.h"
+#include "airy_rt.h"
 
 /* Unified base library compatibility layer */
 #include "memory_compat.h"
@@ -34,7 +34,7 @@
  *
  * 数值稳定性: 使用 log-sum-exp trick，减去 max_dot 防止 exp 溢出。
  */
-float agentrt_energy_hopfield(const float *state, const float *patterns, size_t n, size_t dim, float beta)
+float airy_mr_energy_hopfield(const float *state, const float *patterns, size_t n, size_t dim, float beta)
 {
     if (beta <= 0.0f) beta = 1.0f; /* 安全回退 */
     if (n == 0 || dim == 0) return 0.0f;
@@ -45,7 +45,7 @@ float agentrt_energy_hopfield(const float *state, const float *patterns, size_t 
      * 对于 L2 归一化向量，内积 = 余弦相似度 ∈ [-1, 1] */
 
     /* 动态分配，避免大向量栈溢出 */
-    float *dots = (float *) AGENTRT_MALLOC(n * sizeof(float));
+    float *dots = (float *) AIRY_MALLOC(n * sizeof(float));
     if (!dots)
     {
         /* 回退到原始两遍扫描 */
@@ -102,18 +102,18 @@ float agentrt_energy_hopfield(const float *state, const float *patterns, size_t 
     for (size_t i = 0; i < dim; i++)
         norm_sq += state[i] * state[i];
 
-    AGENTRT_FREE(dots);
+    AIRY_FREE(dots);
 
     return -logsumexp / beta + 0.5f * norm_sq;
 }
 
-float agentrt_energy_memory(agentrt_forgetting_engine_t *forgetting, const char *record_id)
+float airy_mr_energy_memory(airy_mr_forgetting_engine_t *forgetting, const char *record_id)
 {
 
     if (!forgetting || !record_id)
         return 0.0f;
     float weight = 0.0f;
-    if (agentrt_forgetting_get_weight(forgetting, record_id, &weight) == AGENTRT_SUCCESS)
+    if (airy_mr_forgetting_get_weight(forgetting, record_id, &weight) == AIRY_SUCCESS)
     {
         return 1.0f - weight;
     }

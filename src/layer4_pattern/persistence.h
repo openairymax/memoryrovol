@@ -4,8 +4,8 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_PERSISTENCE_IMPL_H
-#define AGENTRT_PERSISTENCE_IMPL_H
+#ifndef AIRY_PERSISTENCE_IMPL_H
+#define AIRY_PERSISTENCE_IMPL_H
 
 #include "layer4_pattern.h"
 
@@ -17,19 +17,19 @@ extern "C"
 {
 #endif
 
-    struct agentrt_persistence_calculator
+    struct airy_mr_persistence_calculator
     {
         double           noise_factor;
         int              max_dim;
-        agentrt_mutex_t *lock;
+        airy_mr_mutex_t *lock;
     };
 
-    agentrt_error_t agentrt_persistence_calculator_create(const void                        *manager,
-                                                          agentrt_persistence_calculator_t **out_calc);
+    airy_err_t airy_mr_persistence_create(const void                        *manager,
+                                                          airy_mr_persistence_t **out_calc);
 
-    void agentrt_persistence_calculator_destroy(agentrt_persistence_calculator_t *calc);
+    void airy_mr_persistence_destroy(airy_mr_persistence_t *calc);
 
-    void agentrt_persistence_features_free(agentrt_persistence_feature_t **features, size_t count);
+    void airy_mr_persistence_features_free(airy_mr_persistence_feature_t **features, size_t count);
 
 #ifdef __cplusplus
 }

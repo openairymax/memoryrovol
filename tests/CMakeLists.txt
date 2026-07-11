@@ -71,7 +71,7 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         ${TEST_EXTRA_INCLUDE_DIRS}
     )
     target_link_libraries(${test} PRIVATE ${TEST_LINK_LIBS})
-    target_compile_definitions(${test} PRIVATE MEMORYROVOL_TESTING AGENTRT_COMPLIANCE_IMPL)
+    target_compile_definitions(${test} PRIVATE MEMORYROVOL_TESTING AIRY_COMPLIANCE_IMPL)
     
     if(UNIX)
         target_link_libraries(${test} PRIVATE m)

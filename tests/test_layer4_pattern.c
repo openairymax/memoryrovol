@@ -43,111 +43,111 @@ static int tests_failed = 0;
 
 TEST(pattern_matcher_create_destroy)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc      = agentrt_pattern_matcher_create(64, 0.5f, &matcher);
-    if (rc == AGENTRT_SUCCESS && matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc      = airy_mr_pattern_matcher_create(64, 0.5f, &matcher);
+    if (rc == AIRY_SUCCESS && matcher)
     {
-        agentrt_pattern_matcher_destroy(matcher);
+        airy_mr_pattern_matcher_destroy(matcher);
     }
 }
 
 TEST(pattern_matcher_match)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc      = agentrt_pattern_matcher_create(64, 0.5f, &matcher);
-    if (rc != AGENTRT_SUCCESS || !matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc      = airy_mr_pattern_matcher_create(64, 0.5f, &matcher);
+    if (rc != AIRY_SUCCESS || !matcher)
         return;
 
     float query[64];
-    AGENTRT_MEMSET(query, 0, sizeof(query));
+    AIRY_MEMSET(query, 0, sizeof(query));
     for (int i = 0; i < 64; i++)
         query[i] = (float) i / 64.0f;
 
     uint32_t matches    = 0;
     float    confidence = 0.0f;
-    rc                  = agentrt_pattern_match(matcher, query, 64, &matches, &confidence);
+    rc                  = airy_mr_pattern_match(matcher, query, 64, &matches, &confidence);
 
-    agentrt_pattern_matcher_destroy(matcher);
+    airy_mr_pattern_matcher_destroy(matcher);
 }
 
 TEST(pattern_matcher_analyze)
 {
-    agentrt_pattern_matcher_t *matcher = NULL;
-    agentrt_error_t            rc      = agentrt_pattern_matcher_create(32, 0.3f, &matcher);
-    if (rc != AGENTRT_SUCCESS || !matcher)
+    airy_mr_pattern_matcher_t *matcher = NULL;
+    airy_err_t            rc      = airy_mr_pattern_matcher_create(32, 0.3f, &matcher);
+    if (rc != AIRY_SUCCESS || !matcher)
         return;
 
     const char *cluster_ids[] = {"c1", "c2", "c3"};
     float       confidence    = 0.0f;
-    rc                        = agentrt_pattern_analyze(matcher, cluster_ids, 3, &confidence);
+    rc                        = airy_mr_pattern_analyze(matcher, cluster_ids, 3, &confidence);
 
-    agentrt_pattern_matcher_destroy(matcher);
+    airy_mr_pattern_matcher_destroy(matcher);
 }
 
 TEST(pattern_validate)
 {
     int valid = 0;
-    (void)agentrt_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
+    (void)airy_mr_pattern_validate("IF memory.access_count > 10 THEN boost(weight, 0.2)", &valid);
 
-    (void)agentrt_pattern_validate("", &valid);
+    (void)airy_mr_pattern_validate("", &valid);
 
-    (void)agentrt_pattern_validate(NULL, &valid);
+    (void)airy_mr_pattern_validate(NULL, &valid);
 }
 
 TEST(rule_generator_create_destroy)
 {
-    agentrt_rule_generator_t *gen = NULL;
-    agentrt_error_t           rc  = agentrt_rule_generator_create(NULL, &gen);
-    if (rc == AGENTRT_SUCCESS && gen)
+    airy_mr_rule_gen_t *gen = NULL;
+    airy_err_t           rc  = airy_mr_rule_gen_create(NULL, &gen);
+    if (rc == AIRY_SUCCESS && gen)
     {
-        agentrt_rule_generator_destroy(gen);
+        airy_mr_rule_gen_destroy(gen);
     }
 }
 
 TEST(rule_generator_from_cluster)
 {
-    agentrt_rule_generator_t *gen = NULL;
-    agentrt_error_t           rc  = agentrt_rule_generator_create(NULL, &gen);
-    if (rc != AGENTRT_SUCCESS || !gen)
+    airy_mr_rule_gen_t *gen = NULL;
+    airy_err_t           rc  = airy_mr_rule_gen_create(NULL, &gen);
+    if (rc != AIRY_SUCCESS || !gen)
         return;
 
     const char *ids[] = {"m1", "m2", "m3"};
     char       *rule  = NULL;
-    rc                = agentrt_rule_generator_from_cluster(gen, ids, 3, &rule);
+    rc                = airy_mr_rule_gen_from_cluster(gen, ids, 3, &rule);
 
     if (rule)
         free(rule);
-    agentrt_rule_generator_destroy(gen);
+    airy_mr_rule_gen_destroy(gen);
 }
 
 TEST(rule_generator_stats)
 {
-    agentrt_rule_generator_t *gen = NULL;
-    agentrt_error_t           rc  = agentrt_rule_generator_create(NULL, &gen);
-    if (rc != AGENTRT_SUCCESS || !gen)
+    airy_mr_rule_gen_t *gen = NULL;
+    airy_err_t           rc  = airy_mr_rule_gen_create(NULL, &gen);
+    if (rc != AIRY_SUCCESS || !gen)
         return;
 
     size_t count = 0;
-    rc           = agentrt_rule_generator_stats(gen, &count);
+    rc           = airy_mr_rule_gen_stats(gen, &count);
 
-    agentrt_rule_generator_destroy(gen);
+    airy_mr_rule_gen_destroy(gen);
 }
 
 TEST(persistence_calculator_create_destroy)
 {
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t                   rc   = agentrt_persistence_calculator_create(NULL, &calc);
-    if (rc == AGENTRT_SUCCESS && calc)
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t                   rc   = airy_mr_persistence_create(NULL, &calc);
+    if (rc == AIRY_SUCCESS && calc)
     {
-        agentrt_persistence_calculator_destroy(calc);
+        airy_mr_persistence_destroy(calc);
     }
 }
 
 TEST(persistence_calculator_compute)
 {
-    agentrt_persistence_calculator_t *calc = NULL;
-    agentrt_error_t                   rc   = agentrt_persistence_calculator_create(NULL, &calc);
-    if (rc != AGENTRT_SUCCESS || !calc)
+    airy_mr_persistence_t *calc = NULL;
+    airy_err_t                   rc   = airy_mr_persistence_create(NULL, &calc);
+    if (rc != AIRY_SUCCESS || !calc)
         return;
 
     float dist_matrix[9] = {
@@ -155,9 +155,9 @@ TEST(persistence_calculator_compute)
         0.3f, 0.0f, 0.5f,
         0.8f, 0.5f, 0.0f
     };
-    agentrt_persistence_feature_t **features      = NULL;
+    airy_mr_persistence_feature_t **features      = NULL;
     size_t                          feature_count = 0;
-    rc = agentrt_persistence_calculator_compute(calc, dist_matrix, 3, &features, &feature_count);
+    rc = airy_mr_persistence_compute(calc, dist_matrix, 3, &features, &feature_count);
 
     if (features)
     {
@@ -166,7 +166,7 @@ TEST(persistence_calculator_compute)
         free(features);
     }
 
-    agentrt_persistence_calculator_destroy(calc);
+    airy_mr_persistence_destroy(calc);
 }
 
 TEST(collector_add)
@@ -188,15 +188,15 @@ TEST(collector_add)
 
 TEST(null_params)
 {
-    agentrt_pattern_matcher_destroy(NULL);
-    agentrt_rule_generator_destroy(NULL);
-    agentrt_persistence_calculator_destroy(NULL);
-    agentrt_pattern_match(NULL, NULL, 0, NULL, NULL);
-    agentrt_pattern_analyze(NULL, NULL, 0, NULL);
-    agentrt_pattern_validate(NULL, NULL);
-    agentrt_rule_generator_from_cluster(NULL, NULL, 0, NULL);
-    agentrt_rule_generator_stats(NULL, NULL);
-    agentrt_persistence_calculator_compute(NULL, NULL, 0, NULL, NULL);
+    airy_mr_pattern_matcher_destroy(NULL);
+    airy_mr_rule_gen_destroy(NULL);
+    airy_mr_persistence_destroy(NULL);
+    airy_mr_pattern_match(NULL, NULL, 0, NULL, NULL);
+    airy_mr_pattern_analyze(NULL, NULL, 0, NULL);
+    airy_mr_pattern_validate(NULL, NULL);
+    airy_mr_rule_gen_from_cluster(NULL, NULL, 0, NULL);
+    airy_mr_rule_gen_stats(NULL, NULL);
+    airy_mr_persistence_compute(NULL, NULL, 0, NULL, NULL);
 }
 
 int main(void)

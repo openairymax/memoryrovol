@@ -4,8 +4,8 @@
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  */
 
-#ifndef AGENTRT_CLUSTERING_H
-#define AGENTRT_CLUSTERING_H
+#ifndef AIRY_CLUSTERING_H
+#define AIRY_CLUSTERING_H
 
 #include "layer4_pattern.h"
 
@@ -16,21 +16,21 @@ extern "C"
 {
 #endif
 
-    struct agentrt_clustering_engine
+    struct airy_mr_clustering_engine
     {
         char             method[32];
         void            *params;
-        agentrt_mutex_t *lock;
+        airy_mr_mutex_t *lock;
     };
-    typedef struct agentrt_clustering_engine agentrt_clustering_engine_t;
+    typedef struct airy_mr_clustering_engine airy_mr_clustering_t;
 
-    agentrt_error_t agentrt_clustering_engine_create(const char                   *method,
+    airy_err_t airy_mr_clustering_create(const char                   *method,
                                                      const char                   *manager,
-                                                     agentrt_clustering_engine_t **out_engine);
+                                                     airy_mr_clustering_t **out_engine);
 
-    void agentrt_clustering_engine_destroy(agentrt_clustering_engine_t *engine);
+    void airy_mr_clustering_destroy(airy_mr_clustering_t *engine);
 
-    agentrt_error_t agentrt_clustering_engine_cluster(agentrt_clustering_engine_t *engine,
+    airy_err_t airy_mr_clustering_cluster(airy_mr_clustering_t *engine,
                                                       const float                 *vectors,
                                                       size_t                       count,
                                                       int                        **out_labels,
@@ -41,4 +41,4 @@ extern "C"
 }
 #endif
 
-#endif /* AGENTRT_CLUSTERING_H */
+#endif /* AIRY_CLUSTERING_H */
