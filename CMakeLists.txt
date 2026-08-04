@@ -5,7 +5,7 @@
 #       统一使用 AIRY_HAS_* 前缀
 
 cmake_minimum_required(VERSION 3.20)
-project(agentos-memoryrovol VERSION 0.1.0 LANGUAGES C)
+project(agentos-memoryrovol VERSION 0.1.1 LANGUAGES C)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR

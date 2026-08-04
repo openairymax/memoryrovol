@@ -330,7 +330,7 @@ __attribute__((constructor(65535))) static void memoryrovol_provider_auto_regist
     AIRY_MEMSET(&provider, 0, sizeof(provider));
 
     provider.name    = "memoryrovol";
-    provider.version = "0.1.0";
+    provider.version = "0.1.1";
     provider.impl    = impl;
 
     provider.capabilities.l1_raw     = 1;
