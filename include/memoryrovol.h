@@ -11,7 +11,8 @@
 #include "config.h"
 #include "forgetting.h"
 
-#include <observability_compat.h>
+/* 统一基础库兼容层：内存/日志宏、互斥锁等 */
+#include "memory_compat.h"
 
 #ifdef __cplusplus
 extern "C"

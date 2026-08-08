@@ -8,6 +8,7 @@
 #define AIRY_CLUSTERING_H
 
 #include "layer4_pattern.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 

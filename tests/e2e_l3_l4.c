@@ -17,7 +17,7 @@
  * SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0
  */
 
-#include "airy_mr_memory.h"
+#include "memoryrovol.h"
 #include "forgetting.h"
 #include "layer1_raw.h"
 #include "layer3_structure.h"

@@ -96,10 +96,16 @@ else()
         set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt")
         set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt/atoms")
         set(_AGENTRT_STUBS_MODE OFF)
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/commons")
+        # 一层布局：管理仓根（airymaxhub/agentrt/），agentrt 主代码直接在其下
+        # （agentrt/commons、agentrt/daemons …），区别于上面的两层 agentrt/agentrt/
+        set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt")
+        set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/atoms")
+        set(_AGENTRT_STUBS_MODE OFF)
     else()
-        message(WARNING "Neither agentrt-stubs/ nor agentrt/agentrt/ found as sibling directory")
-        set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt")
-        set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt/atoms")
+        message(WARNING "Neither agentrt-stubs/ nor agentrt/agentrt/ nor agentrt/ found as sibling directory")
+        set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt")
+        set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/atoms")
         set(_AGENTRT_STUBS_MODE OFF)
     endif()
 endif()
@@ -122,8 +128,14 @@ endif()
 
 # SE-01: Banned functions compliance injection (consistent with AgentRT CMakeLists)
 if(NOT MSVC)
-    if(AIRY_COMPLIANCE_STRICT)
-        add_compile_definitions(AIRY_COMPLIANCE_STRICT)
+    # 嵌入式构建（由 agentrt/atoms/memoryrovol bridge 引入，MEMORYROVOL_EMBEDDED=ON）
+    # 时，agentrt 顶层 CMakeLists 已通过 add_compile_options 注入同一
+    # banned_functions.h（目录属性传递到子目录）。此处重复注入会触发 CMake
+    # flag 去重：后者的 "-include" 前缀被吞掉，banned_functions.h 变成裸路径
+    # 被 gcc 当作第二个输入文件，导致
+    # "cannot specify '-o' with '-c' with multiple files" 编译失败（IRON-8）。
+    # 独立构建（cmake 直接配置本仓库）时 AGENTRT 顶层未注入，仍需此处注入。
+    if(AIRY_COMPLIANCE_STRICT AND NOT MEMORYROVOL_EMBEDDED)
         add_compile_options("-include" "${AGENTRT_INCLUDE_DIR}/commons/utils/compliance/include/banned_functions.h")
     endif()
 endif()

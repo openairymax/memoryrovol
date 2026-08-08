@@ -9,6 +9,7 @@
 
 #include "advanced_storage_utils.h"
 #include "airy_rt.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 #include <stdint.h>

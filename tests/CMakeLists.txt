@@ -37,7 +37,17 @@ endif()
 
 # 确定头文件搜索路径
 set(TEST_EXTRA_INCLUDE_DIRS "")
-if(TARGET agentrt_common)
+# 嵌入 AgentRT 树时（MEMORYROVOL_EMBEDDED=ON），agentrt 的 commons/atoms 目标名为
+# airy_common/airy_coreloopthree/airy_atoms（agentrt_common 是独立构建的旧命名，
+# 在树内不存在）。链接 airy_atoms（INTERFACE，聚合 memoryrovol+coreloopthree）
+# 以获得 memory_free/airy_mem_stats_record_dealloc/log_write 等真实符号，
+# 避免重复链接 logging_stub.c 造成的多重定义（IRON-8）。
+if(TARGET airy_atoms)
+    # airy_atoms 为 INTERFACE 聚合（编译定义/include），不含 commons 实现符号
+    # （memory_alloc/airy_mtx_*/log_write 等在 airy_common）。显式补链
+    # airy_common（memoryrovol 平台依赖）+ airy_atoms（coreloopthree 头）。
+    set(TEST_LINK_LIBS agentrt_memoryrovol airy_common airy_atoms)
+elseif(TARGET agentrt_common)
     # AgentRT 树内构建：目标已存在
     set(TEST_LINK_LIBS agentrt_memoryrovol agentrt_common agentrt_coreloopthree)
 else()

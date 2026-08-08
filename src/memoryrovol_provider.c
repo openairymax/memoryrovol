@@ -3,7 +3,7 @@
  * @brief MemoryRovol 商业提供商适配器
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
- * 将 MemoryRovol 的 C FFI 接口适配为 airy_mr_provider_t。
+ * 将 MemoryRovol 的 C FFI 接口适配为 airy_memory_provider_t。
  * 通过 __attribute__((constructor)) 自动注册。
  * 链接 MemoryRovol .a 后 AgentRT 启动日志显示
  * "using MemoryRovol (commercial)"。
@@ -25,10 +25,10 @@
 typedef struct memoryrovol_provider_impl
 {
     airy_mr_handle_t *handle;
-    airy_mr_stats_t      stats;
+    airy_memory_stats_t      stats;
 } memoryrovol_provider_impl_t;
 
-static airy_err_t mr_provider_init(airy_mr_provider_t *provider,
+static airy_err_t mr_provider_init(airy_memory_provider_t *provider,
                                         const char                *config_path __attribute__((unused)))
 {
     if (!provider || !provider->impl)
@@ -43,7 +43,7 @@ static airy_err_t mr_provider_init(airy_mr_provider_t *provider,
     return AIRY_SUCCESS;
 }
 
-static void mr_provider_destroy(airy_mr_provider_t *provider)
+static void mr_provider_destroy(airy_memory_provider_t *provider)
 {
     if (!provider || !provider->impl)
         return;
@@ -58,7 +58,7 @@ static void mr_provider_destroy(airy_mr_provider_t *provider)
 }
 
 static airy_err_t mr_write_raw(
-    airy_mr_provider_t *provider, const void *data, size_t len, const char *metadata_json, char **out_record_id)
+    airy_memory_provider_t *provider, const void *data, size_t len, const char *metadata_json, char **out_record_id)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -68,7 +68,7 @@ static airy_err_t mr_write_raw(
     return airy_mr_write_raw(impl->handle, data, len, metadata_json, out_record_id);
 }
 
-static airy_err_t mr_get_raw(airy_mr_provider_t *provider,
+static airy_err_t mr_get_raw(airy_memory_provider_t *provider,
                                   const char                *record_id,
                                   void                     **out_data,
                                   size_t                    *out_len)
@@ -81,7 +81,7 @@ static airy_err_t mr_get_raw(airy_mr_provider_t *provider,
     return airy_mr_get_raw(impl->handle, record_id, out_data, out_len);
 }
 
-static airy_err_t mr_delete_raw(airy_mr_provider_t *provider, const char *record_id)
+static airy_err_t mr_delete_raw(airy_memory_provider_t *provider, const char *record_id)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -91,7 +91,7 @@ static airy_err_t mr_delete_raw(airy_mr_provider_t *provider, const char *record
     return airy_mr_delete_raw(impl->handle, record_id);
 }
 
-static airy_err_t mr_query(airy_mr_provider_t *provider,
+static airy_err_t mr_query(airy_memory_provider_t *provider,
                                 const char                *query_text,
                                 uint32_t                   limit,
                                 char                    ***out_record_ids,
@@ -106,7 +106,7 @@ static airy_err_t mr_query(airy_mr_provider_t *provider,
     return airy_mr_query(impl->handle, query_text, limit, out_record_ids, out_scores, out_count);
 }
 
-static airy_err_t mr_retrieve(airy_mr_provider_t *provider,
+static airy_err_t mr_retrieve(airy_memory_provider_t *provider,
                                    const char                *query_text,
                                    uint32_t                   limit,
                                    char                    ***out_record_ids,
@@ -121,7 +121,7 @@ static airy_err_t mr_retrieve(airy_mr_provider_t *provider,
     return airy_mr_query(impl->handle, query_text, limit, out_record_ids, out_scores, out_count);
 }
 
-static airy_err_t mr_evolve(airy_mr_provider_t *provider, int force)
+static airy_err_t mr_evolve(airy_memory_provider_t *provider, int force)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -140,7 +140,7 @@ static airy_err_t mr_evolve(airy_mr_provider_t *provider, int force)
     return err;
 }
 
-static airy_err_t mr_forget(airy_mr_provider_t *provider)
+static airy_err_t mr_forget(airy_memory_provider_t *provider)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -159,7 +159,7 @@ static airy_err_t mr_forget(airy_mr_provider_t *provider)
     return err;
 }
 
-static airy_err_t mr_stats(airy_mr_provider_t *provider, airy_mr_stats_t *out_stats)
+static airy_err_t mr_stats(airy_memory_provider_t *provider, airy_memory_stats_t *out_stats)
 {
     if (!provider || !provider->impl || !out_stats)
         return AIRY_EINVAL;
@@ -212,7 +212,7 @@ static airy_err_t mr_stats(airy_mr_provider_t *provider, airy_mr_stats_t *out_st
     return AIRY_SUCCESS;
 }
 
-static airy_err_t mr_mount(airy_mr_provider_t *provider, const char *record_id, const char *context)
+static airy_err_t mr_mount(airy_memory_provider_t *provider, const char *record_id, const char *context)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -222,7 +222,7 @@ static airy_err_t mr_mount(airy_mr_provider_t *provider, const char *record_id, 
     return airy_mr_mount(impl->handle, record_id, context);
 }
 
-static airy_err_t mr_sync_push(airy_mr_provider_t *provider, const char *record_id)
+static airy_err_t mr_sync_push(airy_memory_provider_t *provider, const char *record_id)
 {
     if (!provider || !provider->impl)
         return AIRY_EINVAL;
@@ -248,7 +248,7 @@ static airy_err_t mr_sync_push(airy_mr_provider_t *provider, const char *record_
     return err;
 }
 
-static airy_err_t mr_sync_pull(airy_mr_provider_t *provider,
+static airy_err_t mr_sync_pull(airy_memory_provider_t *provider,
                                     const char                *filter_json,
                                     char                    ***out_record_ids,
                                     size_t                    *out_count)
@@ -271,7 +271,7 @@ static airy_err_t mr_sync_pull(airy_mr_provider_t *provider,
         provider->sync_target, filter_json ? filter_json : "*", 100, &source_ids, &scores, &source_count);
     if (err != AIRY_SUCCESS)
     {
-        airy_mr_provider_free_query_results(source_ids, scores, source_count);
+        airy_memory_provider_free_query_results(source_ids, scores, source_count);
         return err;
     }
 
@@ -279,7 +279,7 @@ static airy_err_t mr_sync_pull(airy_mr_provider_t *provider,
     char **pulled_ids = (char **) AIRY_CALLOC(source_count, sizeof(char *));
     if (!pulled_ids)
     {
-        airy_mr_provider_free_query_results(source_ids, scores, source_count);
+        airy_memory_provider_free_query_results(source_ids, scores, source_count);
         return AIRY_ENOMEM;
     }
 
@@ -304,13 +304,13 @@ static airy_err_t mr_sync_pull(airy_mr_provider_t *provider,
         }
     }
 
-    airy_mr_provider_free_query_results(source_ids, scores, source_count);
+    airy_memory_provider_free_query_results(source_ids, scores, source_count);
     *out_record_ids = pulled_ids;
     *out_count      = pulled;
     return AIRY_SUCCESS;
 }
 
-static int mr_has_active_sync(airy_mr_provider_t *provider)
+static int mr_has_active_sync(airy_memory_provider_t *provider)
 {
     if (!provider || !provider->impl)
         return 0;
@@ -321,7 +321,7 @@ static int mr_has_active_sync(airy_mr_provider_t *provider)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((constructor(65535))) static void memoryrovol_provider_auto_register(void)
 {
-    static airy_mr_provider_t provider;
+    static airy_memory_provider_t provider;
     memoryrovol_provider_impl_t     *impl =
         (memoryrovol_provider_impl_t *) AIRY_CALLOC(1, sizeof(memoryrovol_provider_impl_t));
     if (!impl)
@@ -382,13 +382,13 @@ __attribute__((constructor(65535))) static void memoryrovol_provider_auto_regist
 
     if (provider.init(&provider, NULL) == AIRY_SUCCESS)
     {
-        airy_mr_provider_t *builtin = airy_mr_builtin_provider_create();
+        airy_memory_provider_t *builtin = airy_builtin_provider_create();
         if (builtin)
         {
             provider.sync_target = builtin;
             builtin->sync_target = &provider;
         }
-        airy_mr_provider_register(&provider);
+        airy_memory_provider_register(&provider);
     }
 }
 #endif

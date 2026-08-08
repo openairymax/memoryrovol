@@ -119,7 +119,11 @@ endif()
 add_library(agentrt_memoryrovol STATIC ${MR_SOURCES})
 
 # 独立构建模式：编译 AgentRT 平台工具源文件
-if(NOT TARGET agentrt_atoms)
+# 嵌入 AgentRT 树时（MEMORYROVOL_EMBEDDED=ON，见 atoms/memoryrovol/CMakeLists.txt）
+# 不编译平台源与 logging_stub——这些符号由 agentrt 完整树提供
+# （logging.c/airy_mem_stats_record_alloc 等），重复编译会导致
+# log_write/log_write_va 等多重定义链接错误（IRON-8 修复）。
+if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     # AGENTRT_INCLUDE_DIR 已在顶层 CMakeLists.txt 中正确设置
     #（指向 AgentRT/agentrt 或 AgentRT-stubs/agentrt）
     # 从 AGENTRT_INCLUDE_DIR 推导平台源文件路径
@@ -161,6 +165,7 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/include>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types>
      $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/memory/include>
@@ -204,7 +209,7 @@ target_link_libraries(agentrt_memoryrovol PRIVATE
 )
 
 if(OpenSSL_FOUND)
-    target_compile_definitions(agentrt_memoryrovol PRIVATE AGENTRT_USE_OPENSSL)
+    target_compile_definitions(agentrt_memoryrovol PRIVATE AIRY_USE_OPENSSL)
 endif()
 
 if(USE_SENTENCE_TRANSFORMERS AND SENTENCE_TRANSFORMERS_FOUND)

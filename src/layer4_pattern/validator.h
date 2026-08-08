@@ -10,6 +10,7 @@
 #include "layer4_pattern.h"
 #include "persistence.h"
 #include "rules.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 

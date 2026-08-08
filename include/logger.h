@@ -20,23 +20,12 @@ extern "C"
 {
 #endif
 
-/* ==================== 日志级别定义 ==================== */
-
-/**
- * @brief 日志级别枚举 — 与 AgentRT 标准对齐（syslog 风格，数值越小越重要）
- */
-#ifndef AIRY_LOG_LEVEL_T_DEFINED
-    #define AIRY_LOG_LEVEL_T_DEFINED
-    typedef enum airy_mr_log_level_e
-    {
-        AIRY_LOG_ERROR = 1, /**< 错误信息，需要立即处理（最高优先级） */
-        AIRY_LOG_WARN  = 2, /**< 警告信息，可能需要关注 */
-        AIRY_LOG_INFO  = 3, /**< 一般信息，正常运行状态 */
-        AIRY_LOG_DEBUG = 4  /**< 调试信息，仅开发阶段使用（最低优先级） */
-    } airy_mr_log_level_t;
-#endif
-
 /* ==================== 日志宏接口 ==================== */
+/*
+ * AIRY_LOG_ERROR/AIRY_LOG_WARN/AIRY_LOG_INFO/AIRY_LOG_DEBUG 是函数式宏，
+ * 由 observability_compat.h（独立构建）或 AgentRT observability 头文件（嵌入构建）
+ * 以 #ifndef 保护定义。本头文件仅提供 LOG_* 快捷宏。
+ */
 
 /**
  * @brief 输出调试日志
@@ -44,11 +33,14 @@ extern "C"
  * @param ... 可变参数列表
  *
  * 仅在调试构建中输出，生产环境不产生任何代码。
+ * #ifndef 保护：嵌入 AgentRT 构建时 logging.h 已定义同名宏。
  */
+#ifndef LOG_DEBUG
 #ifndef NDEBUG
     #define LOG_DEBUG(fmt, ...) AIRY_LOG_DEBUG(fmt, ##__VA_ARGS__)
 #else
     #define LOG_DEBUG(fmt, ...) ((void) 0)
+#endif
 #endif
 
 /**
@@ -56,21 +48,27 @@ extern "C"
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
+#ifndef LOG_INFO
 #define LOG_INFO(fmt, ...) AIRY_LOG_INFO(fmt, ##__VA_ARGS__)
+#endif
 
 /**
  * @brief 输出警告日志
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
+#ifndef LOG_WARN
 #define LOG_WARN(fmt, ...) AIRY_LOG_WARN(fmt, ##__VA_ARGS__)
+#endif
 
 /**
  * @brief 输出错误日志
  * @param fmt 格式字符串
  * @param ... 可变参数列表
  */
+#ifndef LOG_ERROR
 #define LOG_ERROR(fmt, ...) AIRY_LOG_ERROR(fmt, ##__VA_ARGS__)
+#endif
 
 #ifdef __cplusplus
 }

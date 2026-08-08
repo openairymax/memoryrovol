@@ -8,6 +8,7 @@
 #define AIRY_LAYER3_STRUCTURE_H
 
 #include "airy_rt.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 #include <stdint.h>

@@ -9,6 +9,7 @@
 
 #include "airy_rt.h"
 #include "llm_client.h"
+#include "memory_compat.h"
 
 struct airy_llm_service
 {

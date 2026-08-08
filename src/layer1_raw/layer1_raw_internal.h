@@ -13,6 +13,7 @@
 
 #include "layer1_raw.h"
 #include "platform.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 #include <stdint.h>

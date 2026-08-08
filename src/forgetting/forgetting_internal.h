@@ -9,6 +9,7 @@
 
 #include "airy_rt.h"
 #include "forgetting.h"
+#include "memory_compat.h"
 
 struct airy_mr_forgetting_engine
 {
