@@ -205,7 +205,8 @@ int test_fsi_l2_to_l3_graph(void)
     /* evolve 可能返回错误但不影响 L3 验证 */
     (void)err;
 
-    /* 验证 L3 图谱存在实体和关系 */
+    /* 验证 L3 图谱存在实体和关系（L3 为 PRO 特性，OSS 模式不编译） */
+#if !defined(MEMORYROVOL_OSS)
     if (handle->l3_struct)
     {
         size_t entity_count   = 0;
@@ -216,6 +217,7 @@ int test_fsi_l2_to_l3_graph(void)
         /* 关系数量取决于内容相似度 */
         TEST_ASSERT(relation_count > 0, "L3 should have at least some relations");
     }
+#endif /* !MEMORYROVOL_OSS */
 
     airy_mr_destroy(handle);
     TEST_PASS("fsi_l2_to_l3_graph");
@@ -238,7 +240,8 @@ int test_fsi_l3_to_l4_pattern(void)
     airy_err_t err = airy_mr_evolve(handle, 1 /* force */);
     (void)err;
 
-    /* 验证 L4 模式生成器状态 */
+    /* 验证 L4 模式生成器状态（L4 为 PRO 特性，OSS 模式不编译） */
+#if !defined(MEMORYROVOL_OSS)
     if (handle->l4_pattern)
     {
         size_t rule_count = 0;
@@ -247,6 +250,7 @@ int test_fsi_l3_to_l4_pattern(void)
         (void)err;
         (void)rule_count;
     }
+#endif /* !MEMORYROVOL_OSS */
 
     airy_mr_destroy(handle);
     TEST_PASS("fsi_l3_to_l4_pattern");
@@ -483,7 +487,8 @@ int test_fsi_stability_score(void)
     airy_err_t err = airy_mr_evolve(handle, 1 /* force */);
     (void)err;
 
-    /* 验证 L4 模式挖掘后系统仍然稳定 */
+    /* 验证 L4 模式挖掘后系统仍然稳定（L4 为 PRO 特性，OSS 模式不编译） */
+#if !defined(MEMORYROVOL_OSS)
     if (handle->l4_pattern)
     {
         size_t rule_count = 0;
@@ -491,6 +496,7 @@ int test_fsi_stability_score(void)
         (void)err;
         /* 稳定性评分过滤后，规则数量可能为0或正数，但系统不应崩溃 */
     }
+#endif /* !MEMORYROVOL_OSS */
 
     /* 验证检索在模式挖掘后仍然正常工作 */
     airy_mr_memory_t *results = NULL;

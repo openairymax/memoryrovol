@@ -210,6 +210,19 @@ else()
     message(WARNING "PkgConfig not found, cannot check for SQLite3")
 endif()
 
+# 查找 libzstd（L1 增强存储 advanced_storage 系列的压缩引擎依赖）
+if(PkgConfig_FOUND)
+    pkg_check_modules(ZSTD QUIET libzstd)
+    if(ZSTD_FOUND)
+        message(STATUS "libzstd found: ${ZSTD_VERSION}")
+        add_compile_definitions(AIRY_HAS_ZSTD=1)
+    else()
+        message(WARNING "libzstd not found, advanced_storage compression features will be disabled")
+    endif()
+else()
+    message(WARNING "PkgConfig not found, cannot check for libzstd")
+endif()
+
 # 可选：Sentence Transformers
 if(USE_SENTENCE_TRANSFORMERS AND PkgConfig_FOUND)
     pkg_check_modules(SENTENCE_TRANSFORMERS sentence_transformers)

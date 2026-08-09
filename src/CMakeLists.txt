@@ -13,6 +13,14 @@ set(L1_SOURCES
     layer1_raw/async_storage_utils.c
 )
 
+# === L1 增强存储源文件（暂不纳入构建） ===
+# advanced_storage 系列（advanced_storage.c/async/cache/utils）为生产级增强存储
+# 设计稿，但当前引用 agentrt 中不存在的 API（airy_mr_random_uint32、
+# airy_mr_get_monotonic_time_ns、AIRY_EAUTH、DEFAULT_COMPRESSION_LEVEL），
+# 且无任何调用方（孤儿 API）。按 IRON-2（禁止桩/未实现功能引入构建），
+# 暂不纳入 CMake；待与现网 API 契约对齐后方可启用。
+# 对应头文件：advanced_storage.h/advanced_storage_async.h/advanced_storage_cache.h/advanced_storage_utils.h
+
 # === L2 特征层源文件（OSS + PRO 共享） ===
 set(L2_SOURCES
     layer2_feature/bm25.c
@@ -207,6 +215,9 @@ target_link_libraries(agentrt_memoryrovol PRIVATE
     $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::SSL>
     $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::Crypto>
 )
+
+# L1 增强存储（advanced_storage 系列）暂未纳入构建（见文件头注释），
+# 无需 zstd 链接；若未来启用需在此追加 ${ZSTD_LIBRARIES}。
 
 if(OpenSSL_FOUND)
     target_compile_definitions(agentrt_memoryrovol PRIVATE AIRY_USE_OPENSSL)

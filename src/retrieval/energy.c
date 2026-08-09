@@ -107,6 +107,10 @@ float airy_mr_energy_hopfield(const float *state, const float *patterns, size_t 
     return -logsumexp / beta + 0.5f * norm_sq;
 }
 
+/* OSS 模式不含遗忘引擎（L3/L4/forgetting 为 PRO 特性），
+ * airy_mr_energy_memory 依赖 airy_mr_forgetting_get_weight，
+ * 仅在非 OSS 构建下编译，避免链接失败。 */
+#if !defined(MEMORYROVOL_OSS)
 float airy_mr_energy_memory(airy_mr_forgetting_engine_t *forgetting, const char *record_id)
 {
 
@@ -119,3 +123,4 @@ float airy_mr_energy_memory(airy_mr_forgetting_engine_t *forgetting, const char 
     }
     return 0.0f;
 }
+#endif /* !MEMORYROVOL_OSS */

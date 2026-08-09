@@ -17,11 +17,8 @@ set(MEMORYROVOL_TEST_TARGETS
     test_full_stack_integration
     test_l1_throughput_bench
     test_l2_embedding_recall
-    test_l3_graph_perf
-    test_l4_clustering_quality
-    test_encoding_contracts
-    test_memory_swap
 )
+# 依赖 L3/L4/forgetting/PRO 符号的测试仅在非 OSS（完整 PRO 源码）构建下编译
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_layer3_structure)
@@ -29,6 +26,10 @@ if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_miner)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_persistence)
     list(APPEND MEMORYROVOL_TEST_TARGETS e2e_l3_l4)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_l3_graph_perf)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_l4_clustering_quality)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_encoding_contracts)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_memory_swap)
 endif()
 
 if(NOT MEMORYROVOL_EMBEDDED)

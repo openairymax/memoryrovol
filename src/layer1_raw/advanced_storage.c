@@ -8,6 +8,7 @@
  * 基于 advanced_storage_utils、advanced_storage_cache、advanced_storage_async 模块构建。
  */
 
+#include "advanced_storage.h"
 #include "advanced_storage_async.h"
 #include "advanced_storage_cache.h"
 #include "advanced_storage_utils.h"
