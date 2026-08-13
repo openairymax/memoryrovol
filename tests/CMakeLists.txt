@@ -98,12 +98,18 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         target_link_options(${test} PRIVATE -Wl,--allow-multiple-definition)
     endif()
     
-    add_test(NAME ${test} COMMAND ${test})
-    # MemoryRovol 测试使用 detect_leaks=0：MemoryRovol 内部 memory_alloc 分配器
-    # 有已知的小型路径缓存泄漏（graph.c find_path 内部 BFS 路径），非 atoms 层
-    # 核心债务。atoms 层仍保持 detect_leaks=1 严格检测。
-    set_tests_properties(${test} PROPERTIES ENVIRONMENT
-        "MEMORYROVOL_TESTING=1;ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:allocator_may_return_null=1")
+    # INT-07 性能基准在 sanitizer 构建下会显著失真（每次写 fsync 落盘，
+    # ASan 下 10000 条记录的延迟被放大数倍），且通常超过 ctest 默认超时，
+    # 因此 sanitizer 构建只编译不注册，生产构建（ENABLE_SANITIZERS=OFF）
+    # 中执行真实吞吐验证。
+    if(NOT (ENABLE_SANITIZERS AND ${test} STREQUAL "test_l1_throughput_bench"))
+        add_test(NAME ${test} COMMAND ${test})
+        # MemoryRovol 测试使用 detect_leaks=0：MemoryRovol 内部 memory_alloc 分配器
+        # 有已知的小型路径缓存泄漏（graph.c find_path 内部 BFS 路径），非 atoms 层
+        # 核心债务。atoms 层仍保持 detect_leaks=1 严格检测。
+        set_tests_properties(${test} PROPERTIES ENVIRONMENT
+            "MEMORYROVOL_TESTING=1;ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:allocator_may_return_null=1")
+    endif()
     message(STATUS "  memoryrovol test: ${test}")
 endforeach()
 
