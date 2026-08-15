@@ -52,6 +52,10 @@ extern "C"
 
     /**
      * @brief 读取数据
+     *
+     * 返回的缓冲区保证 NUL 终止（分配 len+1 字节，末尾置 '\0'），
+     * 供调用者按 C 字符串安全使用；实际数据长度仍由 *out_len 给出
+     * （不含终止符）。调用者负责 AIRY_FREE(*out_data)。
      */
     airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, size_t *out_len);
 

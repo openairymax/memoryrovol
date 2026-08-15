@@ -11,13 +11,20 @@ set(MEMORYROVOL_TEST_TARGETS
     test_layer2_feature
     test_retrieval
     test_config
-    test_license
-    test_license_gating
     test_vector_store
     test_full_stack_integration
     test_l1_throughput_bench
     test_l2_embedding_recall
 )
+# 许可证语义测试仅在非 FULL_LOCAL 构建下执行：
+# FULL_LOCAL 模式（本地开发全功能）覆盖了许可证门控语义（无许可文件时
+# 全部功能可用），TRIAL 降级断言在此模式下不再成立。
+if(NOT MEMORYROVOL_FULL_LOCAL)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_license)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_license_gating)
+else()
+    message(STATUS "MemoryRovol FULL_LOCAL mode: skipping license-gating tests (TRIAL semantics overridden)")
+endif()
 # 依赖 L3/L4/forgetting/PRO 符号的测试仅在非 OSS（完整 PRO 源码）构建下编译
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)

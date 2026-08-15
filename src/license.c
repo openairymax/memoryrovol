@@ -549,11 +549,26 @@ int airy_mr_license_init(const char *license_path)
     if (result != 0)
     {
         AIRY_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+#ifdef MEMORYROVOL_FULL_LOCAL
+        /* 本地开发全功能模式（MEMORYROVOL_FULL_LOCAL=ON）：
+         * 无许可证文件时解锁全部功能，供 agentrt 本地源码构建使用。
+         * 生产/发行构建不定义该宏（默认 fail-closed），保持商业许可语义。 */
+        g_license_status.valid         = 1;
+        g_license_status.level         = AIRY_LICENSE_ENTERPRISE_PLUS;
+        g_license_status.feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE |
+                                         AIRY_FEATURE_L3_STRUCTURE | AIRY_FEATURE_L4_PATTERN |
+                                         AIRY_FEATURE_FORGETTING | AIRY_FEATURE_ATTRACTOR |
+                                         AIRY_FEATURE_PERSISTENCE | AIRY_FEATURE_ASYNC |
+                                         AIRY_FEATURE_FAISS;
+        AIRY_STRNCPY_TERM(g_license_status.license_id, "LOCAL-DEV-FULL", sizeof(g_license_status.license_id));
+        g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
+#else
         g_license_status.valid         = 0;
         g_license_status.level         = AIRY_LICENSE_TRIAL;
         g_license_status.feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE;
         AIRY_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
         g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
+#endif
         time(&g_license_status.checked_at);
     }
 

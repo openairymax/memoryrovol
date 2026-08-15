@@ -164,6 +164,12 @@ if(MEMORYROVOL_OSS)
     target_compile_definitions(agentrt_memoryrovol PUBLIC MEMORYROVOL_OSS)
 endif()
 
+# FULL_LOCAL 开发模式：license.c 在无许可证文件时解锁全部功能
+# （互斥校验见顶层 CMakeLists.txt：仅源码 PRO 构建允许开启）
+if(MEMORYROVOL_FULL_LOCAL AND NOT MEMORYROVOL_OSS AND NOT MEMORYROVOL_PRO_MODE)
+    target_compile_definitions(agentrt_memoryrovol PRIVATE MEMORYROVOL_FULL_LOCAL=1)
+endif()
+
 if(TARGET agentrt_atoms)
     target_link_libraries(agentrt_memoryrovol PUBLIC agentrt_atoms)
 endif()

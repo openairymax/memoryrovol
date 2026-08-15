@@ -393,7 +393,9 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
         return len < 0 ? AIRY_EIO : AIRY_ENOENT;
     }
 
-    void *data = AIRY_MALLOC((size_t) len);
+    /* 分配 len+1 并追加 NUL 终止符：L1 内容是文本记忆，多数调用方按
+     * C 字符串处理（strlen/strstr/embedder 等）。契约见 layer1_raw.h。 */
+    void *data = AIRY_MALLOC((size_t) len + 1);
     if (!data)
     {
         LOG_ERROR("airy_mr_l1_read: allocation failed (id=%s, size=%ld)", id, len);
@@ -410,6 +412,7 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
         AIRY_FREE(data);
         return AIRY_EIO;
     }
+    ((char *) data)[len] = '\0';
 
     *out_data = data;
     if (out_len)

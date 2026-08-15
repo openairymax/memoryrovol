@@ -39,7 +39,7 @@ static airy_err_t mr_provider_init(airy_memory_provider_t *provider,
     if (!impl->handle)
         return AIRY_ENOMEM;
 
-    LOG_INFO("[AgentRT] using MemoryRovol (commercial) - full L1+L2+L3+L4");
+    AIRY_LOG_INFO("[AgentRT] using MemoryRovol (commercial) - full L1+L2+L3+L4");
     return AIRY_SUCCESS;
 }
 

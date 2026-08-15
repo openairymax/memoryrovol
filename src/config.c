@@ -20,21 +20,58 @@
     #include <cjson/cJSON.h>
 #endif
 
+/**
+ * @brief 构建 memoryrovol 运行时数据子路径（AIRY_HOME 感知）。
+ *
+ * 遵循「运行时数据路径收敛约定」（2026-08-08）：全部运行时产物
+ * 收敛于 AIRY_HOME（默认 $HOME/.airymaxrt，env AIRY_HOME 覆盖），
+ * 禁止写入源码树或任意 CWD。解析优先级与 platform 层一致：
+ *   1. $AIRY_HOME/data/memoryrovol/<sub>
+ *   2. $HOME/.airymaxrt/data/memoryrovol/<sub>
+ *   3. data/memoryrovol/<sub>（无 HOME 极端环境的最后兜底）
+ * @param sub 子目录/文件名（如 "raw"、"index"）
+ * @return AIRY_STRDUP 的新串，调用者负责释放；失败返回 NULL
+ */
+static char *config_data_path(const char *sub)
+{
+    char buf[AIRY_PATH_MAX];
+    const char *home = getenv("AIRY_HOME");
+    const char *user_home;
+
+    if (home && home[0] != '\0') {
+        snprintf(buf, sizeof(buf), "%s/%s/memoryrovol/%s",
+                 home, AIRY_HOME_SUBDIR_DATA, sub);
+    } else {
+        user_home = getenv("HOME");
+        if (user_home && user_home[0] != '\0') {
+            snprintf(buf, sizeof(buf), "%s/%s/%s/memoryrovol/%s",
+                     user_home, AIRY_DEFAULT_HOME_DIR, AIRY_HOME_SUBDIR_DATA, sub);
+        } else {
+            snprintf(buf, sizeof(buf), "%s/memoryrovol/%s",
+                     AIRY_HOME_SUBDIR_DATA, sub);
+        }
+    }
+
+    if (buf[0] == '\0')
+        return NULL;
+    return AIRY_STRDUP(buf);
+}
+
 static airy_err_t config_set_defaults(airy_mr_config_t *cfg)
 {
     if (!cfg)
         return AIRY_EINVAL;
 
-    cfg->raw_storage_path = AIRY_STRDUP("./data/memoryrovol/raw");
+    cfg->raw_storage_path = config_data_path("raw");
     if (!cfg->raw_storage_path)
         goto fail;
-    cfg->index_path = AIRY_STRDUP("./data/memoryrovol/index");
+    cfg->index_path = config_data_path("index");
     if (!cfg->index_path)
         goto fail;
-    cfg->relation_db_path = AIRY_STRDUP("./data/memoryrovol/relation.db");
+    cfg->relation_db_path = config_data_path("relation.db");
     if (!cfg->relation_db_path)
         goto fail;
-    cfg->pattern_storage_path = AIRY_STRDUP("./data/memoryrovol/patterns");
+    cfg->pattern_storage_path = config_data_path("patterns");
     if (!cfg->pattern_storage_path)
         goto fail;
     cfg->embedding_model = AIRY_STRDUP("default");

@@ -84,6 +84,36 @@ extern airy_err_t airy_mr_mounter_list(airy_mr_mounter_t *mounter, char ***out_i
 /** @brief 最大存储规则数 */
 #define MAX_STORED_RULES 128
 
+/* ==================== 内部工具函数 ==================== */
+
+/**
+ * @brief 字节序列包含检测（跨平台）
+ *
+ * L1 读取的内容是带长度的二进制缓冲（非 NUL 终止），strstr/memmem 均按
+ * C 字符串语义扫描会越界读；memmem 在 Windows 上无标准实现。此处以
+ * (ptr, len) 显式长度语义实现，GNU/Linux/macOS/Windows 行为一致。
+ *
+ * @param haystack    被搜索缓冲区（可含内嵌 NUL）
+ * @param hay_len     被搜索缓冲区长度
+ * @param needle      搜索的字节序列
+ * @param needle_len  搜索序列长度
+ * @return 1 包含，0 不包含
+ */
+static int mr_bytes_contains(const void *haystack, size_t hay_len,
+                             const void *needle, size_t needle_len)
+{
+    const unsigned char *h = (const unsigned char *) haystack;
+    const unsigned char *n = (const unsigned char *) needle;
+    if (!h || !n || needle_len == 0 || hay_len < needle_len)
+        return 0;
+    for (size_t i = 0; i + needle_len <= hay_len; i++)
+    {
+        if (memcmp(h + i, n, needle_len) == 0)
+            return 1;
+    }
+    return 0;
+}
+
 /* ==================== 句柄结构 ==================== */
 
 /**
@@ -915,7 +945,7 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
                 /* 包含关系: 长内容包含短内容 */
                 if (lens[i] > lens[j] * 2 && lens[j] > 5)
                 {
-                    if (memmem(contents[i], lens[i], contents[j], lens[j]) != NULL)
+                    if (mr_bytes_contains(contents[i], lens[i], contents[j], lens[j]))
                     {
                         airy_mr_kg_add_relation(
                             handle->l3_struct, ids[j], ids[i], AIRY_RELATION_MEMBERS_OF, 0.9f);
@@ -930,7 +960,8 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
                         "therefore", "thus", "hence", "so that", "leads to", "caused", "result", "consequently"};
                     for (size_t m = 0; m < sizeof(cause_indicators) / sizeof(cause_indicators[0]); m++)
                     {
-                        if (strstr(contents[j], cause_indicators[m]) != NULL)
+                        if (mr_bytes_contains(contents[j], lens[j],
+                                              cause_indicators[m], strlen(cause_indicators[m])))
                         {
                             cause_markers_found = 1;
                             break;
@@ -942,7 +973,8 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
                         "because", "due to", "since", "as a result", "owing to", "on account of"};
                     for (size_t m = 0; m < sizeof(effect_indicators) / sizeof(effect_indicators[0]); m++)
                     {
-                        if (strstr(contents[i], effect_indicators[m]) != NULL)
+                        if (mr_bytes_contains(contents[i], lens[i],
+                                              effect_indicators[m], strlen(effect_indicators[m])))
                         {
                             effect_markers_found = 1;
                             break;
