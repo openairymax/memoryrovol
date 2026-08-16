@@ -561,6 +561,7 @@ airy_err_t airy_mr_swap_record_access(airy_mr_swap_manager_t *manager,
     uint64_t                     now_ns = airy_time_monotonic_ns();
 
     uint64_t prev_last_access = state->last_access_ns;
+    (void)prev_last_access; /* 仅供 AIRY_LOG_DEBUG 使用，日志空化时避免 unused 警告 */
 
     state->access_count_total++;
     state->access_count_window++;
@@ -610,6 +611,7 @@ airy_err_t airy_mr_swap_record_access(airy_mr_swap_manager_t *manager,
 
     /* 更新评分 */
     double prev_score = state->swap_score;
+    (void)prev_score; /* 仅供 AIRY_LOG_DEBUG 使用，日志空化时避免 unused 警告 */
     state->swap_score = compute_swap_score(state, &manager->config, now_ns);
 
     AIRY_LOG_DEBUG("RecordAccess[%s]: tier=%s access#=%u win=%u "
