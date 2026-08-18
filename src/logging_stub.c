@@ -202,3 +202,31 @@ void log_write_va(log_level_t level, const char *module, int line,
 
     airy_mr_log_vwrite(mapped, module, line, fmt, args);
 }
+
+/**
+ * @brief AgentRT 统一日志接口（observability/logger.h 声明）— 级别映射后转发
+ *
+ * agentrt 级别（0=DEBUG 1=INFO 2=WARN 3=ERROR 4=FATAL，越大越严重）
+ * → memoryrovol 级别（1=ERROR 2=WARN 3=INFO 4=DEBUG，越小越重要）：
+ *   0→4  1→3  2→2  3→1  4→1
+ * 使用数字字面量映射，避免与 logger.h/stub 两套 AIRY_LOG_LEVEL_* 宏
+ * 值语义歧义。
+ */
+void airy_log_write(int level, const char *file, int line,
+                    const char *fmt, ...)
+{
+    int mapped = (level >= 3) ? 1 : (4 - level);
+
+    va_list args;
+    va_start(args, fmt);
+    airy_mr_log_vwrite(mapped, file, line, fmt, args);
+    va_end(args);
+}
+
+void airy_log_write_va(int level, const char *file, int line,
+                       const char *fmt, va_list args)
+{
+    int mapped = (level >= 3) ? 1 : (4 - level);
+
+    airy_mr_log_vwrite(mapped, file, line, fmt, args);
+}

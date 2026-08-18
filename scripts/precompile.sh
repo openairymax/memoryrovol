@@ -16,14 +16,15 @@
 #
 # 用法:
 #   ./precompile.sh [--ollvm] [--debug] [--platform linux|macos|windows]
-#   ./precompile.sh --ci          # CI 模式：非交互，输出到 artifacts/
+#   ./precompile.sh --ci          # CI 模式：非交互，产物输出到 $HOME/.airymaxrt/prebuilt/memoryrovol（AIRY_PREBUILT_OUT 覆盖）
 # ============================================================================
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MR_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="${MR_ROOT}/../MemoryRovol-precompile-build"
-ARTIFACTS_DIR="${SCRIPT_DIR}/artifacts"
+# 产物目录默认源码区外（铁律 4.7）：发布流水线可直接引用；AIRY_PREBUILT_OUT 覆盖
+ARTIFACTS_DIR="${AIRY_PREBUILT_OUT:-${HOME}/.airymaxrt/prebuilt/memoryrovol}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 
 USE_OLLVM=0
@@ -172,6 +173,12 @@ strip_symbols() {
         echo "[OK] Stripped: ${before_size} → ${after_size} bytes ($(( (before_size - after_size) * 100 / before_size ))% reduced)"
     fi
 
+    # 兼容 install.sh/package-full-release.sh 期望的归档名（AgentRT target
+    # agentrt_memoryrovol → libagentrt_memoryrovol.a；CMake 以
+    # -DMEMORYROVOL_PRO_LIB=${MODULES_DIR}/memoryrovol/libagentrt_memoryrovol.a
+    # 注入）。两份同名副本，保证两套集成路径都可找到。
+    cp "$stripped_path" "${ARTIFACTS_DIR}/libagentrt_memoryrovol.${LIB_EXT}"
+
     echo "$stripped_path"
 }
 
@@ -254,6 +261,7 @@ package_artifact() {
     cd "$ARTIFACTS_DIR"
     tar -czf "$pkg_path" \
         "libmemoryrovol_pro.${LIB_EXT}" \
+        "libagentrt_memoryrovol.${LIB_EXT}" \
         include/ \
         MANIFEST.txt
 

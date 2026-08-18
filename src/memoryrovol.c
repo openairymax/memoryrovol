@@ -99,6 +99,11 @@ extern airy_err_t airy_mr_mounter_list(airy_mr_mounter_t *mounter, char ***out_i
  * @param needle_len  搜索序列长度
  * @return 1 包含，0 不包含
  */
+/* OSS 模式裁剪 L3/L4 后该函数无调用点，-Werror=unused-function 会拦截；
+ * PRO 模式（L3 图谱）仍使用，故标记 unused 兼容两模式构建。 */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 static int mr_bytes_contains(const void *haystack, size_t hay_len,
                              const void *needle, size_t needle_len)
 {

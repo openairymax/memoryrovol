@@ -135,9 +135,13 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     # AGENTRT_INCLUDE_DIR 已在顶层 CMakeLists.txt 中正确设置
     #（指向 AgentRT/agentrt 或 AgentRT-stubs/agentrt）
     # 从 AGENTRT_INCLUDE_DIR 推导平台源文件路径
+    # platform_sync.c 提供 airy_mtx_*/airy_cond_*/airy_thread_* 实现，
+    # 独立构建（OSS/预编译）必须包含，否则库内同步原语符号未定义
+    #（IRON-8：OSS 库需可被 TUI 独立二进制直接链接）。
     set(_PLATFORM_SRC_BASE "${AGENTRT_INCLUDE_DIR}")
     set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/platform_sync.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
         logging_stub.c
