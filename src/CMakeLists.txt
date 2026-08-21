@@ -222,14 +222,18 @@ target_link_libraries(agentrt_memoryrovol PRIVATE
     ${YAML_LIBRARIES}
     ${SQLITE3_LIBRARIES}
     $<$<NOT:$<BOOL:${WIN32}>>:Threads::Threads>
-    $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::SSL>
-    $<$<BOOL:${OpenSSL_FOUND}>:OpenSSL::Crypto>
+    $<$<AND:$<BOOL:${OpenSSL_FOUND}>,$<NOT:$<BOOL:${MEMORYROVOL_OSS}>>>:OpenSSL::SSL>
+    $<$<AND:$<BOOL:${OpenSSL_FOUND}>,$<NOT:$<BOOL:${MEMORYROVOL_OSS}>>>:OpenSSL::Crypto>
 )
 
 # L1 增强存储（advanced_storage 系列）暂未纳入构建（见文件头注释），
 # 无需 zstd 链接；若未来启用需在此追加 ${ZSTD_LIBRARIES}。
 
-if(OpenSSL_FOUND)
+# AIRY_USE_OPENSSL 仅对 PRO 源码构建启用：许可证 RSA 验签只在商业版本
+# 需要。OSS 模式（L1+L2）无许可证即 fail-closed 降级为 TRIAL（功能范围
+# 与 OSS 构建一致），无需 OpenSSL；排除后静态库不携带 OpenSSL 符号，
+# 避免下游（如 Rust TUI 静态链接）承担不必要的链接负担。
+if(OpenSSL_FOUND AND NOT MEMORYROVOL_OSS)
     target_compile_definitions(agentrt_memoryrovol PRIVATE AIRY_USE_OPENSSL)
 endif()
 
