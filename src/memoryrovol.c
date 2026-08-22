@@ -459,6 +459,36 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
     }
 #endif
 
+    /* === L2-RECOVER: 从 L1 原始卷重建内存 HNSW 索引 ===
+     * L1 已持久化（.dat + metadata.db），L2 HNSW 索引为纯内存结构且
+     * 无磁盘持久化——进程重启后索引为空，查询必然 0 命中（"重启即
+     * 失忆"的系统性根因）。此处遍历 L1 记录重新生成特征向量并入索引，
+     * 恢复检索能力。embedding 失败仅跳过该条（L1 数据保留，不丢记忆）。
+     */
+    {
+        char **ids = NULL;
+        size_t count = 0;
+        airy_err_t lerr = airy_mr_l1_list_ids(handle->l1_raw, &ids, &count);
+        if (lerr == AIRY_SUCCESS && ids && count > 0) {
+            size_t rebuilt = 0;
+            for (size_t i = 0; i < count; i++) {
+                void *data = NULL;
+                size_t len = 0;
+                if (airy_mr_l1_read(handle->l1_raw, ids[i], &data, &len) == AIRY_SUCCESS &&
+                    data && len > 0) {
+                    if (airy_mr_l2_add(handle->l2_feature, ids[i], (const char *)data) == AIRY_SUCCESS)
+                        rebuilt++;
+                    AIRY_FREE(data);
+                }
+            }
+            AIRY_LOG_INFO("L2 index rebuilt from L1 raw (records=%zu rebuilt=%zu)",
+                          count, rebuilt);
+            airy_mr_free_string_array(ids, count);
+        } else if (ids) {
+            airy_mr_free_string_array(ids, count);
+        }
+    }
+
     handle->initialized = 1;
 
     *out_handle = handle;
