@@ -22,10 +22,12 @@ set(L1_SOURCES
 # 对应头文件：advanced_storage.h/advanced_storage_async.h/advanced_storage_cache.h/advanced_storage_utils.h
 
 # === L2 特征层源文件（OSS + PRO 共享） ===
+# 注：hybrid.c（weighted/rrf/adaptive 混合检索）已于 2026-08-24 删除——
+# 三个导出函数零调用、无头文件声明、无测试引用（确定性死代码）。
+# 若未来需要 BM25+向量混合检索，按 layer2_feature.h 契约重新实现。
 set(L2_SOURCES
     layer2_feature/bm25.c
     layer2_feature/embedder.c
-    layer2_feature/hybrid.c
     layer2_feature/index.c
     layer2_feature/similarity.c
 )

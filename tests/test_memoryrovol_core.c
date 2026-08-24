@@ -118,6 +118,56 @@ int test_mr_add_multiple(void)
 }
 
 /**
+ * T4b: 写时去重（2.4.2.1）——与库内近重复的内容不重复落盘（幂等），
+ * 不同内容正常新增。
+ */
+int test_mr_write_dedup(void)
+{
+    airy_mr_handle_t *handle = airy_mr_create();
+    TEST_ASSERT(handle != NULL, "create handle");
+
+    const char *content = "The unified memory system records project decisions reliably.";
+    airy_err_t  err     = airy_mr_add_memory(handle, content, strlen(content));
+    TEST_ASSERT(err == AIRY_SUCCESS, "first add should succeed");
+
+    /* 完全重复写入：去重拦截，返回成功但不产生新记录 */
+    err = airy_mr_add_memory(handle, content, strlen(content));
+    TEST_ASSERT(err == AIRY_SUCCESS, "duplicate add should be idempotent");
+
+    /* 不同内容：正常写入 */
+    const char *other = "Completely different topic about network packet scheduling.";
+    err = airy_mr_add_memory(handle, other, strlen(other));
+    TEST_ASSERT(err == AIRY_SUCCESS, "distinct add should succeed");
+
+    /* 统计断言：L1 记录数应为 2（首条 + 新增），重复写入被去重 */
+    char       *stats_json = NULL;
+    err = airy_mr_stats(handle, &stats_json);
+    TEST_ASSERT(err == AIRY_SUCCESS && stats_json != NULL, "stats should succeed");
+    if (stats_json)
+    {
+        const char *mark = strstr(stats_json, "\"items\":");
+        TEST_ASSERT(mark != NULL, "stats should contain l1 items count");
+        if (mark)
+        {
+            int items = 0;
+            sscanf(mark + strlen("\"items\":"), "%d", &items);
+            if (items != 2)
+            {
+                printf("  FAIL: l1 items should be 2 after dedup (was %d) (line %d)\n", items, __LINE__);
+                free(stats_json);
+                airy_mr_destroy(handle);
+                return -1;
+            }
+        }
+        free(stats_json);
+    }
+
+    airy_mr_destroy(handle);
+    TEST_PASS("mr_write_dedup");
+    return 0;
+}
+
+/**
  * T5: 添加空内容/无效参数
  */
 int test_mr_add_invalid_params(void)
@@ -371,6 +421,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_mr_destroy_null);
     RUN_TEST(test_mr_add_single);
     RUN_TEST(test_mr_add_multiple);
+    RUN_TEST(test_mr_write_dedup);
     RUN_TEST(test_mr_add_invalid_params);
     RUN_TEST(test_mr_retrieve);
     RUN_TEST(test_mr_retrieve_empty);

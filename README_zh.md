@@ -79,7 +79,7 @@ memoryrovol/
 │   │   ├── layer1_raw_io.c  async_storage_engine.c  advanced_storage*.c
 │   │   └── layer1_raw_queue.c
 │   ├── layer2_feature/               #   L2 实现
-│   │   ├── embedder.c  similarity.c  index.c  bm25.c  hybrid.c
+│   │   ├── embedder.c  similarity.c  index.c  bm25.c
 │   ├── layer3_structure/             #   L3 实现（商业）
 │   │   ├── graph.c  relation.c  binder.c  unbinder.c  sequence.c
 │   ├── layer4_pattern/               #   L4 实现（商业）

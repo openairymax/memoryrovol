@@ -736,6 +736,71 @@ void airy_mr_destroy(airy_mr_handle_t *handle)
     AIRY_FREE(handle);
 }
 
+/* 写时去重阈值：与库内既有记录向量相似度 >= 该值时视为重复写入
+ * （同一回合/同一思考步被反复落盘的自我回灌），跳过本次写入，从存储
+ * 层根治记忆污染（2.4.2.1）。取 0.95 保守值：仅拦截近乎原文重复，
+ * 不误伤正常新增；嵌入不可用（检索失败）时去重为尽力而为，不阻塞写入。
+ */
+#define MR_DEDUP_SIM_THRESHOLD 0.95f
+
+/* 检索最低相似度阈值（2.4.2.2）：L2 余弦相似度低于该值的命中视为无关
+ * 噪声，从结果中剔除，避免把不相关记忆注入上下文误导模型。取 0.10 而非
+ * 更高值：本地 BM25-TFIDF 嵌入对短中文查询的余弦得分天然偏低（实测
+ * 相关命中约 0.15~0.5），阈值过高会误伤中文召回；0.10 与认知引擎注入
+ * 侧的噪声门限（cognition/engine.c 的 0.1 过滤）保持一致。 */
+#define MR_QUERY_MIN_SCORE 0.10f
+
+/* 写前查重：用 L2 向量检索与库内最相近的一条记录比对。命中近重复时
+ * 置 *is_dup=1 并通过 *out_existing_id（可空）返回既有 record_id。
+ * 仅在 L2 特征层可用且检索成功时生效。 */
+static airy_err_t mr_write_dedup_check(airy_mr_handle_t *handle,
+                                       const char *content, size_t content_len,
+                                       int *is_dup, char **out_existing_id)
+{
+    *is_dup = 0;
+    if (out_existing_id)
+        *out_existing_id = NULL;
+    if (!handle->l2_feature || !content || content_len == 0)
+        return AIRY_SUCCESS;
+
+    char *q = (char *) AIRY_MALLOC(content_len + 1);
+    if (!q)
+        return AIRY_ENOMEM;
+    AIRY_MEMCPY_SAFE(q, content, content_len, content_len + 1);
+    q[content_len] = '\0';
+
+    char  **ids    = NULL;
+    float  *scores = NULL;
+    size_t  cnt    = 0;
+    airy_err_t err = airy_mr_l2_search(handle->l2_feature, q, 1, &ids, &scores, &cnt);
+    AIRY_FREE(q);
+    if (err != AIRY_SUCCESS)
+        return AIRY_SUCCESS; /* 检索失败不阻塞写入（尽力而为） */
+
+    if (cnt > 0 && ids && ids[0] && scores && scores[0] >= MR_DEDUP_SIM_THRESHOLD)
+    {
+        *is_dup = 1;
+        if (out_existing_id)
+        {
+            *out_existing_id = AIRY_STRDUP(ids[0]);
+            if (!*out_existing_id)
+            {
+                for (size_t i = 0; i < cnt; i++)
+                    AIRY_FREE(ids[i]);
+                AIRY_FREE(ids);
+                AIRY_FREE(scores);
+                return AIRY_ENOMEM;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < cnt; i++)
+        AIRY_FREE(ids[i]);
+    AIRY_FREE(ids);
+    AIRY_FREE(scores);
+    return AIRY_SUCCESS;
+}
+
 airy_err_t airy_mr_add_memory(airy_mr_handle_t *handle,
                                              const char                 *content,
                                              size_t                      content_len)
@@ -759,6 +824,16 @@ airy_err_t airy_mr_add_memory(airy_mr_handle_t *handle,
 
     if (airy_mr_metering_check_quota(AIRY_METER_RECORDS) < 0)
         return AIRY_ELICENSE;
+
+    /* 2.4.2.1：写前查重——与库内近重复的内容不再落盘（同一回合反复
+     * 写入/自我回灌从存储层直接拦截），返回成功（幂等语义）。 */
+    int dedup_is_dup = 0;
+    airy_err_t dedup_err =
+        mr_write_dedup_check(handle, content, content_len, &dedup_is_dup, NULL);
+    if (dedup_err != AIRY_SUCCESS)
+        return dedup_err;
+    if (dedup_is_dup)
+        return AIRY_SUCCESS;
 
     char                     id[64];
     static volatile uint64_t id_counter = 0;
@@ -1449,6 +1524,16 @@ airy_err_t airy_mr_write_raw(
     if (airy_mr_metering_check_quota(AIRY_METER_RECORDS) < 0)
         return AIRY_ELICENSE;
 
+    /* 2.4.2.1：写前查重——与库内近重复的内容不再落盘，直接返回既有
+     * record_id（幂等语义），从存储层根治记忆污染与自我回灌。 */
+    int dedup_is_dup = 0;
+    airy_err_t dedup_err =
+        mr_write_dedup_check(handle, (const char *) data, len, &dedup_is_dup, out_record_id);
+    if (dedup_err != AIRY_SUCCESS)
+        return dedup_err;
+    if (dedup_is_dup)
+        return AIRY_SUCCESS;
+
     char id[64];
 #ifdef AIRY_HAS_UUID
     airy_uuid_error_t uuid_err = airy_uuid_with_prefix("raw_", id, sizeof(id));
@@ -1648,6 +1733,32 @@ airy_err_t airy_mr_query(airy_mr_handle_t *handle,
         }
     }
 #endif  /* MEMORYROVOL_OSS */
+
+    /* 2.4.2.2：检索质量——过滤低分噪声。L2 余弦相似度低于阈值的命中
+     * 视为无关记忆，原地压缩剔除（释放被滤掉的 id 字符串），避免把
+     * 不相关记忆注入上下文误导模型。 */
+    {
+        size_t w = 0;
+        for (size_t i = 0; i < *out_count; i++)
+        {
+            if ((*out_scores)[i] >= MR_QUERY_MIN_SCORE)
+            {
+                if (w != i)
+                {
+                    (*out_record_ids)[w] = (*out_record_ids)[i];
+                    (*out_scores)[w]     = (*out_scores)[i];
+                }
+                w++;
+            }
+            else
+            {
+                AIRY_FREE((*out_record_ids)[i]);
+            }
+        }
+        for (size_t i = w; i < *out_count; i++)
+            (*out_record_ids)[i] = NULL;
+        *out_count = w;
+    }
 
     return AIRY_SUCCESS;
 }
