@@ -142,8 +142,8 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     #（IRON-8：OSS 库需可被 TUI 独立二进制直接链接）。
     set(_PLATFORM_SRC_BASE "${AGENTRT_INCLUDE_DIR}")
     set(AGENTRT_PLATFORM_SOURCES
-        ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
-        ${_PLATFORM_SRC_BASE}/commons/platform/platform_sync.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_sync.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
         logging_stub.c
@@ -160,7 +160,7 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     set_source_files_properties(
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
-        ${_PLATFORM_SRC_BASE}/commons/platform/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
     )
 endif()
