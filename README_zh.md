@@ -14,8 +14,8 @@ Powered by SPHARX · "From data intelligence emerges."
 [![License](https://img.shields.io/badge/license-SPHARX%20EULA%20v1.0-cc0000)](LICENSE)
 [![Branch](https://img.shields.io/badge/branch-feature%2Fofficial--hubs--01-6f42c1)](https://atomgit.com/spharx/memoryrovol)
 
-[![Language](https://img.shields.io/badge/language-C%202011-00599C?logo=c\&logoColor=white)](https://en.wikipedia.org/wiki/C_(programming_language))
-[![Build](https://img.shields.io/badge/build-CMake%203.20+-064F8C?logo=cmake\&logoColor=white)](https://cmake.org)
+[![Language](https://img.shields.io/badge/language-C%202011-00599C?logo=c&logoColor=white)](https://en.wikipedia.org/wiki/C_(programming_language))
+[![Build](https://img.shields.io/badge/build-CMake%203.20+-064F8C?logo=cmake&logoColor=white)](https://cmake.org)
 [![Tier](https://img.shields.io/badge/tier-Trial%20%7C%20Pro%20%7C%20Enterprise%20%7C%20Enterprise%2B-8A2BE2)](LICENSE)
 
 </div>
