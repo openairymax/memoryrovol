@@ -11,7 +11,7 @@
 
 #include "license.h"
 #include "memory_compat.h"
-#include "memory_provider.h"
+#include "provider.h"
 #include "memoryrovol.h"
 #include "logging_compat.h"
 

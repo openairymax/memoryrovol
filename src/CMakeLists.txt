@@ -210,7 +210,7 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/daemons/common/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory>
-    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/src>
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/builtin>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/taskflow/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>
