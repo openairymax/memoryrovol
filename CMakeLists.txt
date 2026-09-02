@@ -155,7 +155,7 @@ if(NOT MSVC)
     # "cannot specify '-o' with '-c' with multiple files" 编译失败（IRON-8）。
     # 独立构建（cmake 直接配置本仓库）时 AGENTRT 顶层未注入，仍需此处注入。
     if(AIRY_COMPLIANCE_STRICT AND NOT MEMORYROVOL_EMBEDDED)
-        add_compile_options("-include" "${AGENTRT_INCLUDE_DIR}/commons/utils/compliance/include/banned_functions.h")
+        add_compile_options("-include" "${AGENTRT_INCLUDE_DIR}/commons/utils/compliance/banned_functions.h")
     endif()
 endif()
 

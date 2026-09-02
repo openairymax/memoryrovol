@@ -62,11 +62,11 @@ else()
     # 独立构建：使用手动路径
     if(AGENTRT_ROOT AND EXISTS "${AGENTRT_ROOT}/AgentRT-stubs/agentrt")
         set(TEST_EXTRA_INCLUDE_DIRS
-            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/memory/include
-            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/string/include
+            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/memory
+            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/string
             ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/platform/include
-            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/error/include
-            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/compat/include
+            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/error
+            ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/commons/utils/compat
             ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/atoms/corekern/include
             ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/atoms/coreloopthree/include
             ${AGENTRT_ROOT}/AgentRT-stubs/agentrt/atoms/coreloopthree/src/cognition

@@ -144,22 +144,22 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_sync.c
-        ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
-        ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         logging_stub.c
     )
     target_sources(agentrt_memoryrovol PRIVATE ${AGENTRT_PLATFORM_SOURCES})
     if(AIRY_COMPLIANCE_STRICT)
         set_source_files_properties(
-            ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
-            ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
         )
     endif()
     # 对平台源文件放宽编译警告（第三方代码）
     set_source_files_properties(
-        ${_PLATFORM_SRC_BASE}/commons/utils/memory/src/memory.c
-        ${_PLATFORM_SRC_BASE}/commons/utils/compat/src/compat.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
     )
@@ -188,24 +188,24 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/include>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/memory/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/logging/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/string/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/sync/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/error/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/io/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/security/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/compat/include>
-     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/observability/include>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/memory>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/logging>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/string>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/sync>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/types>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/error>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/io>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/security>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/compat>
+     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/observability>
      $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/execution/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cognition/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cache/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/resource/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/ipc/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/network/include>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/strategy/include>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/execution>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cognition>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cache>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/resource>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/ipc>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/network>
+    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/strategy>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/platform/include>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/daemons/common/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}>
