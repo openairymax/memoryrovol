@@ -54,7 +54,10 @@ if(TARGET airy_atoms)
     # airy_atoms 为 INTERFACE 聚合（编译定义/include），不含 commons 实现符号
     # （memory_alloc/airy_mtx_*/log_write 等在 airy_common）。显式补链
     # airy_common（memoryrovol 平台依赖）+ airy_atoms（coreloopthree 头）。
-    set(TEST_LINK_LIBS agentrt_memoryrovol airy_common airy_atoms)
+    # WS-8 stage 0 (ARC-06)：airy_core 不再 PUBLIC 链 airy_common，commons
+    # 符号兜底由 airy_atoms INTERFACE 承担（见 atoms/CMakeLists.txt）；此处
+    # 保持 memoryrovol → atoms → common 顺序，GNU ld 单遍扫描即可收敛。
+    set(TEST_LINK_LIBS agentrt_memoryrovol airy_atoms airy_common)
 elseif(TARGET agentrt_common)
     # AgentRT 树内构建：目标已存在
     set(TEST_LINK_LIBS agentrt_memoryrovol agentrt_common agentrt_coreloopthree)
