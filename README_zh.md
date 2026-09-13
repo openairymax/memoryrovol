@@ -3,16 +3,16 @@
 # Airymax MemoryRovol
 
 > Airymax AI 智能体运行时平台的商业记忆提供者 ——
-> 以闭源、可插拔的 C 库形式实现完整 L1-L4 记忆分层，
+> 以闭源、可插拔的 C 库形式实现完整 L1–L4 记忆分层，
 > 通过弱符号 bridge API 链接进 AgentRT 运行时。
 
-**语言:** [English](README.md) | 简体中文
+**语言：** [English](README.md) | 简体中文
 
 Powered by SPHARX · "From data intelligence emerges."
 
-[![Version](https://img.shields.io/badge/version-0.1.1-5a6b7e)](https://atomgit.com/spharx/memoryrovol/releases)
+[![Version](https://img.shields.io/badge/version-0.1.2-5a6b7e)](https://atomgit.com/openairymax/memoryrovol/releases)
 [![License](https://img.shields.io/badge/license-SPHARX%20EULA%20v1.0-cc0000)](LICENSE)
-[![Branch](https://img.shields.io/badge/branch-feature%2Fofficial--hubs--01-6f42c1)](https://atomgit.com/spharx/memoryrovol)
+[![Branch](https://img.shields.io/badge/branch-main-6f42c1)](https://atomgit.com/openairymax/memoryrovol)
 
 [![Language](https://img.shields.io/badge/language-C%202011-00599C?logo=c&logoColor=white)](https://en.wikipedia.org/wiki/C_(programming_language))
 [![Build](https://img.shields.io/badge/build-CMake%203.20+-064F8C?logo=cmake&logoColor=white)](https://cmake.org)
@@ -24,8 +24,8 @@ Powered by SPHARX · "From data intelligence emerges."
 
 > ⚠️ **闭源商业产品。**
 > MemoryRovol **不**适用 Airymax 平台其余部分采用的 AGPL v3 + Apache 2.0 双许可证。
-> 它受 **SPHARX 商业 EULA v1.0**（`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`）治理，
-> 归属 **`spharx`** 组织（非 `openairymax`）。
+> 它以 **SPHARX 商业 EULA v1.0**（`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`）独立分发。
+> 本仓库托管于 AtomGit 的 **`openairymax`** 组织下，仅用于分发与问题跟踪，软件本身为专有软件。
 > 使用需持有与授权层级绑定的有效 License Key。详见 [许可证](#许可证) 与 [LICENSE](LICENSE) 文件。
 
 ---
@@ -33,28 +33,27 @@ Powered by SPHARX · "From data intelligence emerges."
 ## 概述
 
 **MemoryRovol** 是 Airymax 的商业记忆提供者。它以预编译、许可证门控的 C 静态库
-（`.a` / `.lib`）形式实现 Airymax 四层记忆架构的**完整 L1-L4 分层** ——
+（`.a` / `.lib`）形式实现 Airymax 四层记忆架构的**完整 L1–L4 分层** ——
 L1 原始层、L2 特征层、L3 结构层、L4 模式层 —— 在构建期链接进 AgentRT 运行时。
 运行时加载时，CoreLoopThree bridge 通过弱符号契约解析 MemoryRovol ——
 若已链接 MemoryRovol，bridge 将记忆调用路由到它；否则 bridge 透明降级到运行时内置的开源提供者
 （仅覆盖 L1 与 L2）。
 
 它是 [`products/`](https://atomgit.com/openairymax/products) 管理仓下三个叶子仓之一，
-另两个为 `desktop`（个人客户端）和 `docker`（部署镜像）。与另两个不同，它位于
-**`spharx`** 组织下，采用商业 EULA 发布。MemoryRovol 是独立的 CMake 构建 C 库
-（`agentos-memoryrovol`），具备四层架构、LRU 缓存、内存交换（热/温/冷三层）、遗忘衰减、
-检索引擎，以及许可证执行（RSA-4096 离线验证，四级授权模型：Trial / Pro / Enterprise / Enterprise+）。
+另两个为 `desktop`（个人客户端）和 `docker`（部署镜像）。
+MemoryRovol 是独立的 CMake 构建 C 库（`agentos-memoryrovol`），具备四层架构、LRU 缓存、
+内存交换（热/温/冷三层）、遗忘衰减、检索引擎，以及许可证执行
+（RSA-4096 离线验证，四级授权模型：Trial / Pro / Enterprise / Enterprise+）。
 
 MemoryRovol 面向需要知识图谱（L3）与拓扑驱动的模式发现（L4）能力、超越开源 L1/L2 基线的
-集成商、OEM 与企业客户。闭源二进制以剥离符号、可选 OLLVM 混淆的静态库形式交付；
-构建脚本（`scripts/*.sh`）与 `CMakeLists.txt` 本身作为构建工具以 AGPL v3 + Apache 2.0 双许可证分发。
+集成商、OEM 与企业客户。闭源二进制以剥离符号的静态库形式交付。
 
 ## 目录结构
 
 ```
 memoryrovol/
 ├── include/                          # 公共 C 头文件
-│   ├── memoryrovol.h                 #   主 API（agentrt_memoryrov_*）
+│   ├── memoryrovol.h                 #   主 API（airy_mr_*）
 │   ├── layer1_raw.h                  #   L1 接口
 │   ├── layer2_feature.h              #   L2 接口
 │   ├── layer3_structure.h            #   L3 接口（商业）
@@ -67,9 +66,10 @@ memoryrovol/
 │   ├── cross_layer_event.h           #   跨层事件队列
 │   ├── license.h                     #   许可证验证（RSA-4096，4 级）
 │   ├── logger.h  config.h
+│   ├── memory_compat.h  observability_compat.h
 │   └── memory_swap_test.h
 │
-├── src/                              # 实现（闭源二进制）
+├── src/                              # 实现
 │   ├── memoryrovol.c                 #   公共 API 与生命周期
 │   ├── memoryrovol_bridge_api.c      #   CoreLoopThree bridge 的强符号
 │   ├── memoryrovol_provider.c        #   提供者注册
@@ -92,7 +92,7 @@ memoryrovol/
 │   ├── license.c                     #   许可证执行
 │   ├── llm_client.c                  #   LLM 客户端
 │   ├── memory_swap.c                 #   热/温/冷交换引擎
-│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c  memory_swap.c
+│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c
 │   ├── garbage_collector.c  frag_monitor.c  monitoring.c  monitoring_metrics.c
 │   ├── vector_store.c  config.c  cross_layer_event_queue.c
 │   └── CMakeLists.txt
@@ -142,7 +142,7 @@ memoryrovol/
 
 ### 记忆分层
 
-Airymax 定义了四层记忆架构。MemoryRovol 提供**完整 L1-L4** 栈；开源运行时仅覆盖 L1/L2 基线。
+Airymax 定义了四层记忆架构。MemoryRovol 提供**完整 L1–L4** 栈；开源运行时仅覆盖 L1/L2 基线。
 
 | 层 | 名称 | 存储 | 许可证 | 提供者 |
 |----|------|------|--------|--------|
@@ -199,8 +199,8 @@ MemoryRovol 提供多种可组合的检索策略：
 | 模式 | CMake 选项 | 构建的层 | 产出 | 用途 |
 |------|-----------|----------|------|------|
 | **OSS** | `-DMEMORYROVOL_OSS=ON` | 仅 L1 + L2（无 L3/L4/遗忘） | 从源码构建 静态/共享库 | 开源基线；安装头文件排除 L3/L4/遗忘/binder |
-| **PRO（从源码）** | _（默认）_ | L1 + L2 + L3 + L4 + 遗忘 | 从源码构建 静态/共享库 | SPHARX 内部构建，有源码访问权的集成商 |
-| **PRO_LIB** | `-DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.a` | 链接预编译商业库 | 以 IMPORTED 形式导入 `.a`/`.lib` | 外部客户交付 —— 闭源二进制，含完整 L1-L4 |
+| **PRO（从源码）** | _（默认）_ | L1 + L2 + L3 + L4 + 遗忘 | 从源码构建 静态/共享库 | 有源码访问权的集成商 |
+| **PRO_LIB** | `-DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.a` | 链接预编译商业库 | 以 IMPORTED 形式导入 `.a`/`.lib` | 外部客户交付 —— 闭源二进制，含完整 L1–L4 |
 
 OSS 与 PRO_LIB 互斥；同时设置会触发致命 CMake 错误。
 
@@ -211,10 +211,10 @@ OSS 与 PRO_LIB 互斥；同时设置会触发致命 CMake 错误。
 
 | 层级 | Level 枚举 | 能力 |
 |------|-----------|------|
-| **Trial** | `AGENTRT_LICENSE_TRIAL`（0） | 时限评估（30 天），100 条上限，3 秒延迟，仅 L1+L2 |
-| **Pro** | `AGENTRT_LICENSE_PRO`（1） | 单实例生产；解锁 L3 |
-| **Enterprise** | `AGENTRT_LICENSE_ENTERPRISE`（2） | 多实例部署；解锁 L4 |
-| **Enterprise+** | `AGENTRT_LICENSE_ENTERPRISE_PLUS`（3） | 无限部署 + 优先支持；全部功能 |
+| **Trial** | `AIRY_LICENSE_TRIAL`（0） | 时限评估（14 天），100 条上限，3 秒写入延迟，仅 L1+L2 |
+| **Pro** | `AIRY_LICENSE_PRO`（1） | 单实例生产；解锁 L3 |
+| **Enterprise** | `AIRY_LICENSE_ENTERPRISE`（2） | 多实例部署；解锁 L4 |
+| **Enterprise+** | `AIRY_LICENSE_ENTERPRISE_PLUS`（3） | 无限部署 + 优先支持；全部功能 |
 
 License ID 绑定客户，不得共享、再分发、再许可或转让。签名工具位于 `tools/`。
 
@@ -233,13 +233,13 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 | 可观测性 | OpenTelemetry tracing（可选，`ENABLE_TRACING=ON`） |
 | 嵌入 | Sentence Transformers（可选，`USE_SENTENCE_TRANSFORMERS=ON`） |
 | 安全加固 | `-fstack-protector-strong`、`_FORTIFY_SOURCE=2`、`-fPIE`、`-Wl,-z,relro,-z,now`、`-pie`、`-Wformat -Wformat-security`、`-fno-omit-frame-pointer` |
-| 合规 | `AGENTRT_COMPLIANCE_STRICT` 投毒禁用函数（force-include） |
+| 合规 | `AIRY_COMPLIANCE_STRICT` 投毒禁用函数（force-include） |
 
 ## 上游依赖
 
 ```
    ┌─────────────────────────────────────────────┐
-   │  atoms/memoryrovol/（bridge API，弱符号）   │
+   │  atoms/memory/memoryrovol/（bridge，弱符号）│
    │  AgentRT 运行时内的 CoreLoopThree bridge    │
    └────────────────────┬────────────────────────┘
                         │ 链接期解析弱符号
@@ -247,43 +247,43 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
    ┌─────────────────────────────────────────────┐
    │     products/memoryrovol（本仓）            │
    │   memoryrovol_bridge_api.c  ← 强符号        │
-   │   agentrt_memoryrov_*       ← 公共 API      │
+   │   airy_mr_*                 ← 公共 API      │
    │   L1 原始层 + L2 特征层     ← 开源          │
    │   L3 结构层 + L4 模式层     ← 商业          │
    └────────────────────┬────────────────────────┘
-                        │ AGENTRT_WITH_MEMORYROVOL=ON（CMake）
+                        │ AIRY_WITH_MEMORYROVOL=ON（CMake，默认开启）
                         ▼
    ┌─────────────────────────────────────────────┐
-   │  AgentRT 运行时（sdk/agentrt）              │
+   │  AgentRT 运行时（agentrt）                  │
    │  → 被 products/docker 镜像打包              │
    │  → 被 products/desktop 客户端消费           │
    └─────────────────────────────────────────────┘
 ```
 
-- **`atoms/memoryrovol/`** —— AgentRT 运行时内的 bridge API 契约。
+- **`atoms/memory/memoryrovol/`** —— AgentRT 运行时内的 bridge API 契约。
   bridge 声明一组弱符号（`memoryrovol_init`、`memoryrovol_l1_*`、`memoryrovol_l2_*`、
   `memoryrovol_l3_*`、`memoryrovol_l4_*` 等）。MemoryRovol 在
   `src/memoryrovol_bridge_api.c` 中提供匹配的**强**符号定义，内部转调到公共
-  `agentrt_memoryrov_*` API。若未链接 MemoryRovol，弱符号解析为 `NULL`，bridge
+  `airy_mr_*` API。若未链接 MemoryRovol，弱符号解析为 `NULL`，bridge
   降级到内置开源提供者（仅 L1 + L2）。
 - **`agentrt.h`** —— 运行时公共头文件树，通过 `AGENTRT_ROOT` CMake 变量定位。
-  构建自动检测伞仓布局（`OpenAirymax/`）、管理仓布局（`OpenAirymax/agentrt/`）
-  与独立 stub 布局（`agentrt-stubs/`）。
+  构建自动检测伞仓工作区布局、`agentrt` 管理仓布局与独立 stub 布局（`agentrt-stubs/`）。
 - **系统库** —— `libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、
   `libyaml-dev`、`libsqlite3-dev`、`libfaiss-dev`、`pkg-config`
   （通过 CMake `find_package` / `pkg_check_modules` 解析）。
 
 ## 下游消费者
 
-- **AgentRT 运行时本身** —— 在配置 `-DAGENTRT_WITH_MEMORYROVOL=ON` 时链接 MemoryRovol。
+- **AgentRT 运行时本身** —— 在配置 `-DAIRY_WITH_MEMORYROVOL=ON`（默认开启）时链接 MemoryRovol。
   链接期，`memoryrovol_bridge_api.c` 中的强符号覆盖 CoreLoopThree bridge 声明的弱符号，
-  所有 memory 系统调用都路由到 MemoryRovol。
+  所有 memory 系统调用都路由到 MemoryRovol。运行时通过 `AIRY_MEMORY_BACKEND`
+  （`builtin` | `memoryrovol`）选择实际启用的记忆后端。
 - **`products/docker`** —— 将链接好的 AgentRT 运行时打包为 OCI 镜像
   （`Dockerfile.kernel` / `Dockerfile.daemon`）。容器化构建可通过同一 CMake 选项启用 MemoryRovol。
 - **`products/desktop`** —— 终端用户在运行时构建时链接了 MemoryRovol 后，通过桌面客户端的
   记忆系统工作区（检索、演化、清理）消费启用 MemoryRovol 的运行时。
-- **Airymax Hub 伞仓** —— 在 `feature/official-hubs-01` 分支上将本叶子仓作为 git 子模块固定。
-  子模块远程指向 `spharx` 组织，而非 `openairymax`。
+- **Airymax products 伞仓** —— 在 `main` 分支上将本叶子仓作为 git 子模块固定。
+  子模块远程指向 `https://atomgit.com/openairymax/memoryrovol.git`。
 
 ## 构建 / 安装
 
@@ -299,14 +299,14 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 ### 从源码构建（PRO 模式）
 
 ```bash
-# 1. 克隆（叶子仓位于 feature/official-hubs-01 分支）
-git clone -b feature/official-hubs-01 git@atomgit.com:spharx/memoryrovol.git
+# 1. 克隆
+git clone https://atomgit.com/openairymax/memoryrovol.git
 cd memoryrovol
 
 # 2. 指向 AgentRT 运行时头文件
-export AGENTRT_ROOT=/path/to/OpenAirymax     # 自动检测伞仓布局
+export AGENTRT_ROOT=/path/to/airymax-workspace   # 自动检测伞仓布局
 
-# 3. 配置（从源码全量构建 L1-L4）
+# 3. 配置（从源码全量构建 L1–L4）
 cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=OFF \
@@ -323,7 +323,7 @@ cmake --install build --prefix /opt/agentos/memoryrovol
 
 ### 链接预编译商业库（PRO_LIB 模式）
 
-外部客户推荐模式 —— 闭源二进制以剥离符号、可选混淆的静态库形式交付。
+外部客户推荐模式 —— 闭源二进制以剥离符号的静态库形式交付。
 
 ```bash
 # 将交付制品放到可访问路径
@@ -348,37 +348,39 @@ cmake --build build --parallel
 
 ### 集成进 AgentRT 运行时
 
-构建 AgentRT 本身时设置 `AGENTRT_WITH_MEMORYROVOL` CMake 选项即可接入 MemoryRovol：
+构建 AgentRT 本身时设置 `AIRY_WITH_MEMORYROVOL` CMake 选项即可接入 MemoryRovol
+（默认开启；若 MemoryRovol 源码缺失，运行时自动降级到内置提供者）：
 
 ```bash
 # 在 AgentRT 运行时构建中
-cmake -S agentrt -B build-agentrt \
-    -DAGENTRT_WITH_MEMORYROVOL=ON \
-    -DMemoryRovol_DIR=/opt/agentos/memoryrovol/lib/cmake/memoryrovol
-
+cmake -S agentrt -B build-agentrt -DAIRY_WITH_MEMORYROVOL=ON
 cmake --build build-agentrt --parallel
 ```
+
+运行时实际启用的记忆后端通过 `-DAIRY_MEMORY_BACKEND=memoryrovol`
+（`builtin` | `memoryrovol`）选择。
 
 ### 产出预编译商业库
 
 ```bash
-# 内部使用 —— 完整流水线：构建 → strip →（可选）OLLVM → 打包
+# 完整流水线：构建 → strip →（可选）混淆 → 打包
 ./scripts/precompile.sh --ci --platform linux
-# 制品写入 scripts/artifacts/
+# 制品写入配置的输出目录
 ```
 
 ### 许可证配置
 
-从 `license@spharx.cn` 获取 License Key 后，放置到运行时搜索的路径
-（默认 `/etc/agentos/memoryrovol.lic`，可通过 `agentrt_license_init()` 或
-`MEMORYROVOL_LICENSE_PATH` 环境变量覆盖）。constructor 离线验证 RSA-4096 签名，
-填充内存中的 `agentrt_license_status_t` 结构体，在运行时门控 L3/L4 功能标志位。
+从 SPHARX 获取 License Key 后，放置到运行时搜索的路径。默认查找路径为
+`$XDG_CONFIG_HOME/memoryrovol/license.lic`（回退 `~/.config/memoryrovol/license.lic`），
+可通过向 `airy_mr_license_init()` 或 `airy_mr_license_reload()` 传入显式路径覆盖。
+constructor 离线验证 RSA-4096 签名，填充内存中的 `airy_mr_license_status_t`
+结构体，在运行时门控 L3/L4 功能标志位。
 
 ### 分支策略
 
-- 叶子仓活跃开发分支：**`feature/official-hubs-01`**
-- 管理仓（`products/`）通过 git 子模块指针跟踪同一分支。子模块远程指向
-  `spharx` 组织，而非 `openairymax`。
+- 本仓活跃开发分支：**`main`**
+- products 管理仓在同一分支上以 git 子模块固定本仓。子模块远程指向
+  `https://atomgit.com/openairymax/memoryrovol.git`。
 
 ## 许可证
 
@@ -396,13 +398,11 @@ MemoryRovol 是**闭源商业软件**，受 **SPHARX MemoryRovol 终端用户许
   10 个工作日内停止使用并销毁所有副本。
 - **适用法律**：SPHARX Ltd. 注册地法律；争议由 ICC 以英语进行有约束力仲裁。
 
-完整 EULA 文本见 [`LICENSE`](LICENSE) 文件。构建脚本（`scripts/*.sh`）与
-`CMakeLists.txt` 本身以 AGPL v3 + Apache 2.0 双许可证分发（它们是构建工具，非被许可软件）；
-其产出的预编译库仍为闭源商业。
+完整 EULA 文本见 [`LICENSE`](LICENSE) 文件。
 
 ```
-仓库:    git@atomgit.com:spharx/memoryrovol.git
-分支:    feature/official-hubs-01
+仓库:    https://atomgit.com/openairymax/memoryrovol.git
+分支:    main
 SPDX:    LicenseRef-SPHARX-MemoryRovol-EULA-1.0
 ```
 

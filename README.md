@@ -3,7 +3,7 @@
 # Airymax MemoryRovol
 
 > Commercial memory provider for the Airymax AI Agent Runtime Platform —
-> implements the full L1-L4 memory stratification as a closed-source,
+> implements the full L1–L4 memory stratification as a closed-source,
 > pluggable C library that links into the AgentRT runtime via the weak-symbol
 > bridge API.
 
@@ -11,9 +11,9 @@
 
 Powered by SPHARX · "From data intelligence emerges."
 
-[![Version](https://img.shields.io/badge/version-0.1.1-5a6b7e)](https://atomgit.com/spharx/memoryrovol/releases)
+[![Version](https://img.shields.io/badge/version-0.1.2-5a6b7e)](https://atomgit.com/openairymax/memoryrovol/releases)
 [![License](https://img.shields.io/badge/license-SPHARX%20EULA%20v1.0-cc0000)](LICENSE)
-[![Branch](https://img.shields.io/badge/branch-feature%2Fofficial--hubs--01-6f42c1)](https://atomgit.com/spharx/memoryrovol)
+[![Branch](https://img.shields.io/badge/branch-main-6f42c1)](https://atomgit.com/openairymax/memoryrovol)
 
 [![Language](https://img.shields.io/badge/language-C%202011-00599C?logo=c&logoColor=white)](https://en.wikipedia.org/wiki/C_(programming_language))
 [![Build](https://img.shields.io/badge/build-CMake%203.20+-064F8C?logo=cmake&logoColor=white)](https://cmake.org)
@@ -25,18 +25,20 @@ Powered by SPHARX · "From data intelligence emerges."
 
 > ⚠️ **Closed-source commercial product.**
 > MemoryRovol is **not** covered by the AGPL v3 + Apache 2.0 dual license used
-> by the rest of the Airymax platform. It is governed by the
-> **SPHARX Commercial EULA v1.0** (`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`)
-> and belongs to the **`spharx`** organization (not `openairymax`).
-> Use requires a valid License Key tied to an Authorization Tier. See
-> [License](#license) and the [LICENSE](LICENSE) file for details.
+> by the rest of the Airymax platform. It is distributed under the
+> **SPHARX Commercial EULA v1.0**
+> (`LicenseRef-SPHARX-MemoryRovol-EULA-1.0`). The repository is hosted under
+> the **`openairymax`** organization on AtomGit for distribution and issue
+> tracking, but the software itself is proprietary. Use requires a valid
+> License Key tied to an Authorization Tier. See [License](#license) and the
+> [LICENSE](LICENSE) file for details.
 
 ---
 
 ## Overview
 
 **MemoryRovol** is the commercial memory provider for Airymax. It implements
-the **full L1-L4 memory stratification** of the Airymax four-layer memory
+the **full L1–L4 memory stratification** of the Airymax four-layer memory
 architecture — L1 Raw, L2 Feature, L3 Structure, and L4 Pattern — as a
 precompiled, license-gated C static library (`.a` / `.lib`) that is linked
 into the AgentRT runtime at build time. When the runtime loads, the
@@ -47,27 +49,24 @@ bridge transparently falls back to the runtime's built-in open-source provider
 
 It is one of the three leaf repositories under the
 [`products/`](https://atomgit.com/openairymax/products) management repo,
-alongside `desktop` (personal client) and `docker` (deployment image). Unlike
-the other two, it lives under the **`spharx`** organization and ships under a
-commercial EULA. MemoryRovol is a standalone CMake-built C library
-(`agentos-memoryrovol`) with a four-layer architecture, an LRU cache, memory
-swap (hot/warm/cold tiers), forgetting decay, a retrieval engine, and license
-enforcement (RSA-4096 offline verification with a four-tier authorization
-model: Trial / Pro / Enterprise / Enterprise+).
+alongside `desktop` (personal client) and `docker` (deployment image).
+MemoryRovol is a standalone CMake-built C library (`agentos-memoryrovol`)
+with a four-layer architecture, an LRU cache, memory swap (hot/warm/cold
+tiers), forgetting decay, a retrieval engine, and license enforcement
+(RSA-4096 offline verification with a four-tier authorization model:
+Trial / Pro / Enterprise / Enterprise+).
 
 MemoryRovol targets integrators, OEMs and enterprise customers who need
 knowledge graph (L3) and topology-driven pattern discovery (L4) capabilities
 beyond the open-source L1/L2 baseline. The closed-source binary is delivered
-as a stripped, optionally OLLVM-obfuscated static library; the build scripts
-(`scripts/*.sh`) and `CMakeLists.txt` themselves are distributed under the
-AGPL v3 + Apache 2.0 dual license as build tooling.
+as a stripped static library.
 
 ## Directory Structure
 
 ```
 memoryrovol/
 ├── include/                          # Public C headers
-│   ├── memoryrovol.h                 #   Main API (agentrt_memoryrov_*)
+│   ├── memoryrovol.h                 #   Main API (airy_mr_*)
 │   ├── layer1_raw.h                  #   L1 interface
 │   ├── layer2_feature.h              #   L2 interface
 │   ├── layer3_structure.h            #   L3 interface (commercial)
@@ -80,9 +79,10 @@ memoryrovol/
 │   ├── cross_layer_event.h           #   Cross-layer event queue
 │   ├── license.h                     #   License verification (RSA-4096, 4 tiers)
 │   ├── logger.h  config.h
+│   ├── memory_compat.h  observability_compat.h
 │   └── memory_swap_test.h
 │
-├── src/                              # Implementation (closed-source binary)
+├── src/                              # Implementation
 │   ├── memoryrovol.c                 #   Public API + lifecycle
 │   ├── memoryrovol_bridge_api.c      #   Strong symbols for CoreLoopThree bridge
 │   ├── memoryrovol_provider.c        #   Provider registration
@@ -105,7 +105,7 @@ memoryrovol/
 │   ├── license.c                     #   License enforcement
 │   ├── llm_client.c                  #   LLM client
 │   ├── memory_swap.c                 #   Hot/warm/cold swap engine
-│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c  memory_swap.c
+│   ├── lru_cache.c  memory_pool.c  memory_optimizer.c
 │   ├── garbage_collector.c  frag_monitor.c  monitoring.c  monitoring_metrics.c
 │   ├── vector_store.c  config.c  cross_layer_event_queue.c
 │   └── CMakeLists.txt
@@ -156,7 +156,7 @@ memoryrovol/
 ### Memory Stratification
 
 Airymax defines a four-layer memory architecture. MemoryRovol provides the
-**full L1-L4** stack; the open-source runtime covers only the L1/L2 baseline.
+**full L1–L4** stack; the open-source runtime covers only the L1/L2 baseline.
 
 | Layer | Name | Storage | License | Provider |
 |-------|------|---------|---------|----------|
@@ -221,8 +221,8 @@ MemoryRovol ships multiple retrieval strategies that can be combined:
 | Mode | CMake option | Layers built | Output | Use case |
 |------|--------------|--------------|--------|----------|
 | **OSS** | `-DMEMORYROVOL_OSS=ON` | L1 + L2 only (no L3/L4/forgetting) | Static / shared lib from source | Open-source baseline; headers exclude L3/L4/forgetting/binder |
-| **PRO (from source)** | _(default)_ | L1 + L2 + L3 + L4 + forgetting | Static / shared lib from source | Internal SPHARX builds, integrators with source access |
-| **PRO_LIB** | `-DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.a` | Links precompiled commercial library | Imports the `.a`/`.lib` as-is | External customer delivery — closed-source binary with full L1-L4 |
+| **PRO (from source)** | _(default)_ | L1 + L2 + L3 + L4 + forgetting | Static / shared lib from source | Integrators with source access |
+| **PRO_LIB** | `-DMEMORYROVOL_PRO_LIB=/path/to/libmemoryrovol_pro.a` | Links precompiled commercial library | Imports the `.a`/`.lib` as-is | External customer delivery — closed-source binary with full L1–L4 |
 
 OSS and PRO_LIB are mutually exclusive; setting both is a fatal CMake error.
 
@@ -234,10 +234,10 @@ via a `__attribute__((constructor))` initialiser:
 
 | Tier | Level enum | Capabilities |
 |------|------------|--------------|
-| **Trial** | `AGENTRT_LICENSE_TRIAL` (0) | Time-limited evaluation (30 days), 100-record cap, 3-second delay, L1+L2 only |
-| **Pro** | `AGENTRT_LICENSE_PRO` (1) | Single-instance production; L3 unlocked |
-| **Enterprise** | `AGENTRT_LICENSE_ENTERPRISE` (2) | Multi-instance deployment; L4 unlocked |
-| **Enterprise+** | `AGENTRT_LICENSE_ENTERPRISE_PLUS` (3) | Unlimited deployment with priority support; all features |
+| **Trial** | `AIRY_LICENSE_TRIAL` (0) | Time-limited evaluation (14 days), 100-record cap, 3-second write delay, L1+L2 only |
+| **Pro** | `AIRY_LICENSE_PRO` (1) | Single-instance production; L3 unlocked |
+| **Enterprise** | `AIRY_LICENSE_ENTERPRISE` (2) | Multi-instance deployment; L4 unlocked |
+| **Enterprise+** | `AIRY_LICENSE_ENTERPRISE_PLUS` (3) | Unlimited deployment with priority support; all features |
 
 License IDs are bound to the customer and may not be shared, redistributed,
 sublicensed or transferred. The signing tooling lives in `tools/`.
@@ -257,13 +257,13 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 | Observability | OpenTelemetry tracing (optional, `ENABLE_TRACING=ON`) |
 | Embeddings | Sentence Transformers (optional, `USE_SENTENCE_TRANSFORMERS=ON`) |
 | Security hardening | `-fstack-protector-strong`, `_FORTIFY_SOURCE=2`, `-fPIE`, `-Wl,-z,relro,-z,now`, `-pie`, `-Wformat -Wformat-security`, `-fno-omit-frame-pointer` |
-| Compliance | `AGENTRT_COMPLIANCE_STRICT` poisons banned functions (force-include) |
+| Compliance | `AIRY_COMPLIANCE_STRICT` poisons banned functions (force-include) |
 
 ## Upstream Dependencies
 
 ```
    ┌─────────────────────────────────────────────┐
-   │  atoms/memoryrovol/  (bridge API, weak sym) │
+   │ atoms/memory/memoryrovol/ (weak-sym bridge) │
    │  CoreLoopThree bridge in AgentRT runtime    │
    └────────────────────┬────────────────────────┘
                         │ weak symbols resolved at link time
@@ -271,31 +271,31 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
    ┌─────────────────────────────────────────────┐
    │     products/memoryrovol (this repo)        │
    │   memoryrovol_bridge_api.c  ← strong sym    │
-   │   agentrt_memoryrov_*       ← public API    │
+   │   airy_mr_*                 ← public API    │
    │   L1 Raw + L2 Feature       ← open-source   │
    │   L3 Structure + L4 Pattern ← commercial    │
    └────────────────────┬────────────────────────┘
-                        │ AGENTRT_WITH_MEMORYROVOL=ON (CMake)
+                        │ AIRY_WITH_MEMORYROVOL=ON (CMake, default)
                         ▼
    ┌─────────────────────────────────────────────┐
-   │  AgentRT runtime (sdk/agentrt)              │
+   │  AgentRT runtime (agentrt)                  │
    │  → consumed by products/docker images       │
    │  → consumed by products/desktop client      │
    └─────────────────────────────────────────────┘
 ```
 
-- **`atoms/memoryrovol/`** — the bridge API contract inside the AgentRT
+- **`atoms/memory/memoryrovol/`** — the bridge API contract inside the AgentRT
   runtime. The bridge declares a set of weak symbols (`memoryrovol_init`,
   `memoryrovol_l1_*`, `memoryrovol_l2_*`, `memoryrovol_l3_*`,
   `memoryrovol_l4_*`, …). MemoryRovol provides the matching **strong** symbol
   definitions in `src/memoryrovol_bridge_api.c`, which transpose internally to
-  the public `agentrt_memoryrov_*` API. Without MemoryRovol, the weak symbols
-  resolve to `NULL` and the bridge falls back to the built-in open-source
-  provider (L1 + L2 only).
+  the public `airy_mr_*` API. Without MemoryRovol, the weak symbols resolve to
+  `NULL` and the bridge falls back to the built-in open-source provider
+  (L1 + L2 only).
 - **`agentrt.h`** — the runtime's public header tree, located via the
-  `AGENTRT_ROOT` CMake variable. The build auto-detects the umbrella layout
-  (`OpenAirymax/`), the management-repo layout (`OpenAirymax/agentrt/`), and
-  the standalone stub layout (`agentrt-stubs/`).
+  `AGENTRT_ROOT` CMake variable. The build auto-detects the umbrella
+  workspace layout, the `agentrt` management-repo layout, and the standalone
+  stub layout (`agentrt-stubs/`).
 - **System libraries** — `libssl-dev`, `libcurl4-openssl-dev`, `libcjson-dev`,
   `libyaml-dev`, `libsqlite3-dev`, `libfaiss-dev`, `pkg-config` (resolved via
   CMake `find_package` / `pkg_check_modules`).
@@ -303,18 +303,20 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 ## Downstream Consumers
 
 - **AgentRT runtime itself** — links MemoryRovol when configured with
-  `-DAGENTRT_WITH_MEMORYROVOL=ON`. At link time, the strong symbols in
-  `memoryrovol_bridge_api.c` override the weak symbols declared by the
-  CoreLoopThree bridge, so all memory syscalls are routed through MemoryRovol.
+  `-DAIRY_WITH_MEMORYROVOL=ON` (the default). At link time, the strong
+  symbols in `memoryrovol_bridge_api.c` override the weak symbols declared by
+  the CoreLoopThree bridge, so all memory syscalls are routed through
+  MemoryRovol. The runtime selects the active backend via
+  `AIRY_MEMORY_BACKEND` (`builtin` | `memoryrovol`).
 - **`products/docker`** — packages the linked AgentRT runtime into OCI images
   (`Dockerfile.kernel` / `Dockerfile.daemon`). MemoryRovol can be enabled in
   the containerized build via the same CMake option.
 - **`products/desktop`** — end users consume the MemoryRovol-enabled runtime
   through the desktop client's Memory System workspace (retrieval, evolution,
   cleanup) once the runtime is built with MemoryRovol linked.
-- **Airymax Hub umbrella** — pins this leaf repo as a git submodule on the
-  `feature/official-hubs-01` branch. The submodule remote points at the
-  `spharx` organization, not `openairymax`.
+- **Airymax products umbrella** — pins this leaf repo as a git submodule on
+  the `main` branch. The submodule remote points at
+  `https://atomgit.com/openairymax/memoryrovol.git`.
 
 ## Build / Installation
 
@@ -331,14 +333,14 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 ### Build from source (PRO mode)
 
 ```bash
-# 1. Clone (leaf repos live on the feature/official-hubs-01 branch)
-git clone -b feature/official-hubs-01 git@atomgit.com:spharx/memoryrovol.git
+# 1. Clone
+git clone https://atomgit.com/openairymax/memoryrovol.git
 cd memoryrovol
 
 # 2. Point at the AgentRT runtime headers
-export AGENTRT_ROOT=/path/to/OpenAirymax     # umbrella layout auto-detected
+export AGENTRT_ROOT=/path/to/airymax-workspace   # umbrella layout auto-detected
 
-# 3. Configure (full L1-L4 build from source)
+# 3. Configure (full L1–L4 build from source)
 cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=OFF \
@@ -355,8 +357,8 @@ cmake --install build --prefix /opt/agentos/memoryrovol
 
 ### Link the precompiled commercial library (PRO_LIB mode)
 
-This is the recommended mode for external customers — the closed-source binary
-is delivered as a stripped, optionally obfuscated static library.
+This is the recommended mode for external customers — the closed-source
+binary is delivered as a stripped static library.
 
 ```bash
 # Place the delivered artifact somewhere accessible
@@ -372,8 +374,8 @@ cmake --build build --parallel
 ### Open-source baseline (OSS mode)
 
 Builds only L1 + L2 from source, excluding the commercial L3/L4/forgetting
-headers from the install tree. Useful for reproducing the open-source baseline
-that ships inside the runtime's built-in provider.
+headers from the install tree. Useful for reproducing the open-source
+baseline that ships inside the runtime's built-in provider.
 
 ```bash
 cmake -S . -B build -G Ninja -DMEMORYROVOL_OSS=ON -DBUILD_TESTS=ON
@@ -382,41 +384,45 @@ cmake --build build --parallel
 
 ### Integration into the AgentRT runtime
 
-MemoryRovol is wired into the runtime by setting the `AGENTRT_WITH_MEMORYROVOL`
-CMake option when building AgentRT itself:
+MemoryRovol is wired into the runtime with the `AIRY_WITH_MEMORYROVOL` CMake
+option when building AgentRT itself (enabled by default; the runtime falls
+back to the built-in provider automatically if the MemoryRovol sources are
+absent):
 
 ```bash
 # Inside the AgentRT runtime build
-cmake -S agentrt -B build-agentrt \
-    -DAGENTRT_WITH_MEMORYROVOL=ON \
-    -DMemoryRovol_DIR=/opt/agentos/memoryrovol/lib/cmake/memoryrovol
-
+cmake -S agentrt -B build-agentrt -DAIRY_WITH_MEMORYROVOL=ON
 cmake --build build-agentrt --parallel
 ```
+
+The runtime's active memory backend is selected with
+`-DAIRY_MEMORY_BACKEND=memoryrovol` (`builtin` | `memoryrovol`).
 
 ### Producing a precompiled commercial library
 
 ```bash
-# Internal use — full pipeline: build → strip → (optional) OLLVM → package
+# Full pipeline: build → strip → (optional) obfuscation → package
 ./scripts/precompile.sh --ci --platform linux
-# Artifacts written to scripts/artifacts/
+# Artifacts written to the configured output directory
 ```
 
 ### License provisioning
 
-After obtaining a License Key from `license@spharx.cn`, place it at the path
-the runtime searches (default `/etc/agentos/memoryrovol.lic`, overridable via
-`agentrt_license_init()` or the `MEMORYROVOL_LICENSE_PATH` environment
-variable). The constructor verifies the RSA-4096 signature offline and
-populates the in-memory `agentrt_license_status_t` struct that gates L3/L4
-feature flags at runtime.
+After obtaining a License Key from SPHARX, place it at the path the runtime
+searches. The default lookup path is
+`$XDG_CONFIG_HOME/memoryrovol/license.lic` (falling back to
+`~/.config/memoryrovol/license.lic`), and can be overridden by passing an
+explicit path to `airy_mr_license_init()` or `airy_mr_license_reload()`. The
+constructor verifies the RSA-4096 signature offline and populates the
+in-memory `airy_mr_license_status_t` struct that gates L3/L4 feature flags at
+runtime.
 
 ### Branch Strategy
 
-- Leaf repository active development branch: **`feature/official-hubs-01`**
-- Management repo (`products/`) tracks the same branch via git submodule
-  pointer. The submodule remote points at the `spharx` organization, not
-  `openairymax`.
+- Repository active development branch: **`main`**
+- The products management repo pins this leaf repo as a git submodule on the
+  same branch. The submodule remote points at
+  `https://atomgit.com/openairymax/memoryrovol.git`.
 
 ## License
 
@@ -441,15 +447,11 @@ MemoryRovol is **closed-source commercial software** governed by the
 - **Governing law**: Laws of SPHARX Ltd.'s jurisdiction of incorporation;
   disputes resolved by ICC binding arbitration in English.
 
-The full EULA text is in the [`LICENSE`](LICENSE) file. The build scripts
-(`scripts/*.sh`) and `CMakeLists.txt` are themselves distributed under the
-AGPL v3 + Apache 2.0 dual license (they are build tooling, not the licensed
-Software); the precompiled library they produce remains closed-source
-commercial.
+The full EULA text is in the [`LICENSE`](LICENSE) file.
 
 ```
-Repository:  git@atomgit.com:spharx/memoryrovol.git
-Branch:      feature/official-hubs-01
+Repository:  https://atomgit.com/openairymax/memoryrovol.git
+Branch:      main
 SPDX:        LicenseRef-SPHARX-MemoryRovol-EULA-1.0
 ```
 

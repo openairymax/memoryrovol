@@ -1,8 +1,7 @@
 # MemoryRovol 文档中心
 
-**最新**: 2026-06-10
 **状态**: 索引页
-**路径**: OpenAirymax/MemoryRovol/docs/README.md
+**路径**: `memoryrovol/docs/README.md`
 
 本文档中心包含 MemoryRovol 记忆系统的核心技术文档，涵盖架构设计、API 接口、算法设计和理论基础。
 
@@ -11,10 +10,10 @@
 ## 📚 文档目录
 
 ### 架构文档 (`architecture/`)
-- [memoryrovol.md](architecture/memoryrovol.md) - 已迁移至 [Docs/10-architecture/03-memoryrovol.md](../../Docs/10-architecture/03-memoryrovol.md)
+- [memoryrovol.md](architecture/memoryrovol.md) - MemoryRovol 系统架构
 
 ### API 文档 (`api/`)
-- [memory_syscalls.md](api/memory_syscalls.md) - 已迁移至 [Docs/30-api/60-syscalls/02-memory.md](../../Docs/30-api/60-syscalls/02-memory.md)
+- [memory_syscalls.md](api/memory_syscalls.md) - 记忆系统调用参考
 
 ### 算法设计文档 (`design/`)
 - [memory_swap_design.md](design/memory_swap_design.md) - MemorySwap 热/温/冷三层记忆交换算法
@@ -24,7 +23,7 @@
 - [retrieval_rerank_design.md](design/retrieval_rerank_design.md) - 检索重排序（RRF融合/交叉编码器）
 - [cache_lru_design.md](design/cache_lru_design.md) - LRU 缓存（TTL/EMA统计）
 - [time_slicing_design.md](design/time_slicing_design.md) - 时间分片调度算法
-- [记忆层理论.md](design/记忆层理论.md) - AgentOS 记忆层理论（CN）
+- [记忆层理论.md](design/记忆层理论.md) - 记忆层理论（CN）
 - [memory_theory.md](design/memory_theory.md) - Memory Layer Theory (EN)
 
 ---
@@ -53,9 +52,9 @@
 docs/
 ├── README.md                    ← 本文档（根索引）
 ├── architecture/
-│   └── memoryrovol.md           ← 已迁移至 Docs/10-architecture/
+│   └── memoryrovol.md           ← 系统架构
 ├── api/
-│   └── memory_syscalls.md       ← 已迁移至 Docs/30-api/
+│   └── memory_syscalls.md       ← 记忆系统调用参考
 └── design/
     ├── memory_swap_design.md    ← MemorySwap 交换算法
     ├── similarity_metrics_design.md ← 相似度度量算法
