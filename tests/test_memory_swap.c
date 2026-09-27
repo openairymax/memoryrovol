@@ -124,7 +124,7 @@ int test_score_freq_high(void)
     uint64_t now_ns       = window_start + 86400000000000ULL; /* +1 day */
     state.window_start_ns = window_start;
 
-    double score = test_compute_swap_score(&state, &config, now_ns);
+    test_compute_swap_score(&state, &config, now_ns);
 
     TEST_ASSERT(state.score_freq > 0.9, "high freq should be > 0.9");
     TEST_ASSERT_DOUBLE_EQ(state.score_freq, 0.99, 0.05, "freq ~0.99 for 100/day");
@@ -149,7 +149,7 @@ int test_score_freq_low(void)
     /* 1次访问 / 7天窗口 */
     setup_test_state(&state, 1, window_start, now_ns, 0.5, 0, AIRY_TIER_HOT);
 
-    double score = test_compute_swap_score(&state, &config, now_ns);
+    test_compute_swap_score(&state, &config, now_ns);
 
     TEST_ASSERT(state.score_freq < 0.2, "low freq should be < 0.2");
     TEST_ASSERT(state.score_freq > 0.05, "low freq should be > 0.05");
@@ -173,7 +173,7 @@ int test_score_recency_recent(void)
     /* last_access = now，刚刚访问 */
     setup_test_state(&state, 5, now_ns - 1000000000ULL, now_ns, 0.5, 0, AIRY_TIER_HOT);
 
-    double score = test_compute_swap_score(&state, &config, now_ns);
+    test_compute_swap_score(&state, &config, now_ns);
 
     TEST_ASSERT(state.score_recency > 0.999, "just-accessed recency should be ~1.0");
 
@@ -197,7 +197,7 @@ int test_score_recency_stale(void)
     uint64_t last_access = 1000000000000ULL;
     setup_test_state(&state, 5, last_access, last_access, 0.5, 0, AIRY_TIER_HOT);
 
-    double score = test_compute_swap_score(&state, &config, now_ns);
+    test_compute_swap_score(&state, &config, now_ns);
 
     double expected = exp(-1.5e-7 * 30.0 * 86400.0);
     TEST_ASSERT_DOUBLE_EQ(state.score_recency, expected, 0.01, "recency after 30 days");
@@ -644,8 +644,6 @@ int test_weight_sum(void)
  */
 int test_null_parameter_guards(void)
 {
-    airy_mr_swap_manager_t *mgr = NULL;
-
     /* NULL 参数应返回 EINVAL */
     TEST_ASSERT_EQ(airy_mr_swap_init(NULL, NULL, NULL), AIRY_EINVAL,
                    "init(NULL) => EINVAL");

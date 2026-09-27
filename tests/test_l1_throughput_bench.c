@@ -320,7 +320,6 @@ int test_l1_concurrent_write(void)
 
     const int    concurrent_batches = 5;
     const int    records_per_batch  = 500;
-    const size_t record_size        = 128;
 
     /* 模拟多批次并发写入 */
     uint64_t start = get_time_ns();
