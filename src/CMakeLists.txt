@@ -209,8 +209,8 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/platform/include>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/daemons/common/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}>
-    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory>
-    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/builtin>
+    # provider.h 消费通道（memory 公开头收口于 include/）
+    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/taskflow/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>
