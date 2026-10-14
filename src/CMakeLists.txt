@@ -86,7 +86,6 @@ set(CORE_SOURCES
     memory_pool.c
     memoryrovol.c
     memoryrovol_bridge_api.c
-    memoryrovol_provider.c
     vector_store.c
     monitoring.c
     monitoring_metrics.c
@@ -209,8 +208,6 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/platform/include>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/daemons/common/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}>
-    # provider.h 消费通道（memory 公开头收口于 include/）
-    $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/memory/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/taskflow/include>
     $<BUILD_INTERFACE:${AGENTRT_ATOMS_DIR}/corekern/include>
     $<INSTALL_INTERFACE:include/agentos/memoryrovol>

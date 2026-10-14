@@ -4,7 +4,7 @@
 
 > Airymax AI 智能体运行时平台的商业记忆提供者 ——
 > 以闭源、可插拔的 C 库形式实现完整 L1–L4 记忆分层，
-> 通过弱符号 bridge API 链接进 AgentRT 运行时。
+> 在构建期经 `airy_atoms` bridge 接口链接进 AgentRT 运行时。
 
 **语言：** [English](README.md) | 简体中文
 
@@ -35,9 +35,10 @@ Powered by SPHARX · "From data intelligence emerges."
 **MemoryRovol** 是 Airymax 的商业记忆提供者。它以预编译、许可证门控的 C 静态库
 （`.a` / `.lib`）形式实现 Airymax 四层记忆架构的**完整 L1–L4 分层** ——
 L1 原始层、L2 特征层、L3 结构层、L4 模式层 —— 在构建期链接进 AgentRT 运行时。
-运行时加载时，CoreLoopThree bridge 通过弱符号契约解析 MemoryRovol ——
-若已链接 MemoryRovol，bridge 将记忆调用路由到它；否则 bridge 透明降级到运行时内置的开源提供者
-（仅覆盖 L1 与 L2）。
+`airy_atoms` bridge 接口将 MemoryRovol 的强符号 `airy_mr_*` 暴露给运行时；
+树内消费面（如语义缓存调度层）以 `__attribute__((weak))` 引用 L2 向量入口，
+在链接期完成绑定。未链接 MemoryRovol 时这些引用保持未解析，
+消费面沿用自身的 P0 bigram Jaccard 通路。
 
 它是 [`products/`](https://atomgit.com/openairymax/products) 管理仓下三个叶子仓之一，
 另两个为 `desktop`（个人客户端）和 `docker`（部署镜像）。
@@ -71,8 +72,7 @@ memoryrovol/
 │
 ├── src/                              # 实现
 │   ├── memoryrovol.c                 #   公共 API 与生命周期
-│   ├── memoryrovol_bridge_api.c      #   CoreLoopThree bridge 的强符号
-│   ├── memoryrovol_provider.c        #   提供者注册
+│   ├── memoryrovol_bridge_api.c      #   memoryrovol_* → airy_mr_* 垫片
 │   ├── memoryrovol_internal.h
 │   ├── layer1_raw/                   #   L1 实现
 │   │   ├── storage.c  metadata.c  compression.c  serialization.c
@@ -239,33 +239,38 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 
 ```
    ┌─────────────────────────────────────────────┐
-   │  atoms/memory/memoryrovol/（bridge，弱符号）│
-   │  AgentRT 运行时内的 CoreLoopThree bridge    │
+   │  AiryMaxRT 原子件构建（agentrt/atoms）      │
+   │  CMake 选项 AIRY_WITH_MEMORYROVOL=ON        │
    └────────────────────┬────────────────────────┘
-                        │ 链接期解析弱符号
+                        │ airy_atoms bridge 接口
                         ▼
    ┌─────────────────────────────────────────────┐
    │     products/memoryrovol（本仓）            │
-   │   memoryrovol_bridge_api.c  ← 强符号        │
-   │   airy_mr_*                 ← 公共 API      │
+   │   airy_mr_*                 ← 强符号        │
    │   L1 原始层 + L2 特征层     ← 开源          │
    │   L3 结构层 + L4 模式层     ← 商业          │
    └────────────────────┬────────────────────────┘
-                        │ AIRY_WITH_MEMORYROVOL=ON（CMake，默认开启）
+                        │ airy_mr_l2_* 弱引用在链接期绑定
                         ▼
    ┌─────────────────────────────────────────────┐
-   │  AgentRT 运行时（agentrt）                  │
+   │  AgentRT 运行时消费面                       │
+   │  如 rs_semantic_cache 在缺 MemoryRovol 时   │
+   │  沿用自身的 P0 bigram Jaccard 通路          │
    │  → 被 products/docker 镜像打包              │
    │  → 被 products/desktop 客户端消费           │
    └─────────────────────────────────────────────┘
 ```
 
-- **`atoms/memory/memoryrovol/`** —— AgentRT 运行时内的 bridge API 契约。
-  bridge 声明一组弱符号（`memoryrovol_init`、`memoryrovol_l1_*`、`memoryrovol_l2_*`、
-  `memoryrovol_l3_*`、`memoryrovol_l4_*` 等）。MemoryRovol 在
-  `src/memoryrovol_bridge_api.c` 中提供匹配的**强**符号定义，内部转调到公共
-  `airy_mr_*` API。若未链接 MemoryRovol，弱符号解析为 `NULL`，bridge
-  降级到内置开源提供者（仅 L1 + L2）。
+- **`atoms/memory/memoryrovol/`** —— `airy_atoms` 内的 INTERFACE bridge。
+  当 `AIRY_WITH_MEMORYROVOL=ON` 时，它将 `airy_memoryrovol` 静态库链入原子件
+  聚合，暴露 MemoryRovol 的强符号 `airy_mr_*`。树内消费面（如
+  `rs_semantic_cache`）以 `__attribute__((weak))` 声明 L2 向量入口
+  （`airy_mr_l2_create` / `_destroy` / `_add` / `_remove` / `_search`）；
+  未链接 MemoryRovol 时这些引用解析为 `NULL`，消费面沿用自身的
+  P0 bigram Jaccard 通路。
+- **`src/memoryrovol_bridge_api.c`** —— 可选的 `memoryrovol_*` 垫片符号，
+  叠加在公共 `airy_mr_*` API 之上，保留给树外集成方。0.1.19 C3 双栈塌缩
+  退役了原 CoreLoopThree bridge 之后，树内已无消费者引用它们。
 - **`agentrt.h`** —— 运行时公共头文件树，通过 `AGENTRT_ROOT` CMake 变量定位。
   构建自动检测伞仓工作区布局、`agentrt` 管理仓布局与独立 stub 布局（`agentrt-stubs/`）。
 - **系统库** —— `libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、
@@ -275,9 +280,10 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 ## 下游消费者
 
 - **AgentRT 运行时本身** —— 在配置 `-DAIRY_WITH_MEMORYROVOL=ON`（默认开启）时链接 MemoryRovol。
-  链接期，`memoryrovol_bridge_api.c` 中的强符号覆盖 CoreLoopThree bridge 声明的弱符号，
-  所有 memory 系统调用都路由到 MemoryRovol。运行时通过 `AIRY_MEMORY_BACKEND`
-  （`builtin` | `memoryrovol`）选择实际启用的记忆后端。
+  `airy_atoms` bridge 接口将 `airy_memoryrovol` 库加入原子件链接闭包；持有弱符号
+  `airy_mr_l2_*` 引用的消费面在链接期完成绑定，因此只要 MemoryRovol 存在，L2 向量检索
+  即由它承接。运行时不再有后端开关 —— 0.1.19 C3 塌缩移除了 `AIRY_MEMORY_BACKEND`，
+  由库是否链接本身决定通路。
 - **`products/docker`** —— 将链接好的 AgentRT 运行时打包为 OCI 镜像
   （`Dockerfile.kernel` / `Dockerfile.daemon`）。容器化构建可通过同一 CMake 选项启用 MemoryRovol。
 - **`products/desktop`** —— 终端用户在运行时构建时链接了 MemoryRovol 后，通过桌面客户端的
@@ -338,8 +344,8 @@ cmake --build build --parallel
 
 ### 开源基线（OSS 模式）
 
-仅从源码构建 L1 + L2，从安装树排除商业 L3/L4/遗忘头文件。用于复现运行时内置提供者
-中的开源基线。
+仅从源码构建 L1 + L2，从安装树排除商业 L3/L4/遗忘头文件。用于独立于商业层
+复现开源基线。
 
 ```bash
 cmake -S . -B build -G Ninja -DMEMORYROVOL_OSS=ON -DBUILD_TESTS=ON
@@ -349,7 +355,8 @@ cmake --build build --parallel
 ### 集成进 AgentRT 运行时
 
 构建 AgentRT 本身时设置 `AIRY_WITH_MEMORYROVOL` CMake 选项即可接入 MemoryRovol
-（默认开启；若 MemoryRovol 源码缺失，运行时自动降级到内置提供者）：
+（默认开启；若 MemoryRovol 源码缺失，弱符号 `airy_mr_l2_*` 引用保持未解析，
+各消费面沿用其内置的 P0 通路）：
 
 ```bash
 # 在 AgentRT 运行时构建中
@@ -357,8 +364,8 @@ cmake -S agentrt -B build-agentrt -DAIRY_WITH_MEMORYROVOL=ON
 cmake --build build-agentrt --parallel
 ```
 
-运行时实际启用的记忆后端通过 `-DAIRY_MEMORY_BACKEND=memoryrovol`
-（`builtin` | `memoryrovol`）选择。
+不再有独立的后端选择器：0.1.19 C3 塌缩移除了 `AIRY_MEMORY_BACKEND`，
+仅凭是否链接 `airy_memoryrovol` 决定 L2 向量检索是否由 MemoryRovol 承接。
 
 ### 产出预编译商业库
 

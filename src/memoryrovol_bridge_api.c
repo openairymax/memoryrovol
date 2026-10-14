@@ -1,18 +1,19 @@
 /**
  * @file memoryrovol_bridge_api.c
- * @brief CoreLoopThree bridge 兼容适配层
+ * @brief memoryrovol_* → airy_mr_* 兼容垫片
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
  * @details
- * CoreLoopThree 的 memoryrovol_bridge.c 通过弱符号引用一组分层 API
+ * 早期 CoreLoopThree 的 memoryrovol_bridge.c 通过弱符号引用一组分层 API
  * （memoryrovol_init / memoryrovol_l1_* / l2_* / l3_* / l4_* 等）与
  * MemoryRovol 集成。MemoryRovol 公共 API 使用 airy_mr_* 扁平命名，
- * 与 bridge 期望的符号名不匹配，导致弱符号永远解析为 NULL，bridge 永远
- * 降级到内置提供商——MemoryRovol 从未真正集成（功能性桩）。
+ * 与 bridge 期望的符号名不一致。
  *
- * 本文件提供 bridge 期望的强符号定义，内部转调到 airy_mr_* API，
- * 使弱符号机制真正工作：MemoryRovol 链接时 bridge 走 MemoryRovol 路径，
- * 不链接时降级 builtin。消除"严禁有未实现的功能设计"违规。
+ * 0.1.19 C3（记忆引擎双栈塌缩）已退役该 CoreLoopThree bridge：树内消费面
+ * （rs_semantic_cache）现直接以 __attribute__((weak)) 引用 airy_mr_l2_*，
+ * 经 airy_atoms INTERFACE 在链接期绑定。本文件因此仅作为供树外集成方保留的
+ * 可选垫片——提供 memoryrovol_* 强符号并内部转调到 airy_mr_* API，树内已无
+ * 消费者引用这些符号。
  *
  * 符号映射：
  *   memoryrovol_init          → airy_mr_config_load/default + init
@@ -35,9 +36,8 @@
 #include "memoryrovol.h"
 
 #include "airy_rt.h"
-/* memory_compat.h 定义 AIRY_MALLOC/CALLOC/FREE/STRDUP 等——MemoryRovol 源码
- * 通过 force-include 隐式获取，本文件被 coreloopthree 直接编译时无 force-include，
- * 需显式包含。 */
+/* memory_compat.h 定义 AIRY_MALLOC/CALLOC/FREE/STRDUP 等。本文件在
+ * MemoryRovol 产品构建中未被 force-include 覆盖，需显式包含。 */
 #include "memory_compat.h"
 
 #include <stdlib.h>

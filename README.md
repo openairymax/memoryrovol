@@ -4,8 +4,8 @@
 
 > Commercial memory provider for the Airymax AI Agent Runtime Platform —
 > implements the full L1–L4 memory stratification as a closed-source,
-> pluggable C library that links into the AgentRT runtime via the weak-symbol
-> bridge API.
+> pluggable C library that the AgentRT runtime links at build time through
+> the `airy_atoms` bridge interface.
 
 **Language:** English | [简体中文](README_zh.md)
 
@@ -41,11 +41,12 @@ Powered by SPHARX · "From data intelligence emerges."
 the **full L1–L4 memory stratification** of the Airymax four-layer memory
 architecture — L1 Raw, L2 Feature, L3 Structure, and L4 Pattern — as a
 precompiled, license-gated C static library (`.a` / `.lib`) that is linked
-into the AgentRT runtime at build time. When the runtime loads, the
-CoreLoopThree bridge resolves MemoryRovol through a weak-symbol contract — if
-MemoryRovol is linked, the bridge routes memory calls to it; if not, the
-bridge transparently falls back to the runtime's built-in open-source provider
-(which covers only L1 and L2).
+into the AgentRT runtime at build time. The `airy_atoms` bridge interface
+exposes MemoryRovol's strong `airy_mr_*` symbols to the runtime; in-tree
+consumers such as the semantic-cache dispatch layer reference the L2 vector
+entry points through `__attribute__((weak))` and bind them at link time. When
+MemoryRovol is absent, those references stay unresolved and the consumer keeps
+its own P0 bigram Jaccard route.
 
 It is one of the three leaf repositories under the
 [`products/`](https://atomgit.com/openairymax/products) management repo,
@@ -84,8 +85,7 @@ memoryrovol/
 │
 ├── src/                              # Implementation
 │   ├── memoryrovol.c                 #   Public API + lifecycle
-│   ├── memoryrovol_bridge_api.c      #   Strong symbols for CoreLoopThree bridge
-│   ├── memoryrovol_provider.c        #   Provider registration
+│   ├── memoryrovol_bridge_api.c      #   memoryrovol_* shim over airy_mr_*
 │   ├── memoryrovol_internal.h
 │   ├── layer1_raw/                   #   L1 implementation
 │   │   ├── storage.c  metadata.c  compression.c  serialization.c
@@ -263,35 +263,40 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 
 ```
    ┌─────────────────────────────────────────────┐
-   │ atoms/memory/memoryrovol/ (weak-sym bridge) │
-   │  CoreLoopThree bridge in AgentRT runtime    │
+   │  AiryMaxRT atom build (agentrt/atoms)       │
+   │  CMake option AIRY_WITH_MEMORYROVOL=ON      │
    └────────────────────┬────────────────────────┘
-                        │ weak symbols resolved at link time
+                        │ airy_atoms INTERFACE bridge
                         ▼
    ┌─────────────────────────────────────────────┐
    │     products/memoryrovol (this repo)        │
-   │   memoryrovol_bridge_api.c  ← strong sym    │
-   │   airy_mr_*                 ← public API    │
+   │   airy_mr_*                 ← strong sym    │
    │   L1 Raw + L2 Feature       ← open-source   │
    │   L3 Structure + L4 Pattern ← commercial    │
    └────────────────────┬────────────────────────┘
-                        │ AIRY_WITH_MEMORYROVOL=ON (CMake, default)
+                        │ airy_mr_l2_* weak refs resolved at link time
                         ▼
    ┌─────────────────────────────────────────────┐
-   │  AgentRT runtime (agentrt)                  │
-   │  → consumed by products/docker images       │
-   │  → consumed by products/desktop client      │
+   │  AgentRT runtime consumers                  │
+   │  e.g. rs_semantic_cache keeps its P0 bigram │
+   │  Jaccard route when MemoryRovol is absent   │
+   │  → shipped by products/docker images        │
+   │  → shipped by products/desktop client       │
    └─────────────────────────────────────────────┘
 ```
 
-- **`atoms/memory/memoryrovol/`** — the bridge API contract inside the AgentRT
-  runtime. The bridge declares a set of weak symbols (`memoryrovol_init`,
-  `memoryrovol_l1_*`, `memoryrovol_l2_*`, `memoryrovol_l3_*`,
-  `memoryrovol_l4_*`, …). MemoryRovol provides the matching **strong** symbol
-  definitions in `src/memoryrovol_bridge_api.c`, which transpose internally to
-  the public `airy_mr_*` API. Without MemoryRovol, the weak symbols resolve to
-  `NULL` and the bridge falls back to the built-in open-source provider
-  (L1 + L2 only).
+- **`atoms/memory/memoryrovol/`** — the INTERFACE bridge inside `airy_atoms`.
+  When `AIRY_WITH_MEMORYROVOL=ON`, it links the `airy_memoryrovol` static
+  library into the atom aggregate, exposing MemoryRovol's strong `airy_mr_*`
+  symbols. In-tree consumers such as `rs_semantic_cache` declare the L2 vector
+  entry points (`airy_mr_l2_create` / `_destroy` / `_add` / `_remove` /
+  `_search`) as `__attribute__((weak))`; when MemoryRovol is absent, those
+  references resolve to `NULL` and the consumer keeps its own P0 bigram
+  Jaccard route.
+- **`src/memoryrovol_bridge_api.c`** — optional `memoryrovol_*` shim symbols
+  layered over the public `airy_mr_*` API, retained for out-of-tree
+  integrators. No in-tree AgentRT consumer references them any longer: the
+  0.1.19 C3 double-stack collapse retired the former CoreLoopThree bridge.
 - **`agentrt.h`** — the runtime's public header tree, located via the
   `AGENTRT_ROOT` CMake variable. The build auto-detects the umbrella
   workspace layout, the `agentrt` management-repo layout, and the standalone
@@ -303,11 +308,12 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 ## Downstream Consumers
 
 - **AgentRT runtime itself** — links MemoryRovol when configured with
-  `-DAIRY_WITH_MEMORYROVOL=ON` (the default). At link time, the strong
-  symbols in `memoryrovol_bridge_api.c` override the weak symbols declared by
-  the CoreLoopThree bridge, so all memory syscalls are routed through
-  MemoryRovol. The runtime selects the active backend via
-  `AIRY_MEMORY_BACKEND` (`builtin` | `memoryrovol`).
+  `-DAIRY_WITH_MEMORYROVOL=ON` (the default). The `airy_atoms` bridge interface
+  adds the `airy_memoryrovol` library to the atom link closure; consumers that
+  hold weak `airy_mr_l2_*` references bind them at link time, so L2 vector
+  search is served by MemoryRovol whenever it is present. There is no runtime
+  backend switch — the 0.1.19 C3 collapse removed `AIRY_MEMORY_BACKEND`, and
+  the simple presence of the library decides the path.
 - **`products/docker`** — packages the linked AgentRT runtime into OCI images
   (`Dockerfile.kernel` / `Dockerfile.daemon`). MemoryRovol can be enabled in
   the containerized build via the same CMake option.
@@ -375,7 +381,7 @@ cmake --build build --parallel
 
 Builds only L1 + L2 from source, excluding the commercial L3/L4/forgetting
 headers from the install tree. Useful for reproducing the open-source
-baseline that ships inside the runtime's built-in provider.
+baseline independently of the commercial layers.
 
 ```bash
 cmake -S . -B build -G Ninja -DMEMORYROVOL_OSS=ON -DBUILD_TESTS=ON
@@ -385,9 +391,9 @@ cmake --build build --parallel
 ### Integration into the AgentRT runtime
 
 MemoryRovol is wired into the runtime with the `AIRY_WITH_MEMORYROVOL` CMake
-option when building AgentRT itself (enabled by default; the runtime falls
-back to the built-in provider automatically if the MemoryRovol sources are
-absent):
+option when building AgentRT itself (enabled by default; when the MemoryRovol
+sources are absent the weak `airy_mr_l2_*` references stay unresolved and each
+consumer keeps its built-in P0 route):
 
 ```bash
 # Inside the AgentRT runtime build
@@ -395,8 +401,9 @@ cmake -S agentrt -B build-agentrt -DAIRY_WITH_MEMORYROVOL=ON
 cmake --build build-agentrt --parallel
 ```
 
-The runtime's active memory backend is selected with
-`-DAIRY_MEMORY_BACKEND=memoryrovol` (`builtin` | `memoryrovol`).
+There is no separate backend selector: `AIRY_MEMORY_BACKEND` was removed in
+the 0.1.19 C3 collapse, so linking (or not linking) `airy_memoryrovol` alone
+decides whether L2 vector search is served by MemoryRovol.
 
 ### Producing a precompiled commercial library
 
