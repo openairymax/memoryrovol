@@ -226,7 +226,7 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 | 构建 | CMake ≥ 3.20 + Ninja / Make |
 | 向量索引 | FAISS（IVF / HNSW / Flat） |
 | 存储 | SQLite3（L1 原始层） |
-| 序列化 | cJSON、libyaml |
+| 序列化 | cJSON |
 | 网络 | libcurl（LLM 客户端） |
 | 加密 | OpenSSL（RSA-4096 许可证签名） |
 | 线程 | pthreads |
@@ -272,7 +272,7 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 - **`agentrt.h`** —— 运行时公共头文件树，通过 `AGENTRT_ROOT` CMake 变量定位。
   构建自动检测 `agentrt` 管理仓布局与独立 stub 布局（`agentrt-stubs/`）。
 - **系统库** —— `libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、
-  `libyaml-dev`、`libsqlite3-dev`、`libfaiss-dev`、`pkg-config`
+  `libsqlite3-dev`、`libfaiss-dev`、`pkg-config`
   （通过 CMake `find_package` / `pkg_check_modules` 解析）。
 
 ## 下游消费者
@@ -292,7 +292,7 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 - CMake ≥ 3.20
 - C 2011 编译器（推荐 GCC 12+ 或 Clang 16+）
 - AgentRT 运行时源码树（或 `agentrt-stubs/`），可通过 `AGENTRT_ROOT` 或同级目录访问
-- 系统库：`libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、`libyaml-dev`、
+- 系统库：`libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、
   `libsqlite3-dev`、`libfaiss-dev`、`pkg-config`
 - 有效的 MemoryRovol License Key（用于 PRO_LIB / Pro / Enterprise 层级）
 

@@ -189,19 +189,6 @@ else()
     message(WARNING "PkgConfig not found, cannot check for cJSON")
 endif()
 
-# 查找 libyaml（与顶层 CMakeLists.txt 保持一致的宏命名）
-if(PkgConfig_FOUND)
-    pkg_check_modules(YAML QUIET yaml-0.1)
-    if(YAML_FOUND)
-        message(STATUS "libyaml found: ${YAML_VERSION}")
-        add_compile_definitions(AIRY_HAS_YAML=1)
-    else()
-        message(WARNING "libyaml not found, YAML features may be limited")
-    endif()
-else()
-    message(WARNING "PkgConfig not found, cannot check for libyaml")
-endif()
-
 # 查找 SQLite3（与顶层 CMakeLists.txt 保持一致的宏命名）
 if(PkgConfig_FOUND)
     pkg_check_modules(SQLITE3 QUIET sqlite3)

@@ -218,7 +218,6 @@ target_link_libraries(agentrt_memoryrovol PRIVATE
     ${FAISS_LIBRARIES}
     ${LIBCURL_LIBRARIES}
     ${CJSON_LIBRARIES}
-    ${YAML_LIBRARIES}
     ${SQLITE3_LIBRARIES}
     $<$<NOT:$<BOOL:${WIN32}>>:Threads::Threads>
     $<$<AND:$<BOOL:${OpenSSL_FOUND}>,$<NOT:$<BOOL:${MEMORYROVOL_OSS}>>>:OpenSSL::SSL>

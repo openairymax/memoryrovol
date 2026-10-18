@@ -250,7 +250,7 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 | Build | CMake ≥ 3.20 + Ninja / Make |
 | Vector index | FAISS (IVF / HNSW / Flat) |
 | Storage | SQLite3 (L1 raw) |
-| Serialization | cJSON, libyaml |
+| Serialization | cJSON |
 | Networking | libcurl (LLM client) |
 | Crypto | OpenSSL (RSA-4096 license signing) |
 | Threading | pthreads |
@@ -299,7 +299,7 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
   `AGENTRT_ROOT` CMake variable. The build auto-detects the `agentrt`
   management-repo layout and the standalone stub layout (`agentrt-stubs/`).
 - **System libraries** — `libssl-dev`, `libcurl4-openssl-dev`, `libcjson-dev`,
-  `libyaml-dev`, `libsqlite3-dev`, `libfaiss-dev`, `pkg-config` (resolved via
+  `libsqlite3-dev`, `libfaiss-dev`, `pkg-config` (resolved via
   CMake `find_package` / `pkg_check_modules`).
 
 ## Downstream Consumers
@@ -324,7 +324,7 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 - The AgentRT runtime source tree (or `agentrt-stubs/`) reachable via
   `AGENTRT_ROOT` or as a sibling directory
 - System libraries: `libssl-dev`, `libcurl4-openssl-dev`, `libcjson-dev`,
-  `libyaml-dev`, `libsqlite3-dev`, `libfaiss-dev`, `pkg-config`
+  `libsqlite3-dev`, `libfaiss-dev`, `pkg-config`
 - A valid MemoryRovol License Key (for PRO_LIB / Pro / Enterprise tiers)
 
 ### Build from source (PRO mode)
