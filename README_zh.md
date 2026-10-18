@@ -256,8 +256,6 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
    │  AgentRT 运行时消费面                       │
    │  如 rs_semantic_cache 在缺 MemoryRovol 时   │
    │  沿用自身的 P0 bigram Jaccard 通路          │
-   │  → 被 products/docker 镜像打包              │
-   │  → 被 products/desktop 客户端消费           │
    └─────────────────────────────────────────────┘
 ```
 
@@ -272,7 +270,7 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
   叠加在公共 `airy_mr_*` API 之上，保留给树外集成方。0.1.19 C3 双栈塌缩
   退役了原 CoreLoopThree bridge 之后，树内已无消费者引用它们。
 - **`agentrt.h`** —— 运行时公共头文件树，通过 `AGENTRT_ROOT` CMake 变量定位。
-  构建自动检测伞仓工作区布局、`agentrt` 管理仓布局与独立 stub 布局（`agentrt-stubs/`）。
+  构建自动检测 `agentrt` 管理仓布局与独立 stub 布局（`agentrt-stubs/`）。
 - **系统库** —— `libssl-dev`、`libcurl4-openssl-dev`、`libcjson-dev`、
   `libyaml-dev`、`libsqlite3-dev`、`libfaiss-dev`、`pkg-config`
   （通过 CMake `find_package` / `pkg_check_modules` 解析）。
@@ -284,12 +282,8 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
   `airy_mr_l2_*` 引用的消费面在链接期完成绑定，因此只要 MemoryRovol 存在，L2 向量检索
   即由它承接。运行时不再有后端开关 —— 0.1.19 C3 塌缩移除了 `AIRY_MEMORY_BACKEND`，
   由库是否链接本身决定通路。
-- **`products/docker`** —— 将链接好的 AgentRT 运行时打包为 OCI 镜像
-  （`Dockerfile.kernel` / `Dockerfile.daemon`）。容器化构建可通过同一 CMake 选项启用 MemoryRovol。
-- **`products/desktop`** —— 终端用户在运行时构建时链接了 MemoryRovol 后，通过桌面客户端的
-  记忆系统工作区（检索、演化、清理）消费启用 MemoryRovol 的运行时。
 - **Airymax products 伞仓** —— 在 `main` 分支上将本叶子仓作为 git 子模块固定。
-  子模块远程指向 `https://atomgit.com/openairymax/memoryrovol.git`。
+  子模块远程指向 `git@atomgit.com:openairymax/memoryrovol.git`。
 
 ## 构建 / 安装
 
@@ -306,11 +300,11 @@ License ID 绑定客户，不得共享、再分发、再许可或转让。签名
 
 ```bash
 # 1. 克隆
-git clone https://atomgit.com/openairymax/memoryrovol.git
+git clone git@atomgit.com:openairymax/memoryrovol.git
 cd memoryrovol
 
 # 2. 指向 AgentRT 运行时头文件
-export AGENTRT_ROOT=/path/to/airymax-workspace   # 自动检测伞仓布局
+export AGENTRT_ROOT=/path/to/agentrt   # agentrt 管理仓根目录
 
 # 3. 配置（从源码全量构建 L1–L4）
 cmake -S . -B build -G Ninja \
@@ -387,7 +381,7 @@ constructor 离线验证 RSA-4096 签名，填充内存中的 `airy_mr_license_s
 
 - 本仓活跃开发分支：**`main`**
 - products 管理仓在同一分支上以 git 子模块固定本仓。子模块远程指向
-  `https://atomgit.com/openairymax/memoryrovol.git`。
+  `git@atomgit.com:openairymax/memoryrovol.git`。
 
 ## 许可证
 
@@ -408,7 +402,7 @@ MemoryRovol 是**闭源商业软件**，受 **SPHARX MemoryRovol 终端用户许
 完整 EULA 文本见 [`LICENSE`](LICENSE) 文件。
 
 ```
-仓库:    https://atomgit.com/openairymax/memoryrovol.git
+仓库:    git@atomgit.com:openairymax/memoryrovol.git
 分支:    main
 SPDX:    LicenseRef-SPHARX-MemoryRovol-EULA-1.0
 ```

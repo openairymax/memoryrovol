@@ -280,8 +280,6 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
    │  AgentRT runtime consumers                  │
    │  e.g. rs_semantic_cache keeps its P0 bigram │
    │  Jaccard route when MemoryRovol is absent   │
-   │  → shipped by products/docker images        │
-   │  → shipped by products/desktop client       │
    └─────────────────────────────────────────────┘
 ```
 
@@ -298,9 +296,8 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
   integrators. No in-tree AgentRT consumer references them any longer: the
   0.1.19 C3 double-stack collapse retired the former CoreLoopThree bridge.
 - **`agentrt.h`** — the runtime's public header tree, located via the
-  `AGENTRT_ROOT` CMake variable. The build auto-detects the umbrella
-  workspace layout, the `agentrt` management-repo layout, and the standalone
-  stub layout (`agentrt-stubs/`).
+  `AGENTRT_ROOT` CMake variable. The build auto-detects the `agentrt`
+  management-repo layout and the standalone stub layout (`agentrt-stubs/`).
 - **System libraries** — `libssl-dev`, `libcurl4-openssl-dev`, `libcjson-dev`,
   `libyaml-dev`, `libsqlite3-dev`, `libfaiss-dev`, `pkg-config` (resolved via
   CMake `find_package` / `pkg_check_modules`).
@@ -314,15 +311,9 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
   search is served by MemoryRovol whenever it is present. There is no runtime
   backend switch — the 0.1.19 C3 collapse removed `AIRY_MEMORY_BACKEND`, and
   the simple presence of the library decides the path.
-- **`products/docker`** — packages the linked AgentRT runtime into OCI images
-  (`Dockerfile.kernel` / `Dockerfile.daemon`). MemoryRovol can be enabled in
-  the containerized build via the same CMake option.
-- **`products/desktop`** — end users consume the MemoryRovol-enabled runtime
-  through the desktop client's Memory System workspace (retrieval, evolution,
-  cleanup) once the runtime is built with MemoryRovol linked.
 - **Airymax products umbrella** — pins this leaf repo as a git submodule on
   the `main` branch. The submodule remote points at
-  `https://atomgit.com/openairymax/memoryrovol.git`.
+  `git@atomgit.com:openairymax/memoryrovol.git`.
 
 ## Build / Installation
 
@@ -340,7 +331,7 @@ sublicensed or transferred. The signing tooling lives in `tools/`.
 
 ```bash
 # 1. Clone
-git clone https://atomgit.com/openairymax/memoryrovol.git
+git clone git@atomgit.com:openairymax/memoryrovol.git
 cd memoryrovol
 
 # 2. Point at the AgentRT runtime headers
@@ -429,7 +420,7 @@ runtime.
 - Repository active development branch: **`main`**
 - The products management repo pins this leaf repo as a git submodule on the
   same branch. The submodule remote points at
-  `https://atomgit.com/openairymax/memoryrovol.git`.
+  `git@atomgit.com:openairymax/memoryrovol.git`.
 
 ## License
 
@@ -457,7 +448,7 @@ MemoryRovol is **closed-source commercial software** governed by the
 The full EULA text is in the [`LICENSE`](LICENSE) file.
 
 ```
-Repository:  https://atomgit.com/openairymax/memoryrovol.git
+Repository:  git@atomgit.com:openairymax/memoryrovol.git
 Branch:      main
 SPDX:        LicenseRef-SPHARX-MemoryRovol-EULA-1.0
 ```

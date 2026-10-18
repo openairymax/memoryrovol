@@ -143,21 +143,21 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_sync.c
-        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         logging_stub.c
     )
     target_sources(agentrt_memoryrovol PRIVATE ${AGENTRT_PLATFORM_SOURCES})
     if(AIRY_COMPLIANCE_STRICT)
         set_source_files_properties(
-            ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
             ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
         )
     endif()
     # 对平台源文件放宽编译警告（第三方代码）
     set_source_files_properties(
-        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"

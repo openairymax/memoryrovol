@@ -1,7 +1,7 @@
 # Copyright (c) 2026 SPHARX. All Rights Reserved. "From data intelligence emerges."
 # MemoryRovol 模块顶层构建文件
 # 
-# 注意：本文件中的宏定义与顶层 agentos/atoms/CMakeLists.txt 保持一致，
+# 注意：本文件中的宏定义与顶层 atoms/CMakeLists.txt 保持一致，
 #       统一使用 AIRY_HAS_* 前缀
 
 cmake_minimum_required(VERSION 3.20)
@@ -76,56 +76,42 @@ endif()
 if(AGENTRT_ROOT)
     message(STATUS "AGENTRT_ROOT set: ${AGENTRT_ROOT} (standalone build mode)")
     get_filename_component(AGENTRT_ROOT_ABS "${AGENTRT_ROOT}" ABSOLUTE)
-    # AGENTRT_ROOT 可能指向两种路径：
-    #   (a) 伞仓根目录（OpenAirymax/）：bridge 设置的 AGENTRT_ROOT 为此模式
-    #       此时主代码子目录为 agentrt/agentrt/（两层 agentrt）
-    #   (b) agentrt 管理仓根目录（OpenAirymax/agentrt/）：
-    #       此时主代码子目录为 agentrt/（一层 agentrt）
-    # 同时支持 agentrt-stubs/（独立 stub 目录）布局。
+    # AGENTRT_ROOT 支持两种布局：
+    #   (a) agentrt 管理仓根目录（airymaxhub/agent-workload/agentrt/）：
+    #       主代码直挂其下（agentrt/atoms、agentrt/commons、agentrt/daemons）
+    #   (b) agentrt-stubs/（独立 stub 目录）：OSS/预编译发行形态
     if(EXISTS "${AGENTRT_ROOT_ABS}/agentrt-stubs/agentrt")
         set(AGENTRT_INCLUDE_DIR "${AGENTRT_ROOT_ABS}/agentrt-stubs/agentrt")
         set(AGENTRT_ATOMS_DIR "${AGENTRT_ROOT_ABS}/agentrt-stubs/agentrt/atoms")
         set(_AGENTRT_STUBS_MODE ON)
-    elseif(EXISTS "${AGENTRT_ROOT_ABS}/agentrt/agentrt")
-        # (a) AGENTRT_ROOT = 伞仓根目录（OpenAirymax/）
-        set(AGENTRT_INCLUDE_DIR "${AGENTRT_ROOT_ABS}/agentrt/agentrt")
-        set(AGENTRT_ATOMS_DIR "${AGENTRT_ROOT_ABS}/agentrt/agentrt/atoms")
-        set(_AGENTRT_STUBS_MODE OFF)
-    elseif(EXISTS "${AGENTRT_ROOT_ABS}/agentrt")
-        # (b) AGENTRT_ROOT = agentrt 管理仓根目录（OpenAirymax/agentrt/）
+    elseif(EXISTS "${AGENTRT_ROOT_ABS}/agentrt/commons")
+        # (a) AGENTRT_ROOT = agentrt 管理仓根目录
         set(AGENTRT_INCLUDE_DIR "${AGENTRT_ROOT_ABS}/agentrt")
         set(AGENTRT_ATOMS_DIR "${AGENTRT_ROOT_ABS}/agentrt/atoms")
         set(_AGENTRT_STUBS_MODE OFF)
     else()
-        message(WARNING "Neither agentrt-stubs/ nor agentrt/ found under AGENTRT_ROOT=${AGENTRT_ROOT_ABS}")
-        set(AGENTRT_INCLUDE_DIR "${AGENTRT_ROOT_ABS}/agentrt/agentrt")
-        set(AGENTRT_ATOMS_DIR "${AGENTRT_ROOT_ABS}/agentrt/agentrt/atoms")
-        set(_AGENTRT_STUBS_MODE OFF)
+        message(FATAL_ERROR
+            "No agentrt layout found under AGENTRT_ROOT=${AGENTRT_ROOT_ABS}: "
+            "expected agentrt-stubs/agentrt/ or agentrt/commons/")
     endif()
 else()
     message(STATUS "AGENTRT_ROOT not set (embedded build mode, assuming part of AgentRT tree)")
-    # 支持 agentrt-stubs/ 和 agentrt/ 两种布局
-    # 注意：从 products/memoryrovol/ 到 agentrt 管理仓的 agentrt/ 子目录，
-    # 需要向上 2 级（../../）进入 OpenAirymax/，再进入 agentrt/agentrt/。
+    # 同级布局探测：从 products/memoryrovol/ 向上 2 级（../../）进入
+    # agent-workload/，其下 agentrt/ 为管理仓根（主代码直挂），
+    # 或 agentrt-stubs/ 为独立 stub 目录。
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt-stubs/agentrt")
         set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt-stubs/agentrt")
         set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt-stubs/agentrt/atoms")
         set(_AGENTRT_STUBS_MODE ON)
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt")
-        set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt")
-        set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/agentrt/atoms")
-        set(_AGENTRT_STUBS_MODE OFF)
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/commons")
-        # 一层布局：管理仓根（airymaxhub/agentrt/），agentrt 主代码直接在其下
-        # （agentrt/commons、agentrt/daemons …），区别于上面的两层 agentrt/agentrt/
         set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt")
         set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/atoms")
         set(_AGENTRT_STUBS_MODE OFF)
     else()
-        message(WARNING "Neither agentrt-stubs/ nor agentrt/agentrt/ nor agentrt/ found as sibling directory")
-        set(AGENTRT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt")
-        set(AGENTRT_ATOMS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../agentrt/atoms")
-        set(_AGENTRT_STUBS_MODE OFF)
+        message(FATAL_ERROR
+            "No agentrt layout found next to ${CMAKE_CURRENT_SOURCE_DIR}: "
+            "expected ../../agentrt-stubs/agentrt/ or ../../agentrt/commons/, "
+            "or pass -DAGENTRT_ROOT=<agentrt management repo>")
     endif()
 endif()
 
