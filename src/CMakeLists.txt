@@ -201,7 +201,6 @@ target_include_directories(agentrt_memoryrovol PUBLIC
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/execution>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cognition>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/cache>
-    $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/resource>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/ipc>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/network>
     $<BUILD_INTERFACE:${AGENTRT_INCLUDE_DIR}/commons/utils/strategy>
