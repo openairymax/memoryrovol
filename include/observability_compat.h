@@ -92,24 +92,6 @@ static inline void airy_mr_observability_register_metric(
     (void)desc;
 }
 
-/** @brief 计数器递增（空操作） */
-static inline void airy_mr_observability_increment_counter(
-    airy_mr_observability_t *obs, const char *name, double value)
-{
-    (void)obs;
-    (void)name;
-    (void)value;
-}
-
-/** @brief 记录直方图（空操作） */
-static inline void airy_mr_observability_record_histogram(
-    airy_mr_observability_t *obs, const char *name, double value)
-{
-    (void)obs;
-    (void)name;
-    (void)value;
-}
-
 /** @brief 销毁指标收集器（空操作） */
 static inline void airy_mr_observability_destroy(airy_mr_observability_t *obs)
 {

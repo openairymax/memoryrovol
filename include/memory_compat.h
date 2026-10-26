@@ -46,12 +46,6 @@ static inline int airy_mr_mutex_lock(airy_mr_mutex_t *mutex)
     return airy_mtx_lock(mutex);
 }
 
-/** @brief 尝试加锁 */
-static inline int airy_mr_mutex_trylock(airy_mr_mutex_t *mutex)
-{
-    return airy_mtx_trylock(mutex);
-}
-
 /** @brief 解锁 */
 static inline int airy_mr_mutex_unlock(airy_mr_mutex_t *mutex)
 {
