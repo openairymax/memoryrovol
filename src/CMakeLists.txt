@@ -92,11 +92,6 @@ set(CORE_SOURCES
     frag_monitor.c
 )
 
-# === 商业源文件（仅 PRO） ===
-set(PRO_SOURCES
-    memory_swap.c
-)
-
 # === 根据构建模式组合源文件 ===
 if(MEMORYROVOL_OSS)
     set(MR_SOURCES
@@ -121,7 +116,6 @@ else()
         ${FORGETTING_SOURCES}
         ${RETRIEVAL_SOURCES}
         ${RETRIEVAL_PRO_SOURCES}
-        ${PRO_SOURCES}
     )
 endif()
 

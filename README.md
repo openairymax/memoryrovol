@@ -74,14 +74,12 @@ memoryrovol/
 │   ├── layer4_pattern.h              #   L4 interface (commercial)
 │   ├── retrieval.h                   #   Retrieval interface
 │   ├── forgetting.h                  #   Forgetting (Ebbinghaus / linear / adaptive-λ)
-│   ├── memory_swap.h                 #   Hot/warm/cold tier swap
 │   ├── vector_store.h                #   Vector store abstraction
 │   ├── llm_client.h                  #   LLM client (embedding / rerank)
 │   ├── cross_layer_event.h           #   Cross-layer event queue
 │   ├── license.h                     #   License verification (RSA-4096, 4 tiers)
 │   ├── logger.h  config.h
-│   ├── memory_compat.h  observability_compat.h
-│   └── memory_swap_test.h
+│   └── memory_compat.h  observability_compat.h
 │
 ├── src/                              # Implementation
 │   ├── memoryrovol.c                 #   Public API + lifecycle
@@ -104,7 +102,6 @@ memoryrovol/
 │   │   ├── decay.c  prune.c  archive.c  revive.c
 │   ├── license.c                     #   License enforcement
 │   ├── llm_client.c                  #   LLM client
-│   ├── memory_swap.c                 #   Hot/warm/cold swap engine
 │   ├── lru_cache.c  memory_pool.c  memory_optimizer.c
 │   ├── garbage_collector.c  frag_monitor.c  monitoring.c  monitoring_metrics.c
 │   ├── vector_store.c  config.c  cross_layer_event_queue.c
@@ -115,7 +112,7 @@ memoryrovol/
 │   ├── test_layer2_feature.c         #   L2 unit tests
 │   ├── test_layer3_structure.c       #   L3 unit tests (gated)
 │   ├── test_layer4_pattern.c         #   L4 unit tests (gated)
-│   ├── test_retrieval.c  test_forgetting.c  test_memory_swap.c
+│   ├── test_retrieval.c  test_forgetting.c
 │   ├── test_license.c  test_license_gating.c
 │   ├── test_l1_throughput_bench.c  test_l2_embedding_recall.c
 │   ├── test_l3_graph_perf.c  test_l4_clustering_quality.c

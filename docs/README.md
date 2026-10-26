@@ -16,7 +16,6 @@
 - [memory_syscalls.md](api/memory_syscalls.md) - 记忆系统调用参考
 
 ### 算法设计文档 (`design/`)
-- [memory_swap_design.md](design/memory_swap_design.md) - MemorySwap 热/温/冷三层记忆交换算法
 - [similarity_metrics_design.md](design/similarity_metrics_design.md) - 相似度度量（余弦/L2/IP/归一化）
 - [forgetting_decay_design.md](design/forgetting_decay_design.md) - 遗忘衰减（艾宾浩斯/线性/自适应λ）
 - [clustering_dbscan_design.md](design/clustering_dbscan_design.md) - DBSCAN 聚类（自适应ε/肘部检测）
@@ -34,7 +33,6 @@
 |------|----------|
 | 系统架构 | [architecture/memoryrovol.md](architecture/memoryrovol.md) |
 | API 参考 | [api/memory_syscalls.md](api/memory_syscalls.md) |
-| MemorySwap 算法 | [design/memory_swap_design.md](design/memory_swap_design.md) |
 | 相似度度量 | [design/similarity_metrics_design.md](design/similarity_metrics_design.md) |
 | 遗忘衰减 | [design/forgetting_decay_design.md](design/forgetting_decay_design.md) |
 | DBSCAN 聚类 | [design/clustering_dbscan_design.md](design/clustering_dbscan_design.md) |
@@ -56,7 +54,6 @@ docs/
 ├── api/
 │   └── memory_syscalls.md       ← 记忆系统调用参考
 └── design/
-    ├── memory_swap_design.md    ← MemorySwap 交换算法
     ├── similarity_metrics_design.md ← 相似度度量算法
     ├── forgetting_decay_design.md   ← 遗忘衰减算法
     ├── clustering_dbscan_design.md  ← DBSCAN 聚类算法

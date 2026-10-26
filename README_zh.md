@@ -61,14 +61,12 @@ memoryrovol/
 │   ├── layer4_pattern.h              #   L4 接口（商业）
 │   ├── retrieval.h                   #   检索接口
 │   ├── forgetting.h                  #   遗忘机制（艾宾浩斯 / 线性 / 自适应 λ）
-│   ├── memory_swap.h                 #   热/温/冷分层交换
 │   ├── vector_store.h                #   向量存储抽象
 │   ├── llm_client.h                  #   LLM 客户端（嵌入 / 重排序）
 │   ├── cross_layer_event.h           #   跨层事件队列
 │   ├── license.h                     #   许可证验证（RSA-4096，4 级）
 │   ├── logger.h  config.h
-│   ├── memory_compat.h  observability_compat.h
-│   └── memory_swap_test.h
+│   └── memory_compat.h  observability_compat.h
 │
 ├── src/                              # 实现
 │   ├── memoryrovol.c                 #   公共 API 与生命周期
@@ -91,7 +89,6 @@ memoryrovol/
 │   │   ├── decay.c  prune.c  archive.c  revive.c
 │   ├── license.c                     #   许可证执行
 │   ├── llm_client.c                  #   LLM 客户端
-│   ├── memory_swap.c                 #   热/温/冷交换引擎
 │   ├── lru_cache.c  memory_pool.c  memory_optimizer.c
 │   ├── garbage_collector.c  frag_monitor.c  monitoring.c  monitoring_metrics.c
 │   ├── vector_store.c  config.c  cross_layer_event_queue.c
@@ -102,7 +99,7 @@ memoryrovol/
 │   ├── test_layer2_feature.c         #   L2 单元测试
 │   ├── test_layer3_structure.c       #   L3 单元测试（门控）
 │   ├── test_layer4_pattern.c         #   L4 单元测试（门控）
-│   ├── test_retrieval.c  test_forgetting.c  test_memory_swap.c
+│   ├── test_retrieval.c  test_forgetting.c
 │   ├── test_license.c  test_license_gating.c
 │   ├── test_l1_throughput_bench.c  test_l2_embedding_recall.c
 │   ├── test_l3_graph_perf.c  test_l4_clustering_quality.c
