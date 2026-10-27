@@ -60,6 +60,20 @@ double exp_table_lookup(double x)
 }
 
 /**
+ * @brief importance 对衰减速度的缩放系数
+ *
+ * 返回值为 lambda 的乘数：基准及以下返回 1.0（维持原有衰减速度），
+ * 高于基准按 AIRY_MR_IMP_BASE / importance 减慢衰减。该方向保证
+ * 重要记忆存活更久，且任何取值都不会加速遗忘。
+ */
+double mr_decay_scale(double importance)
+{
+    if (!(importance > AIRY_MR_IMP_BASE))
+        return 1.0;
+    return AIRY_MR_IMP_BASE / importance;
+}
+
+/**
  * @brief 自适应学习历史记录
  */
 typedef struct adaptive_record
@@ -370,6 +384,9 @@ airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
              * 而非元数据修改频率。 */
             uint64_t last_access = meta->last_access > 0 ? meta->last_access
                                   : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
+
+            /* importance 参与衰减：重要记忆的 lambda 更小，存活更久 */
+            effective_lambda = (float) (engine->manager.lambda * mr_decay_scale(meta->importance));
 
             switch (engine->manager.strategy)
             {

@@ -26,4 +26,7 @@ struct airy_mr_forgetting_engine
 /* === O12: 预计算 exp(-x) 查表，供 decay.c / prune.c 共享 === */
 double exp_table_lookup(double x);
 
+/* importance 对衰减速度的缩放系数，供 decay.c / prune.c 共享 */
+double mr_decay_scale(double importance);
+
 #endif

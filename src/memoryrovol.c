@@ -99,8 +99,7 @@ extern airy_err_t airy_mr_mounter_list(airy_mr_mounter_t *mounter, char ***out_i
  * @param needle_len  搜索序列长度
  * @return 1 包含，0 不包含
  */
-/* OSS 模式裁剪 L3/L4 后该函数无调用点，-Werror=unused-function 会拦截；
- * PRO 模式（L3 图谱）仍使用，故标记 unused 兼容两模式构建。 */
+/* 除 L3 图谱外，写入路径的 importance 打分同样使用该函数，两模式都有调用点。 */
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((unused))
 #endif
@@ -117,6 +116,56 @@ static int mr_bytes_contains(const void *haystack, size_t hay_len,
             return 1;
     }
     return 0;
+}
+
+/* ==================== 写入路径 importance 打分 ==================== */
+
+/** @brief 内容语义标签 -> importance 规则（按数组顺序优先匹配） */
+typedef struct
+{
+    const char *tag;
+    double      score;
+} mr_imp_rule_t;
+
+static const mr_imp_rule_t g_mr_imp_rules[] = {
+    { "evaluation", 0.90 }, { "decision", 0.90 }, { "preference", 0.90 },
+    { "constraint", 0.90 }, { "fact",     0.90 },
+    { "heartbeat",  0.30 }, { "debug",    0.30 }, { "trace",      0.30 },
+    { "log",        0.30 },
+};
+
+/** @brief 未命中规则时的默认 importance */
+#define MR_IMP_DEFAULT 0.60
+/** @brief 内容过短（信号不足）时的 importance 扣减 */
+#define MR_IMP_PENALTY 0.10
+#define MR_IMP_MIN_LEN 32u
+
+/**
+ * @brief 由写入元数据与内容长度生成确定性 importance
+ *
+ * 元数据是调用方声明的语义标签（如 orchestrator 阶段、metacognition
+ * 评估），据其归类可让遗忘曲线区分长期知识（决策/偏好/约束）与过程
+ * 噪声（心跳/调试/日志）。结果恒小于 1.0；同一输入必得同一分值。
+ */
+static double mr_imp_score(const char *meta, size_t len)
+{
+    double score    = MR_IMP_DEFAULT;
+    size_t meta_len = meta ? strlen(meta) : 0;
+
+    for (size_t i = 0; i < sizeof(g_mr_imp_rules) / sizeof(g_mr_imp_rules[0]); i++)
+    {
+        const mr_imp_rule_t *rule = &g_mr_imp_rules[i];
+        if (mr_bytes_contains(meta, meta_len, rule->tag, strlen(rule->tag)))
+        {
+            score = rule->score;
+            break;
+        }
+    }
+
+    if (len < MR_IMP_MIN_LEN)
+        score -= MR_IMP_PENALTY;
+
+    return score;
 }
 
 /* ==================== 句柄结构 ==================== */
@@ -1589,7 +1638,7 @@ airy_err_t airy_mr_write_raw(
         meta.last_access  = meta.created_ns;
         meta.timestamp    = meta.created_ns;
         meta.access_count = 0;
-        meta.importance   = 1.0;
+        meta.importance   = mr_imp_score(metadata, len);
         airy_mr_raw_metadata_db_upsert(handle->meta_db, &meta);
         AIRY_FREE(meta.record_id);
         AIRY_FREE(meta.content_type);

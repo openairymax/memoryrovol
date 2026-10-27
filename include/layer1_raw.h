@@ -122,6 +122,14 @@ extern "C"
         uint64_t timestamp;
     } airy_mr_raw_metadata_t;
 
+    /**
+     * @brief importance 参考基准
+     *
+     * 写入路径按内容生成的 importance 落在 (0, 1)；取值等于基准时遗忘
+     * 衰减保持原状，高于基准的记忆获得保护，低于基准不加速遗忘。
+     */
+    #define AIRY_MR_IMP_BASE 0.60
+
     typedef struct airy_mr_raw_metadata_db airy_mr_raw_metadata_db_t;
 
     airy_err_t airy_mr_raw_metadata_db_open(const char *path, airy_mr_raw_metadata_db_t **out_db);

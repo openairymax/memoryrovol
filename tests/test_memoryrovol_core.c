@@ -10,8 +10,10 @@
 
 #include "memory_compat.h"
 #include "memoryrovol.h"
+#include "memoryrovol_internal.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -398,6 +400,51 @@ int test_mr_full_lifecycle(void)
     return 0;
 }
 
+/**
+ * T13: 写入路径 importance 打分（非恒 1.0，且分布非退化）
+ *
+ * 语义标签决定分值：evaluation 0.90、默认 0.60、heartbeat 0.30；
+ * 内容短于 32 字节再扣 0.10。分值必须真实落盘到元数据库。
+ */
+int test_mr_importance_score(void)
+{
+    airy_mr_handle_t *handle = airy_mr_create();
+    TEST_ASSERT(handle != NULL && handle->meta_db != NULL, "create handle with metadata db");
+
+    const char *metas[] = {"{\"type\":\"evaluation\"}",
+                           "{\"kind\":\"note\"}",
+                           "{\"type\":\"heartbeat\"}",
+                           "{\"kind\":\"short\"}"};
+    const char *bodies[] = {"Evaluation recorded the latency budget decision for the gateway.",
+                            "A neutral note long enough to exceed the minimum length rule.",
+                            "Heartbeat emitted by the runtime supervisor while workers idle.",
+                            "tiny"};
+    double      expect[] = {0.90, 0.60, 0.30, 0.50};
+    char       *ids[4]   = {NULL, NULL, NULL, NULL};
+
+    for (size_t i = 0; i < 4; i++)
+    {
+        airy_err_t err = airy_mr_write_raw(handle, bodies[i], strlen(bodies[i]), metas[i], &ids[i]);
+        TEST_ASSERT(err == AIRY_SUCCESS && ids[i] != NULL, "write_raw should succeed");
+
+        airy_mr_raw_metadata_t *meta = NULL;
+        err = airy_mr_raw_metadata_db_query(handle->meta_db, ids[i], &meta);
+        TEST_ASSERT(err == AIRY_SUCCESS && meta != NULL, "metadata should be queryable");
+        TEST_ASSERT(meta->importance > 0.0 && meta->importance < 1.0, "importance should be within (0,1)");
+        TEST_ASSERT(fabs(meta->importance - expect[i]) < 1e-6, "importance should match semantic rule");
+        airy_mr_raw_metadata_free(meta);
+    }
+
+    TEST_ASSERT(expect[0] != expect[1] && expect[1] != expect[2], "importance distribution should not degenerate");
+
+    for (size_t i = 0; i < 4; i++)
+        free(ids[i]);
+
+    airy_mr_destroy(handle);
+    TEST_PASS("mr_importance_score");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -430,6 +477,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_mr_evolve_invalid);
     RUN_TEST(test_mr_forget);
     RUN_TEST(test_mr_full_lifecycle);
+    RUN_TEST(test_mr_importance_score);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);

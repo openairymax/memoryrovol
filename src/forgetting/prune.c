@@ -155,19 +155,21 @@ static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                                       : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
 
                 double age_sec = (now - last_access) / 1e9;
+                /* importance 参与衰减，与 get_weight 保持同一系数 */
+                double lambda = engine->manager.lambda * mr_decay_scale(meta->importance);
 
                 switch (engine->manager.strategy)
                 {
                 case AIRY_FORGET_EBBINGHAUS:
                 {
                     /* 使用预计算查表 (O12) */
-                    double x = engine->manager.lambda * age_sec;
+                    double x = lambda * age_sec;
                     weight   = (float)exp_table_lookup(x);
                     break;
                 }
                 case AIRY_FORGET_LINEAR:
                 {
-                    double w = 1.0 - engine->manager.lambda * age_sec;
+                    double w = 1.0 - lambda * age_sec;
                     weight   = (float)(w < 0.0 ? 0.0 : w);
                     break;
                 }

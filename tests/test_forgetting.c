@@ -13,6 +13,7 @@
 #include "layer1_raw.h"
 #include "license.h"
 #include "retrieval.h"
+#include "airy_rt.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -321,6 +322,72 @@ int test_fg_energy_weight_consistency(void)
     return 0;
 }
 
+/**
+ * T9: importance 参与衰减（W5）
+ *
+ * 同一时间年龄下，高 importance 记录的遗忘权重更高；importance 不高于
+ * 基准时保持原有衰减速度（只保护、不加速遗忘）。
+ */
+int test_fg_importance_protect(void)
+{
+    airy_mr_l1_t *l1 = create_test_l1();
+    TEST_ASSERT(l1 != NULL, "create L1");
+
+    const char *storage = airy_mr_l1_get_storage_path(l1);
+    TEST_ASSERT(storage != NULL && *storage != '\0', "storage path should be available");
+
+    char db_path[512];
+    snprintf(db_path, sizeof(db_path), "%s/importance.db", storage);
+
+    airy_mr_raw_metadata_db_t *db = NULL;
+    airy_err_t                err = airy_mr_raw_metadata_db_create(db_path, &db);
+    TEST_ASSERT(err == AIRY_SUCCESS && db != NULL, "create metadata db");
+
+    const char *ids[]   = {"imp_high", "imp_base", "imp_low"};
+    double      imps[]  = {0.90, AIRY_MR_IMP_BASE, 0.30};
+    uint64_t    access  = airy_time_monotonic_ns() - 60ULL * 1000000000ULL;
+
+    for (size_t i = 0; i < 3; i++)
+    {
+        airy_mr_raw_metadata_t meta;
+        memset(&meta, 0, sizeof(meta));
+        meta.record_id   = (char *) ids[i];
+        meta.created_ns  = access;
+        meta.modified_ns = access;
+        meta.last_access = access;
+        meta.data_len    = 64;
+        meta.data_size   = 64;
+        meta.importance  = imps[i];
+        TEST_ASSERT(airy_mr_raw_metadata_db_upsert(db, &meta) == AIRY_SUCCESS, "upsert metadata");
+    }
+
+    airy_mr_forgetting_config_t cfg = {.strategy           = AIRY_FORGET_EBBINGHAUS,
+                                       .lambda             = 0.05,
+                                       .threshold          = 0.1,
+                                       .min_access         = 1,
+                                       .check_interval_sec = 300,
+                                       .archive_path       = NULL};
+
+    airy_mr_forgetting_engine_t *engine = NULL;
+    err = airy_mr_forgetting_create(&cfg, l1, NULL, db, &engine);
+    TEST_ASSERT(err == AIRY_SUCCESS && engine != NULL, "create engine with metadata db");
+
+    float w_high = 0.0f, w_base = 0.0f, w_low = 0.0f;
+    TEST_ASSERT(airy_mr_forgetting_get_weight(engine, ids[0], &w_high) == AIRY_SUCCESS, "weight high");
+    TEST_ASSERT(airy_mr_forgetting_get_weight(engine, ids[1], &w_base) == AIRY_SUCCESS, "weight base");
+    TEST_ASSERT(airy_mr_forgetting_get_weight(engine, ids[2], &w_low) == AIRY_SUCCESS, "weight low");
+
+    TEST_ASSERT(w_high > w_base, "high importance should decay slower");
+    TEST_ASSERT(fabsf(w_low - w_base) < 1e-6f, "below-base importance keeps original decay");
+    printf("    (high=%.4f base=%.4f low=%.4f)\n", w_high, w_base, w_low);
+
+    airy_mr_forgetting_destroy(engine);
+    airy_mr_raw_metadata_db_destroy(db);
+    airy_mr_l1_destroy(l1);
+    TEST_PASS("fg_importance_protect");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -349,6 +416,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fg_invalid_params);
     RUN_TEST(test_fg_no_prune_high_threshold);
     RUN_TEST(test_fg_energy_weight_consistency);
+    RUN_TEST(test_fg_importance_protect);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);
