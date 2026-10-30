@@ -205,7 +205,7 @@ TEST(topk_zero_returns_all)
 
 int main(void)
 {
-    printf("STUB-03 test_miner: 模式发现单元测试\n");
+    printf("test_miner: 模式发现单元测试\n");
     printf("====================================\n");
 
     RUN_TEST(basic_two_clusters);

@@ -201,7 +201,7 @@ TEST(large_data_roundtrip)
 
 int main(void)
 {
-    printf("STUB-04 test_persistence: 文件持久化单元测试\n");
+    printf("test_persistence: 文件持久化单元测试\n");
     printf("============================================\n");
 
     RUN_TEST(basic_save_load_roundtrip);
