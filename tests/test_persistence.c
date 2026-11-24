@@ -9,12 +9,17 @@ static int tests_passed = 0;
 static int tests_failed = 0;
 
 #define TEST(name) static void test_##name(void)
+/* 失败必须反映在统计里：旧实现无论断言是否失败都计 passed 并打印 PASS，
+ * 日志评审会误判为全绿（S30-P1-13 假绿灯收窄）。 */
 #define RUN_TEST(name)                                                 \
     do {                                                               \
+        int _failed_before = tests_failed;                             \
         printf("  [PERSIST] %-48s", #name);                            \
         test_##name();                                                 \
-        tests_passed++;                                                \
-        printf("PASS\n");                                              \
+        if (tests_failed == _failed_before) {                          \
+            tests_passed++;                                            \
+            printf("PASS\n");                                          \
+        }                                                              \
     } while (0)
 
 #define ASSERT_EQ(a, b)                                                \
