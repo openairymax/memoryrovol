@@ -11,13 +11,19 @@ static int tests_passed = 0;
 static int tests_failed = 0;
 
 #define TEST(name) static void test_##name(void)
-#define RUN_TEST(name)                                                                                                 \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        printf("  [RET] %-50s", #name);                                                                                \
-        test_##name();                                                                                                 \
-        tests_passed++;                                                                                                \
-        printf("PASS\n");                                                                                              \
+#define RUN_TEST(name)                                                                                              \
+    do                                                                                                              \
+    {                                                                                                               \
+        int _failed_before = tests_failed;                                                                          \
+        printf("  [RET] %-50s", #name);                                                                             \
+        test_##name();                                                                                              \
+        if (tests_failed > _failed_before)                                                                          \
+            printf("FAIL\n");                                                                                      \
+        else                                                                                                        \
+        {                                                                                                           \
+            tests_passed++;                                                                                         \
+            printf("PASS\n");                                                                                      \
+        }                                                                                                           \
     } while (0)
 
 #define ASSERT_EQ(a, b)                                                                                                \
