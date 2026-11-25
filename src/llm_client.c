@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0 */
 /**
  * @file llm_client.c
  * @brief LLM 客户端实现
@@ -142,15 +143,30 @@ airy_err_t airy_llm_service_create(const airy_llm_config_t *config, airy_llm_ser
         AIRY_FREE(service);
         return AIRY_ENOMEM;
     }
+    if (config->system_prompt)
+    {
+        service->config.system_prompt = AIRY_STRDUP(config->system_prompt);
+        if (!service->config.system_prompt)
+        {
+            AIRY_FREE((void *) service->config.base_url);
+            AIRY_FREE((void *) service->config.api_key);
+            AIRY_FREE((void *) service->config.model_name);
+            AIRY_FREE(service);
+            return AIRY_ENOMEM;
+        }
+    }
     service->config.timeout_ms  = config->timeout_ms > 0 ? config->timeout_ms : 30000;
     service->config.temperature = config->temperature > 0 ? config->temperature : 0.7f;
     service->config.max_tokens  = config->max_tokens > 0 ? config->max_tokens : 2048;
+    service->config.top_p       = config->top_p;
 
     /* 初始化 CURL（不支持降级模式，严格遵循SEC-017） */
     CURL *curl = curl_easy_init();
     if (!curl)
     {
         AIRY_LOG_ERROR("CURL initialization failed - LLM service cannot function without HTTP client");
+        if (service->config.system_prompt)
+            AIRY_FREE((void *) service->config.system_prompt);
         AIRY_FREE((void *) service->config.base_url);
         AIRY_FREE((void *) service->config.api_key);
         AIRY_FREE((void *) service->config.model_name);
@@ -286,6 +302,8 @@ void airy_llm_service_destroy(airy_llm_service_t *service)
         AIRY_FREE((void *) service->config.api_key);
     if (service->config.base_url)
         AIRY_FREE((void *) service->config.base_url);
+    if (service->config.system_prompt)
+        AIRY_FREE((void *) service->config.system_prompt);
 
     AIRY_FREE(service);
 }
@@ -344,9 +362,18 @@ airy_err_t airy_llm_service_call(airy_llm_service_t *service, const char *prompt
     cJSON_AddStringToObject(root, "model", service->config.model_name);
     cJSON_AddNumberToObject(root, "temperature", service->config.temperature);
     cJSON_AddNumberToObject(root, "max_tokens", service->config.max_tokens);
+    if (service->config.top_p > 0)
+        cJSON_AddNumberToObject(root, "top_p", service->config.top_p);
 
     /* 构建消息数组 */
     cJSON *messages = cJSON_AddArrayToObject(root, "messages");
+    if (service->config.system_prompt)
+    {
+        cJSON *sys_msg = cJSON_CreateObject();
+        cJSON_AddStringToObject(sys_msg, "role", "system");
+        cJSON_AddStringToObject(sys_msg, "content", service->config.system_prompt);
+        cJSON_AddItemToArray(messages, sys_msg);
+    }
     cJSON *message  = cJSON_CreateObject();
     cJSON_AddStringToObject(message, "role", "user");
     cJSON_AddStringToObject(message, "content", prompt);

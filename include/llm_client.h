@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0 */
 /**
  * @file llm_client.h
  * @brief LLM客户端接口（公共 API — 不透明指针模式）
@@ -22,6 +23,8 @@ typedef struct airy_llm_config
     uint32_t    timeout_ms;
     float       temperature;
     uint32_t    max_tokens;
+    const char *system_prompt; /**< 系统提示词，NULL 表示不下发 */
+    double      top_p;         /**< 核采样阈值，<=0 表示不下发 */
 } airy_llm_config_t;
 
 typedef struct airy_llm_request
