@@ -10,7 +10,6 @@
 
 #include "airy_rt.h"
 
-extern void airy_thread_destroy(void *thread);
 #include "config.h"
 #include "forgetting.h"
 #include "layer1_raw.h"
@@ -138,7 +137,8 @@ struct airy_mr_monitoring
     airy_mr_mutex_t            *lock;
     airy_mr_observability_t    *obs;
     int                         is_running;
-    airy_thread_t           *monitoring_thread;
+    int                         thread_started;
+    airy_thread_t               monitoring_thread;
 };
 typedef struct airy_mr_monitoring airy_mr_monitoring_t;
 
@@ -257,10 +257,6 @@ void airy_mr_monitoring_destroy(airy_mr_monitoring_t *monitoring)
     {
         airy_mr_observability_destroy(monitoring->obs);
     }
-    if (monitoring->monitoring_thread)
-    {
-        airy_thread_destroy(monitoring->monitoring_thread);
-    }
     if (monitoring->metrics)
     {
         monitoring_metrics_destroy(monitoring->metrics);
@@ -278,27 +274,91 @@ void airy_mr_monitoring_destroy(airy_mr_monitoring_t *monitoring)
     AIRY_LOG_INFO("Monitoring manager destroyed");
 }
 
+static void *monitoring_thread_fn(void *arg)
+{
+    airy_mr_monitoring_t *monitoring = (airy_mr_monitoring_t *) arg;
+
+    while (1)
+    {
+        uint64_t interval = monitoring->monitoring_interval_ms;
+        uint64_t slept    = 0;
+
+        if (interval == 0)
+            interval = DEFAULT_MONITORING_INTERVAL_MS;
+
+        /* 分片休眠，便于 stop 快速 join，避免长时间阻塞。 */
+        while (slept < interval)
+        {
+            uint64_t step = (interval - slept) < 100 ? (interval - slept) : 100;
+            airy_sleep_ms((uint32_t) step);
+            slept += step;
+
+            int running;
+            airy_mr_mutex_lock(monitoring->lock);
+            running = monitoring->is_running;
+            airy_mr_mutex_unlock(monitoring->lock);
+            if (!running)
+                return NULL;
+        }
+
+        airy_mr_mutex_lock(monitoring->lock);
+        monitoring->last_health_check_ns = get_timestamp_ns();
+        double score = calculate_health_score(monitoring);
+        monitoring->health_status    = score < 0.5   ? HEALTH_STATUS_CRITICAL
+                                       : score < 0.8 ? HEALTH_STATUS_DEGRADED
+                                                     : HEALTH_STATUS_HEALTHY;
+        airy_mr_mutex_unlock(monitoring->lock);
+    }
+
+    return NULL;
+}
+
 airy_err_t airy_mr_monitoring_start(airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
         return AIRY_EINVAL;
 
     airy_mr_mutex_lock(monitoring->lock);
-    monitoring->is_running = 1;
+    if (monitoring->is_running && monitoring->thread_started)
+    {
+        airy_mr_mutex_unlock(monitoring->lock);
+        return AIRY_SUCCESS;
+    }
+    monitoring->is_running    = 1;
+    monitoring->thread_started = 1;
     airy_mr_mutex_unlock(monitoring->lock);
+
+    if (airy_thread_create(&monitoring->monitoring_thread, monitoring_thread_fn, monitoring) != 0)
+    {
+        airy_mr_mutex_lock(monitoring->lock);
+        monitoring->is_running     = 0;
+        monitoring->thread_started = 0;
+        airy_mr_mutex_unlock(monitoring->lock);
+        AIRY_LOG_ERROR("Monitoring thread create failed");
+        return AIRY_ENOMEM;
+    }
 
     AIRY_LOG_INFO("Monitoring started");
     return AIRY_SUCCESS;
 }
 
-airy_err_t airy_mr_monitoring_stop(airy_mr_monitoring_t *monitoring)
+static airy_err_t airy_mr_monitoring_stop(airy_mr_monitoring_t *monitoring)
 {
     if (!monitoring)
         return AIRY_EINVAL;
 
     airy_mr_mutex_lock(monitoring->lock);
+    int started = monitoring->thread_started;
     monitoring->is_running = 0;
     airy_mr_mutex_unlock(monitoring->lock);
+
+    if (started)
+    {
+        airy_thread_join(monitoring->monitoring_thread, NULL);
+        airy_mr_mutex_lock(monitoring->lock);
+        monitoring->thread_started = 0;
+        airy_mr_mutex_unlock(monitoring->lock);
+    }
 
     AIRY_LOG_INFO("Monitoring stopped");
     return AIRY_SUCCESS;
