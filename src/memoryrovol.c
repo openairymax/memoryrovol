@@ -173,6 +173,15 @@ static double mr_imp_score(const char *meta, size_t len)
 /**
  * @brief MemoryRovol 系统句柄结构
  */
+/* O-79：监控子系统此前只在 monitoring.c 内自闭环（create/start 全仓零
+ * 调用，巡检线程从未运行）。此处前向声明并接入句柄生命周期，健康巡检
+ * 随记忆系统启停。 */
+struct airy_mr_monitoring;
+airy_err_t airy_mr_monitoring_create(const char *monitoring_id,
+                                     struct airy_mr_monitoring **out_monitoring);
+airy_err_t airy_mr_monitoring_start(struct airy_mr_monitoring *monitoring);
+void airy_mr_monitoring_destroy(struct airy_mr_monitoring *monitoring);
+
 struct airy_mr_handle
 {
     airy_mr_l1_t     *l1_raw;     /**< L1 原始卷 */
@@ -193,6 +202,7 @@ struct airy_mr_handle
     void *forgetting;
 #endif
     airy_mr_raw_metadata_db_t *meta_db;     /**< 元数据数据库 */
+    struct airy_mr_monitoring *monitoring;  /**< 健康巡检（O-79，线程运行中） */
     int                        initialized; /**< 初始化标志 */
 };
 
@@ -538,6 +548,19 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
         }
     }
 
+    /* O-79：启动健康巡检线程（此前只有标志位、无线程）。失败不阻断
+     * 记忆主功能，但必须显式告警，且句柄回落为无监控态。 */
+    if (airy_mr_monitoring_create("memoryrovol", &handle->monitoring) == AIRY_SUCCESS &&
+        airy_mr_monitoring_start(handle->monitoring) == AIRY_SUCCESS) {
+        AIRY_LOG_INFO("memoryrovol health patrol started");
+    } else {
+        AIRY_LOG_WARN("monitoring subsystem unavailable — health patrol disabled");
+        if (handle->monitoring) {
+            airy_mr_monitoring_destroy(handle->monitoring);
+            handle->monitoring = NULL;
+        }
+    }
+
     handle->initialized = 1;
 
     *out_handle = handle;
@@ -718,6 +741,18 @@ airy_mr_handle_t *airy_mr_create(void)
     }
 #endif
 
+    /* O-79：轻量句柄同样启动健康巡检（与 airy_mr_init 同口径） */
+    if (airy_mr_monitoring_create("memoryrovol", &handle->monitoring) == AIRY_SUCCESS &&
+        airy_mr_monitoring_start(handle->monitoring) == AIRY_SUCCESS) {
+        AIRY_LOG_INFO("memoryrovol health patrol started");
+    } else {
+        AIRY_LOG_WARN("monitoring subsystem unavailable — health patrol disabled");
+        if (handle->monitoring) {
+            airy_mr_monitoring_destroy(handle->monitoring);
+            handle->monitoring = NULL;
+        }
+    }
+
     handle->initialized = 1;
 
     return handle;
@@ -728,6 +763,13 @@ void airy_mr_destroy(airy_mr_handle_t *handle)
     if (!handle)
     {
         return;
+    }
+
+    /* O-79：先停巡检线程（join），再拆下层结构，避免线程访问已释放层 */
+    if (handle->monitoring)
+    {
+        airy_mr_monitoring_destroy(handle->monitoring);
+        handle->monitoring = NULL;
     }
 
     if (handle->meta_db)
