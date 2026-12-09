@@ -2024,9 +2024,11 @@ airy_err_t airy_mr_get_rules(airy_mr_handle_t *handle,
     *out_count = count;
     return AIRY_SUCCESS;
 #else
+    /* OSS 版不包含 L4 规则引擎：没有规则可返回，也不能以空集冒充成功。 */
+    AIRY_LOG_WARN("airy_mr_get_rules: L4 rule engine not available in OSS build");
     *out_rules = NULL;
     *out_count = 0;
-    return AIRY_SUCCESS;
+    return AIRY_ENOTSUP;
 #endif
 }
 
