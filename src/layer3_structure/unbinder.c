@@ -160,11 +160,10 @@ airy_err_t airy_mr_unbinder_unbind(airy_mr_unbinder_t *unbinder,
     int               use_complex = binder->use_complex;
     int               Q           = binder->q_repetitions > 0 ? binder->q_repetitions : 1;
 
-    // 目前只支持已知一个向量的情况
-    if (known_count != 1)
-        return AIRY_ENOTSUP;
-
     float **results = NULL;
+    float *unknown  = NULL;
+    float *scratch  = NULL;
+
     SAFE_MALLOC_ARRAY(results, 1, sizeof(float *));
     if (!results)
     {
@@ -172,47 +171,74 @@ airy_err_t airy_mr_unbinder_unbind(airy_mr_unbinder_t *unbinder,
         return AIRY_ENOMEM;
     }
 
-    float *unknown = NULL;
     SAFE_MALLOC_ARRAY(unknown, dim, sizeof(float));
     if (!unknown) {
         AIRY_LOG_ERROR("airy_mr_unbinder_unbind: failed to allocate unknown vector (dim=%zu)", dim);
         AIRY_FREE(results);
         return AIRY_ENOMEM;
     }
+    /* 多已知向量：依次从上一个结果中消去，双缓冲交替承接。 */
+    if (known_count > 1) {
+        SAFE_MALLOC_ARRAY(scratch, dim, sizeof(float));
+        if (!scratch) {
+            AIRY_FREE(unknown);
+            AIRY_FREE(results);
+            return AIRY_ENOMEM;
+        }
+    }
+
+    airy_err_t rc = AIRY_SUCCESS;
+    const float *cur = bound_vector;
+    float *bufs[2] = { unknown, scratch };
 
     airy_mr_mutex_lock(unbinder->lock);
-
-    if (use_complex)
+    for (size_t k = 0; k < known_count; k++)
     {
-        unbind_complex_op(bound_vector, known_vectors[0], unknown, dim);
-    }
-    else
-    {
-        if (Q == 1 && binder->bind_matrices)
+        float *next = bufs[k % 2];
+        if (use_complex)
+        {
+            unbind_complex_op(cur, known_vectors[k], next, dim);
+        }
+        else if (Q == 1 && binder->bind_matrices)
         {
             float *g_output = (float *) airy_mr_malloc_array(dim, sizeof(float));
             if (!g_output)
             {
-                AIRY_MEMSET(unknown, 0, dim * sizeof(float));
+                rc = AIRY_ENOMEM;
+                break;
             }
-            else
-            {
-                AIRY_MEMSET(g_output, 0, dim * sizeof(float));
-                binder->bind_matrices(binder, known_vectors[0], g_output);
-                unbind_real_q1(bound_vector, g_output, unknown, dim, NULL);
-                AIRY_FREE(g_output);
-            }
+            AIRY_MEMSET(g_output, 0, dim * sizeof(float));
+            binder->bind_matrices(binder, known_vectors[k], g_output);
+            unbind_real_q1(cur, g_output, next, dim, NULL);
+            AIRY_FREE(g_output);
+        }
+        else if (Q == 1)
+        {
+            /* 默认绑定路径：逐元素除法，不再以零向量冒充结果。 */
+            unbind_real_q1(cur, known_vectors[k], next, dim, NULL);
         }
         else
         {
-            AIRY_MEMSET(unknown, 0, dim * sizeof(float));
+            /* Q>1 且无矩阵钩子：无对应的解绑算子，显式不支持。 */
+            rc = AIRY_ENOTSUP;
+            break;
         }
+        cur = next;
     }
-
     airy_mr_mutex_unlock(unbinder->lock);
 
-    results[0]   = unknown;
+    if (rc != AIRY_SUCCESS)
+    {
+        AIRY_FREE(scratch);
+        AIRY_FREE(unknown);
+        AIRY_FREE(results);
+        return rc;
+    }
+
+    results[0]   = (float *) cur;
     *out_vectors = results;
     *out_count   = 1;
+    /* 释放结果未占用的另一个缓冲（known_count 为偶数时结果在 scratch）。 */
+    AIRY_FREE(cur == unknown ? scratch : unknown);
     return AIRY_SUCCESS;
 }
