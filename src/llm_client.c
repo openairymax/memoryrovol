@@ -1136,6 +1136,10 @@ airy_err_t airy_llm_dual_think(airy_llm_service_t             *service,
     {
         const struct airy_mr_dual_think_config_fallback *cfg =
             (const struct airy_mr_dual_think_config_fallback *) config;
+        /* OSS/无 coreloopthree 构建只有单轮降级路径：修正轮数、接受阈值、
+         * 温度等参数无法生效，明确告警而不是静默丢弃。 */
+        AIRY_LOG_WARN("airy_llm_dual_think: single-pass fallback build; "
+                      "max_corrections/acceptance_threshold/temperature ignored");
         if (cfg->system_prompt)
         {
             size_t plen = strlen(cfg->system_prompt) + strlen(user_prompt) + 16;
