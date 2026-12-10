@@ -44,9 +44,8 @@ jobs:
       # commons/atoms/daemons 三个子模块（仅头文件与平台源，浅克隆）。
       - name: Checkout AgentRT platform tree
         run: |
-          git clone --depth 1 \
-            --recurse-submodules=commons,atoms,daemons --shallow-submodules \
-            https://github.com/openairymax/agentrt.git agent-workload/agentrt
+          git clone --depth 1 https://github.com/openairymax/agentrt.git agent-workload/agentrt
+          git -C agent-workload/agentrt submodule update --init --depth 1 -- commons atoms daemons
 
       - name: Configure (cmake)
         run: |
