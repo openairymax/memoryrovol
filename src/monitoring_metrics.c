@@ -9,11 +9,85 @@
 #include "airy_rt.h"
 #include "memory_compat.h"
 
-extern void json_escape_string(const char *src, char *dst, size_t dst_size);
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* 有界 JSON 转义（RFC 8259）：引号、反斜杠与 0x00-0x1F 控制字符必须转义。
+ * 目标缓冲固定长度，超出即截断——导出侧只求不产生非法 JSON，不求全量。
+ * 历史上此处声明了一个不存在的 extern json_escape_string（树内唯一同名
+ * 实现是另一种签名），独立链接因此必然留下未定义符号。 */
+static void esc_json(const char *src, char *dst, size_t dst_size)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t            w     = 0;
+
+    if (!dst || dst_size == 0)
+        return;
+    for (size_t r = 0; src && src[r] != '\0' && w + 1 < dst_size; r++)
+    {
+        unsigned char c    = (unsigned char) src[r];
+        const char   *esc  = NULL;
+        char          uni[7];
+        size_t        need = 0;
+
+        switch (c)
+        {
+        case '"':
+            esc  = "\\\"";
+            need = 2;
+            break;
+        case '\\':
+            esc  = "\\\\";
+            need = 2;
+            break;
+        case '\b':
+            esc  = "\\b";
+            need = 2;
+            break;
+        case '\f':
+            esc  = "\\f";
+            need = 2;
+            break;
+        case '\n':
+            esc  = "\\n";
+            need = 2;
+            break;
+        case '\r':
+            esc  = "\\r";
+            need = 2;
+            break;
+        case '\t':
+            esc  = "\\t";
+            need = 2;
+            break;
+        default:
+            if (c < 0x20)
+            {
+                uni[0] = '\\';
+                uni[1] = 'u';
+                uni[2] = '0';
+                uni[3] = '0';
+                uni[4] = hex[c >> 4];
+                uni[5] = hex[c & 0x0F];
+                uni[6] = '\0';
+                esc    = uni;
+                need   = 6;
+            }
+            break;
+        }
+        if (!esc)
+        {
+            dst[w++] = (char) c;
+            continue;
+        }
+        if (w + need >= dst_size)
+            break;
+        memcpy(dst + w, esc, need);
+        w += need;
+    }
+    dst[w] = '\0';
+}
 
 #define MAX_METRICS 256
 #define MAX_NAME_LEN 128
@@ -212,9 +286,9 @@ airy_err_t monitoring_export_metrics_json(metrics_collector_t *collector, char *
         char esc_name[MAX_NAME_LEN * 2];
         char esc_desc[MAX_DESC_LEN * 2];
         char esc_unit[MAX_UNIT_LEN * 2];
-        json_escape_string(e->name, esc_name, sizeof(esc_name));
-        json_escape_string(e->description, esc_desc, sizeof(esc_desc));
-        json_escape_string(e->unit, esc_unit, sizeof(esc_unit));
+        esc_json(e->name, esc_name, sizeof(esc_name));
+        esc_json(e->description, esc_desc, sizeof(esc_desc));
+        esc_json(e->unit, esc_unit, sizeof(esc_unit));
         written = snprintf(
             buf + pos,
             buf_size - pos,
