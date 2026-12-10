@@ -135,14 +135,18 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     #（IRON-8：OSS 库需可被 TUI 独立二进制直接链接）。
     set(_PLATFORM_SRC_BASE "${AGENTRT_INCLUDE_DIR}")
     # memory_core.c 是 memory_alloc/calloc/realloc/free 与 memory_init 的
-    # 唯一实现（lru_cache 等 L1 组件直接调用这套入口）；clock.c 提供
-    # airy_time_ns/ms，L1 存储的等待预算与 L2 的时间戳都取自它。两者都
-    # 属于平台底座，独立构建必须一并编译——缺任一，静态库能出但任何可
-    # 执行目标都会在链接期留下未定义符号。
+    # 唯一实现（lru_cache 等 L1 组件直接调用这套入口）；memory_debug_core.c
+    # 提供 free_debug_node 与泄漏检查，memory_core.c 的调试链表直接依赖它；
+    # clock.c 提供 airy_time_ns/ms，platform_time.c 提供 airy_time_wall_ms，
+    # L1 存储的等待预算与调试时间戳都取自这两处。四者都属于平台底座，
+    # 独立构建必须一并编译——缺任一，静态库能出但任何可执行目标都会在
+    # 链接期留下未定义符号。
     set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_sync.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_time.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_debug_core.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         ${AGENTRT_ATOMS_DIR}/corekern/src/time/clock.c
@@ -154,6 +158,7 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
         # 毒化面下必须由实现方显式豁免，否则循环依赖。
         set_source_files_properties(
             ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
+            ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_debug_core.c
             ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
             ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
@@ -162,9 +167,11 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     # 对平台源文件放宽编译警告（第三方代码）
     set_source_files_properties(
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_debug_core.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
+        ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_time.c
         PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -Wno-unused-variable"
     )
 endif()
