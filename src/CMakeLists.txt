@@ -134,16 +134,26 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     # 独立构建（OSS/预编译）必须包含，否则库内同步原语符号未定义
     #（IRON-8：OSS 库需可被 TUI 独立二进制直接链接）。
     set(_PLATFORM_SRC_BASE "${AGENTRT_INCLUDE_DIR}")
+    # memory_core.c 是 memory_alloc/calloc/realloc/free 与 memory_init 的
+    # 唯一实现（lru_cache 等 L1 组件直接调用这套入口）；clock.c 提供
+    # airy_time_ns/ms，L1 存储的等待预算与 L2 的时间戳都取自它。两者都
+    # 属于平台底座，独立构建必须一并编译——缺任一，静态库能出但任何可
+    # 执行目标都会在链接期留下未定义符号。
     set(AGENTRT_PLATFORM_SOURCES
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform_sync.c
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
+        ${AGENTRT_ATOMS_DIR}/corekern/src/time/clock.c
         logging_stub.c
     )
     target_sources(agentrt_memoryrovol PRIVATE ${AGENTRT_PLATFORM_SOURCES})
     if(AIRY_COMPLIANCE_STRICT)
+        # memory_core.c 以 libc malloc/free 为底座实现 AIRY_MALLOC/AIRY_FREE，
+        # 毒化面下必须由实现方显式豁免，否则循环依赖。
         set_source_files_properties(
+            ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
             ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
             ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
             PROPERTIES COMPILE_DEFINITIONS "AIRY_COMPLIANCE_IMPL"
@@ -151,6 +161,7 @@ if(NOT TARGET agentrt_atoms AND NOT MEMORYROVOL_EMBEDDED)
     endif()
     # 对平台源文件放宽编译警告（第三方代码）
     set_source_files_properties(
+        ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_core.c
         ${_PLATFORM_SRC_BASE}/commons/utils/memory/memory_stats_reporter.c
         ${_PLATFORM_SRC_BASE}/commons/utils/compat/compat.c
         ${_PLATFORM_SRC_BASE}/commons/platform/src/platform.c
