@@ -37,10 +37,22 @@ jobs:
             echo "[NO] LICENSE missing" && exit 1
           fi
 
+      # 独立仓构建必须能找到 AgentRT 平台布局：顶层 CMakeLists.txt 需要
+      # ../../agentrt-stubs/agentrt/ 或 ../../agentrt/commons/，否则 configure
+      # 直接失败。历史 CI 从未提供该布局，导致 L3/L4 从未在流水线被编译测试。
+      # 这里按 agent-workload/agentrt 的兄弟目录布局拉取 AgentRT 主干及
+      # commons/atoms/daemons 三个子模块（仅头文件与平台源，浅克隆）。
+      - name: Checkout AgentRT platform tree
+        run: |
+          git clone --depth 1 \
+            --recurse-submodules=commons,atoms,daemons --shallow-submodules \
+            https://github.com/openairymax/agentrt.git agent-workload/agentrt
+
       - name: Configure (cmake)
         run: |
           # 真实构建并运行 MemoryRovol 单元测试（ctest），任何失败都会使 job 失败。
-          cmake -S . -B build -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release \
+            -DAGENTRT_ROOT="$PWD/agent-workload"
 
       - name: Build
         run: |
