@@ -44,8 +44,10 @@ jobs:
       # commons/atoms/daemons 三个子模块（仅头文件与平台源，浅克隆）。
       - name: Checkout AgentRT platform tree
         run: |
+          # 仅 commons（平台源与头）与 daemons（common 头）是公开子模块；
+          # atoms 为私有仓，且 MemoryRovol 不包含其头，故不拉取。
           git clone --depth 1 https://github.com/openairymax/agentrt.git agent-workload/agentrt
-          git -C agent-workload/agentrt submodule update --init --depth 1 -- commons atoms daemons
+          git -C agent-workload/agentrt submodule update --init --depth 1 -- commons daemons
 
       - name: Configure (cmake)
         run: |
