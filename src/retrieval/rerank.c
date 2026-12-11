@@ -50,8 +50,6 @@ typedef struct
 {
     char  *id;
     double rrf_score;
-    float  best_original_score;
-    int    seen;
 } rrf_entry_t;
 
 static int cmp_score_desc(const void *a, const void *b)
@@ -186,7 +184,17 @@ airy_err_t airy_mr_reranker_rerank(airy_mr_reranker_t         *reranker,
 
     airy_mr_mutex_lock(reranker->lock);
 
-    if (reranker->use_llm && reranker->llm)
+    float max_score = 0.0f;
+    for (size_t i = 0; i < count; i++)
+    {
+        if (results[i].score > max_score)
+            max_score = results[i].score;
+    }
+
+    /* 原始分（BM25/余弦等）无界，relevance 在 [0,1]；直接按 0.4/0.6 相加
+     * 是异量纲加权。先按批内最大值归一再融合，最后还原到原始量纲，既保持
+     * 与未参与 LLM 打分的条目可比较，也不改变对外分值的尺度。 */
+    if (reranker->use_llm && reranker->llm && max_score > 0.0f)
     {
         size_t llm_count = (count > 10) ? 10 : count;
 
@@ -211,7 +219,8 @@ airy_err_t airy_mr_reranker_rerank(airy_mr_reranker_t         *reranker,
                     float relevance = (float) atof(response);
                     if (relevance > 0.0f && relevance <= 1.0f)
                     {
-                        results[i].score = results[i].score * 0.4f + relevance * 0.6f;
+                        float base = results[i].score / max_score;
+                        results[i].score = (base * 0.4f + relevance * 0.6f) * max_score;
                     }
                     AIRY_FREE(response);
                 }
@@ -307,21 +316,14 @@ airy_err_t airy_mr_reranker_rrf(airy_mr_reranker_t          *reranker,
             {
                 if (unique_count >= total_entries)
                     break;
-                found                      = &entries[unique_count];
-                found->id                  = AIRY_STRDUP(rid);
-                found->rrf_score           = 0.0;
-                found->best_original_score = 0.0f;
-                found->seen                = 0;
-                ht_indices[probe]          = unique_count;
+                found             = &entries[unique_count];
+                found->id         = AIRY_STRDUP(rid);
+                found->rrf_score  = 0.0;
+                ht_indices[probe] = unique_count;
                 unique_count++;
             }
 
             found->rrf_score += 1.0 / (double) (k + r + 1);
-            if (result_lists[l][r].score > found->best_original_score)
-            {
-                found->best_original_score = result_lists[l][r].score;
-            }
-            found->seen++;
         }
     }
 
