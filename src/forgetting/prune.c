@@ -154,7 +154,7 @@ static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                 uint64_t last_access = meta->last_access > 0 ? meta->last_access
                                       : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
 
-                double age_sec = (now - last_access) / 1e9;
+                double age_sec = mr_age_sec(last_access, now);
                 /* importance 参与衰减，与 get_weight 保持同一系数 */
                 double lambda = engine->manager.lambda * mr_decay_scale(meta->importance);
 

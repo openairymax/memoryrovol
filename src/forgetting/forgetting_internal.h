@@ -29,4 +29,8 @@ double exp_table_lookup(double x);
 /* importance 对衰减速度的缩放系数，供 decay.c / prune.c 共享 */
 double mr_decay_scale(double importance);
 
+/* 记忆年龄（秒）。时间戳来自单调钟且会跨重启落盘，恢复后可能大于当前
+ * now；此处按"刚访问"处理，避免无符号相减下溢把最新记忆判成最旧。 */
+double mr_age_sec(uint64_t last_access, uint64_t now);
+
 #endif

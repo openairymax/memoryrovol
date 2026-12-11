@@ -228,9 +228,16 @@ void airy_mr_forgetting_destroy(airy_mr_forgetting_engine_t *engine)
  * 通过线性插值查表，避免每次调用 libm exp() 的开销。
  * 对于高频调用的遗忘权重计算场景，可显著降低 CPU 占用。
  */
+double mr_age_sec(uint64_t last_access, uint64_t now)
+{
+    if (last_access == 0 || last_access > now)
+        return 0.0;
+    return (double) (now - last_access) / 1e9;
+}
+
 static double ebbinghaus_weight(double lambda, uint64_t last_access, uint64_t now)
 {
-    double age_sec = (now - last_access) / 1e9; /* 纳秒转秒 */
+    double age_sec = mr_age_sec(last_access, now); /* 纳秒转秒，防下溢 */
     return exp_table_lookup(lambda * age_sec);
 }
 
@@ -395,7 +402,7 @@ airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
                 break;
             case AIRY_FORGET_LINEAR:
             {
-                double age_sec = (now - last_access) / 1e9;
+                double age_sec = mr_age_sec(last_access, now);
                 weight         = 1.0 - effective_lambda * age_sec;
                 if (weight < 0)
                     weight = 0.0;

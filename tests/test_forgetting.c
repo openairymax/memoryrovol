@@ -192,6 +192,21 @@ int test_fg_get_weight(void)
 }
 
 /**
+ * T4b: 单调钟时间戳跨重启后的年龄计算不得下溢
+ */
+int test_fg_age_underflow(void)
+{
+    extern double mr_age_sec(uint64_t last_access, uint64_t now);
+
+    TEST_ASSERT(mr_age_sec(2000ULL, 1000ULL) == 0.0, "future stamp must clamp to zero age");
+    TEST_ASSERT(mr_age_sec(0ULL, 1000ULL) == 0.0, "unset stamp must clamp to zero age");
+    TEST_ASSERT(fabs(mr_age_sec(1000ULL, 3000001000ULL) - 3.0) < 1e-9, "normal age in seconds");
+
+    TEST_PASS("fg_age_underflow");
+    return 0;
+}
+
+/**
  * T5: 不同遗忘策略
  */
 int test_fg_strategies(void)
@@ -412,6 +427,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fg_create_default);
     RUN_TEST(test_fg_prune);
     RUN_TEST(test_fg_get_weight);
+    RUN_TEST(test_fg_age_underflow);
     RUN_TEST(test_fg_strategies);
     RUN_TEST(test_fg_invalid_params);
     RUN_TEST(test_fg_no_prune_high_threshold);
