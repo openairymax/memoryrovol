@@ -377,7 +377,9 @@ airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
     if (!engine || !record_id || !out_weight)
         return AIRY_EINVAL;
 
-    uint64_t now    = airy_time_monotonic_ns();
+    /* 与写入端同一时间域：元数据时间戳持久化为墙钟，年龄须按墙钟计。
+     * 墙钟回拨时 mr_age_sec 归零（视为刚访问），不会误裁剪。 */
+    uint64_t now    = airy_time_current_ns();
     double   weight = 1.0;
 
     float effective_lambda = engine->manager.lambda;
@@ -394,6 +396,8 @@ airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
              * 而非元数据修改频率。 */
             uint64_t last_access = meta->last_access > 0 ? meta->last_access
                                   : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
+            if (!mr_stamp_ok(last_access))
+                last_access = now; /* 旧版单调钟时间戳：年龄未知，按刚访问保留 */
 
             /* importance 参与衰减：重要记忆的 lambda 更小，存活更久 */
             effective_lambda = (float) (engine->manager.lambda * mr_decay_scale(meta->importance));

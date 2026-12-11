@@ -1675,7 +1675,9 @@ airy_err_t airy_mr_write_raw(
         meta.data_len     = len;
         meta.data_size    = len;
         meta.content_type = AIRY_STRDUP(metadata);
-        meta.created_ns   = airy_time_ns();
+        /* 持久化时间戳必须是墙钟：单调钟以本次开机为原点，跨重启后
+         * 旧值会大于新读数，遗忘引擎据此判定"未来访问"而永不过期。 */
+        meta.created_ns   = airy_time_current_ns();
         meta.modified_ns  = meta.created_ns;
         meta.last_access  = meta.created_ns;
         meta.timestamp    = meta.created_ns;
@@ -1965,7 +1967,7 @@ airy_err_t airy_mr_mount(airy_mr_handle_t *handle, const char *record_id, const 
                 AIRY_FREE(existing->source);
             existing->source = AIRY_STRDUP(context);
             existing->access_count++;
-            existing->last_access = airy_time_ns();
+            existing->last_access = airy_time_current_ns();
             airy_mr_raw_metadata_db_upsert(handle->meta_db, existing);
             airy_mr_raw_metadata_free(existing);
         }

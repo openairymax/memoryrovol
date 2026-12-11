@@ -138,7 +138,8 @@ static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                                               size_t                      count,
                                               float                      *out_weights)
 {
-    uint64_t now = airy_time_monotonic_ns();
+    /* 与 get_weight 同一时间域：持久化时间戳为墙钟 */
+    uint64_t now = airy_time_current_ns();
 
     for (size_t i = 0; i < count; i++)
     {
@@ -153,6 +154,8 @@ static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                 /* === S22: 使用 last_access 作为最后访问时间 === */
                 uint64_t last_access = meta->last_access > 0 ? meta->last_access
                                       : (meta->modified_ns > 0 ? meta->modified_ns : meta->created_ns);
+                if (!mr_stamp_ok(last_access))
+                    last_access = now; /* 旧版单调钟时间戳：年龄未知，按刚访问保留 */
 
                 double age_sec = mr_age_sec(last_access, now);
                 /* importance 参与衰减，与 get_weight 保持同一系数 */

@@ -392,7 +392,9 @@ int test_fg_importance_protect(void)
 
     const char *ids[]   = {"imp_high", "imp_base", "imp_low"};
     double      imps[]  = {0.90, AIRY_MR_IMP_BASE, 0.30};
-    uint64_t    access  = airy_time_monotonic_ns() - 60ULL * 1000000000ULL;
+    /* 与生产写入端一致：持久化时间戳取墙钟，年龄也按墙钟计。
+     * 单调钟在开机不足 60s 的宿主上会无符号下溢成"未来"时间戳。 */
+    uint64_t    access  = airy_time_current_ns() - 60ULL * 1000000000ULL;
 
     for (size_t i = 0; i < 3; i++)
     {
@@ -435,6 +437,72 @@ int test_fg_importance_protect(void)
     return 0;
 }
 
+/**
+ * T10: 旧版单调钟时间戳（低于墙钟下限）按"年龄未知"保留
+ *
+ * 旧版把单调钟纳秒落盘；升级后按墙钟求年龄会把它们判成数十年前并一次性
+ * 裁剪。此处断言这类记录权重为 1（保留），而同期真实墙钟老记录照常衰减。
+ */
+int test_fg_legacy_stamp(void)
+{
+    airy_mr_l1_t *l1 = create_test_l1();
+    TEST_ASSERT(l1 != NULL, "create L1");
+
+    const char *storage = airy_mr_l1_get_storage_path(l1);
+    TEST_ASSERT(storage != NULL && *storage != '\0', "storage path should be available");
+
+    char db_path[512];
+    snprintf(db_path, sizeof(db_path), "%s/legacy.db", storage);
+
+    airy_mr_raw_metadata_db_t *db = NULL;
+    airy_err_t                err = airy_mr_raw_metadata_db_create(db_path, &db);
+    TEST_ASSERT(err == AIRY_SUCCESS && db != NULL, "create metadata db");
+
+    uint64_t now     = airy_time_current_ns();
+    const char *legacy = "stamp_legacy";
+    const char *fresh  = "stamp_fresh";
+
+    airy_mr_raw_metadata_t meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.record_id   = (char *) legacy;
+    meta.created_ns  = meta.modified_ns = meta.last_access = 1234567890ULL;
+    meta.data_len    = 32;
+    meta.data_size   = 32;
+    meta.importance  = AIRY_MR_IMP_BASE;
+    TEST_ASSERT(airy_mr_raw_metadata_db_upsert(db, &meta) == AIRY_SUCCESS, "upsert legacy stamp");
+
+    memset(&meta, 0, sizeof(meta));
+    meta.record_id   = (char *) fresh;
+    meta.created_ns  = meta.modified_ns = meta.last_access = now - 120ULL * 1000000000ULL;
+    meta.data_len    = 32;
+    meta.data_size   = 32;
+    meta.importance  = AIRY_MR_IMP_BASE;
+    TEST_ASSERT(airy_mr_raw_metadata_db_upsert(db, &meta) == AIRY_SUCCESS, "upsert wall stamp");
+
+    airy_mr_forgetting_config_t cfg = {.strategy           = AIRY_FORGET_EBBINGHAUS,
+                                       .lambda             = 0.05,
+                                       .threshold          = 0.1,
+                                       .min_access         = 1,
+                                       .check_interval_sec = 300,
+                                       .archive_path       = NULL};
+
+    airy_mr_forgetting_engine_t *engine = NULL;
+    err = airy_mr_forgetting_create(&cfg, l1, NULL, db, &engine);
+    TEST_ASSERT(err == AIRY_SUCCESS && engine != NULL, "create engine with metadata db");
+
+    float w_legacy = 0.0f, w_fresh = 0.0f;
+    TEST_ASSERT(airy_mr_forgetting_get_weight(engine, legacy, &w_legacy) == AIRY_SUCCESS, "legacy weight");
+    TEST_ASSERT(airy_mr_forgetting_get_weight(engine, fresh, &w_fresh) == AIRY_SUCCESS, "fresh weight");
+    TEST_ASSERT(fabsf(w_legacy - 1.0f) < 1e-6f, "legacy monotonic stamp must be kept");
+    TEST_ASSERT(w_legacy > w_fresh, "real wall-clock age must still decay");
+
+    airy_mr_forgetting_destroy(engine);
+    airy_mr_raw_metadata_db_destroy(db);
+    airy_mr_l1_destroy(l1);
+    TEST_PASS("fg_legacy_stamp");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -466,6 +534,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fg_no_prune_high_threshold);
     RUN_TEST(test_fg_energy_weight_consistency);
     RUN_TEST(test_fg_importance_protect);
+    RUN_TEST(test_fg_legacy_stamp);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);
