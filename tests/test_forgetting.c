@@ -247,6 +247,38 @@ int test_fg_strategies(void)
 }
 
 /**
+ * T5b: min_access == 0 表示不设访问门槛，权重必须为 1（不得全量裁剪）
+ */
+int test_fg_access_min_zero(void)
+{
+    airy_mr_l1_t *l1 = create_test_l1();
+
+    airy_mr_forgetting_config_t cfg = {.strategy           = AIRY_FORGET_ACCESS_BASED,
+                                       .lambda             = 0.1,
+                                       .threshold          = 0.5,
+                                       .min_access         = 0,
+                                       .check_interval_sec = 100,
+                                       .archive_path       = NULL};
+
+    airy_mr_forgetting_engine_t *eng = NULL;
+    airy_err_t err = airy_mr_forgetting_create(&cfg, l1, NULL, NULL, &eng);
+    TEST_ASSERT(err == AIRY_SUCCESS && eng != NULL, "engine should be created");
+
+    const char *id = "record-min-zero";
+    airy_mr_l1_write(l1, id, "record for disabled access threshold", 36);
+
+    float      w  = -1.0f;
+    airy_err_t ge = airy_mr_forgetting_get_weight(eng, id, &w);
+    TEST_ASSERT(ge == AIRY_SUCCESS, "get_weight should succeed");
+    TEST_ASSERT(w == 1.0f, "min_access=0 must retain records");
+
+    airy_mr_forgetting_destroy(eng);
+    airy_mr_l1_destroy(l1);
+    TEST_PASS("fg_access_min_zero");
+    return 0;
+}
+
+/**
  * T6: 无效参数边界测试
  */
 int test_fg_invalid_params(void)
@@ -429,6 +461,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_fg_get_weight);
     RUN_TEST(test_fg_age_underflow);
     RUN_TEST(test_fg_strategies);
+    RUN_TEST(test_fg_access_min_zero);
     RUN_TEST(test_fg_invalid_params);
     RUN_TEST(test_fg_no_prune_high_threshold);
     RUN_TEST(test_fg_energy_weight_consistency);

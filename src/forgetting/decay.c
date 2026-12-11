@@ -243,11 +243,14 @@ static double ebbinghaus_weight(double lambda, uint64_t last_access, uint64_t no
 
 /**
  * 基于访问次数的遗忘：权重 = min(1.0, access_count / min_access)
+ *
+ * min_access == 0 表示不设最小访问门槛（与 prune.c 批量路径一致），
+ * 此时全部记录保留；此前返回 0.0 会让每条记录都低于阈值而被全量裁剪。
  */
 static double access_weight(uint32_t access_count, uint32_t min_access)
 {
     if (min_access == 0)
-        return 0.0;
+        return 1.0;
     return (access_count >= min_access) ? 1.0 : (double) access_count / (double) min_access;
 }
 

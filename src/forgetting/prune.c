@@ -174,7 +174,10 @@ static airy_err_t compute_weights_batch(airy_mr_forgetting_engine_t *engine,
                     break;
                 }
                 case AIRY_FORGET_ACCESS_BASED:
-                    weight = (meta->access_count >= engine->manager.min_access)
+                    /* min_access == 0 表示不设门槛，全部保留；显式判零，
+                     * 避免 0/0 产生 NaN 后与阈值的比较结果不确定。 */
+                    weight = (engine->manager.min_access == 0 ||
+                              meta->access_count >= engine->manager.min_access)
                                  ? 1.0f
                                  : (float)meta->access_count / (float)engine->manager.min_access;
                     break;
