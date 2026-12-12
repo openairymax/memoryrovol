@@ -86,9 +86,9 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
     /* ========== L3 语义关系抽取 ========== */
     if (handle->l3_struct)
     {
-        /* === A13 FIX: 预取所有L2向量到缓存，避免O(n²)次独立HNSW检索 === */
-        float **cached_vecs = NULL;
-        size_t *cached_dims = NULL;
+        /* === A13 FIX: 预取所有L2向量到缓存，避免O(n²)次独立HNSW检索 ===
+         * 缓存句柄只有外层一对（上面声明）：本块内再声明会遮蔽外层，使
+         * 块尾的释放读到的恒为 NULL，每次演化泄漏缓存数组与全部向量副本。 */
         if (handle->l2_feature)
         {
             cached_vecs = (float **) AIRY_CALLOC(count, sizeof(float *));
