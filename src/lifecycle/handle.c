@@ -107,7 +107,7 @@ airy_mr_handle_t *airy_mr_create(void)
     }
 
     /* === C8: 解析元数据 DB 文件路径（无 config 时派生自 L1 存储路径，ACC-DT12 持久化）=== */
-    char *meta_db_path = resolve_metadata_db_path(NULL, handle->l1_raw);
+    char *meta_db_path = airy_mr_meta_db_path(NULL, handle->l1_raw);
     if (!meta_db_path)
     {
         airy_mr_rule_gen_destroy(handle->l4_pattern);
@@ -159,7 +159,7 @@ airy_mr_handle_t *airy_mr_create(void)
     handle->l4_pattern = NULL;
     handle->forgetting = NULL;
     /* === C8: 解析元数据 DB 文件路径（无 config 时派生自 L1 存储路径，ACC-DT12 持久化）=== */
-    char *meta_db_path = resolve_metadata_db_path(NULL, handle->l1_raw);
+    char *meta_db_path = airy_mr_meta_db_path(NULL, handle->l1_raw);
     if (!meta_db_path)
     {
         airy_mr_l2_destroy(handle->l2_feature);

@@ -110,7 +110,7 @@ static airy_err_t ensure_parent_dir(const char *file_path)
  * 替代原先硬编码的 ":memory:"，使元数据在进程退出后仍持久保留（ACC-DT12）。
  * @return 非 NULL 路径（调用者须 AIRY_FREE）；NULL 表示失败
  */
-static char *resolve_metadata_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1_raw)
+char *airy_mr_meta_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1_raw)
 {
     const char *base     = config_metadata_db_path;
     char       *resolved = NULL;
@@ -120,7 +120,7 @@ static char *resolve_metadata_db_path(const char *config_metadata_db_path, airy_
         resolved = AIRY_STRDUP(base);
         if (!resolved)
         {
-            AIRY_LOG_ERROR("resolve_metadata_db_path: AIRY_STRDUP failed for config path");
+            AIRY_LOG_ERROR("airy_mr_meta_db_path: AIRY_STRDUP failed for config path");
             return NULL;
         }
     }
@@ -130,14 +130,14 @@ static char *resolve_metadata_db_path(const char *config_metadata_db_path, airy_
         const char *storage_path = airy_mr_l1_get_storage_path(l1_raw);
         if (!storage_path || !*storage_path)
         {
-            AIRY_LOG_ERROR("resolve_metadata_db_path: L1 storage path is empty");
+            AIRY_LOG_ERROR("airy_mr_meta_db_path: L1 storage path is empty");
             return NULL;
         }
         size_t need = strlen(storage_path) + 32;
         resolved = (char *) AIRY_MALLOC(need);
         if (!resolved)
         {
-            AIRY_LOG_ERROR("resolve_metadata_db_path: AIRY_MALLOC failed (need=%zu)", need);
+            AIRY_LOG_ERROR("airy_mr_meta_db_path: AIRY_MALLOC failed (need=%zu)", need);
             return NULL;
         }
         snprintf(resolved, need, "%s/metadata.db", storage_path);
@@ -146,7 +146,7 @@ static char *resolve_metadata_db_path(const char *config_metadata_db_path, airy_
     airy_err_t dir_err = ensure_parent_dir(resolved);
     if (dir_err != AIRY_SUCCESS)
     {
-        AIRY_LOG_ERROR("resolve_metadata_db_path: ensure_parent_dir failed (path=%s, err=%d)", resolved, dir_err);
+        AIRY_LOG_ERROR("airy_mr_meta_db_path: ensure_parent_dir failed (path=%s, err=%d)", resolved, dir_err);
         AIRY_FREE(resolved);
         return NULL;
     }
@@ -217,7 +217,7 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
     }
 
     /* === C8: 解析元数据 DB 文件路径（替代硬编码 ":memory:"，ACC-DT12 持久化）=== */
-    char *meta_db_path = resolve_metadata_db_path(metadata_db_path_cfg, handle->l1_raw);
+    char *meta_db_path = airy_mr_meta_db_path(metadata_db_path_cfg, handle->l1_raw);
     if (!meta_db_path)
     {
         airy_mr_l1_destroy(handle->l1_raw);

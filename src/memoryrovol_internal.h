@@ -87,6 +87,10 @@ airy_err_t airy_mr_dedup_check(airy_mr_handle_t *handle,
                                const char *content, size_t content_len,
                                int *is_dup, char **out_existing_id);
 
+/** @brief 解析元数据 DB 路径（config 优先，否则派生自 L1 存储域）并确保父目录存在
+ *  @note 返回的路径须由调用方 AIRY_FREE；实现见 lifecycle/init.c */
+char *airy_mr_meta_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1_raw);
+
 /*
  * 监控子系统内部契约（实现见 src/monitoring.c）。
  * O-79 把 create/start/destroy 接进了句柄生命周期，但四条 record 接口
