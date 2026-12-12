@@ -1920,6 +1920,26 @@ airy_err_t airy_mr_stats(airy_mr_handle_t *handle, char **out_stats)
         return AIRY_EOVERFLOW;
     }
 
+    /* 监控段并入公开统计。此前 health/record 数据只活在句柄内部结构里，
+     * 消费者（bridge → mem_d）看不到，巡检结果等于不可观测；同时也让
+     * 「计数是否真的在动」可在生产侧直接核对。 */
+    char *mon = NULL;
+    if (handle->monitoring &&
+        airy_mr_monitoring_get_stats(handle->monitoring, &mon) == AIRY_SUCCESS && mon)
+    {
+        size_t need = (size_t) (len - 1) + strlen(mon) + sizeof(",\"monitoring\":}");
+        char  *out  = (char *) AIRY_MALLOC(need);
+        if (!out)
+        {
+            AIRY_FREE(mon);
+            return AIRY_ENOMEM;
+        }
+        snprintf(out, need, "%.*s,\"monitoring\":%s}", len - 1, buf, mon);
+        AIRY_FREE(mon);
+        *out_stats = out;
+        return AIRY_SUCCESS;
+    }
+
     *out_stats = AIRY_STRDUP(buf);
     if (!*out_stats)
         return AIRY_ENOMEM;

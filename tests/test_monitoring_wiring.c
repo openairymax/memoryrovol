@@ -99,6 +99,14 @@ int test_record_paths(void)
     CHECK(field_of(stats, "total_reads") == 1ULL, "reads must count only the successful by-id read");
     CHECK(field_of(stats, "queries") == 1ULL, "queries must count the recall call");
     CHECK(field_of(stats, "total_errors") == 1ULL, "the failed by-id read must be counted as error");
+    free(stats);
+    stats = NULL;
+
+    /* 公开统计必须带监控段，否则计数再准也无人可见 */
+    CHECK(airy_mr_stats(handle, &stats) == AIRY_SUCCESS, "public stats must succeed");
+    CHECK(strstr(stats, "\"monitoring\"") != NULL, "public stats must carry monitoring section");
+    CHECK(field_of(strstr(stats, "\"monitoring\""), "total_writes") == 3ULL,
+          "monitoring writes must be visible through the public stats");
 
     free(stats);
     free(data);
