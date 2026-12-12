@@ -15,6 +15,7 @@ set(MEMORYROVOL_TEST_TARGETS
     test_full_stack_integration
     test_l1_throughput_bench
     test_l2_embedding_recall
+    test_monitoring_wiring
 )
 # 许可证语义测试仅在非 FULL_LOCAL 构建下执行：
 # FULL_LOCAL 模式（本地开发全功能）覆盖了许可证门控语义（无许可文件时

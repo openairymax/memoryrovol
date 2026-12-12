@@ -30,6 +30,35 @@ struct airy_mr_attractor_network;
 struct airy_mr_reranker;
 struct airy_mr_monitoring;
 
+/*
+ * 监控子系统内部契约（实现见 src/monitoring.c）。
+ * O-79 把 create/start/destroy 接进了句柄生命周期，但四条 record 接口
+ * 全仓零调用：巡检线程每轮数着恒为零的计数，健康分恒 1.0，指标收集器
+ * 建了又销毁、从无写入。契约集中声明在此，数据面按下列口径喂数：
+ *   write = L1 落盘一次；read = 显式按 id 读一次；
+ *   query = 检索入口一次（recall_items 为过滤后的返回条数）。
+ */
+airy_err_t airy_mr_monitoring_create(const char *monitoring_id,
+                                     struct airy_mr_monitoring **out_monitoring);
+airy_err_t airy_mr_monitoring_start(struct airy_mr_monitoring *monitoring);
+void       airy_mr_monitoring_destroy(struct airy_mr_monitoring *monitoring);
+airy_err_t airy_mr_monitoring_get_stats(struct airy_mr_monitoring *monitoring, char **out_stats);
+airy_err_t airy_mr_monitoring_record_write(struct airy_mr_monitoring *monitoring,
+                                           int                        layer,
+                                           uint64_t                   bytes,
+                                           uint64_t                   duration_ns);
+airy_err_t airy_mr_monitoring_record_read(struct airy_mr_monitoring *monitoring,
+                                          int                        layer,
+                                          uint64_t                   bytes,
+                                          uint64_t                   duration_ns);
+airy_err_t airy_mr_monitoring_record_query(struct airy_mr_monitoring *monitoring,
+                                           uint64_t                   duration_ns,
+                                           uint64_t                   recall_items,
+                                           int                        cache_hit);
+airy_err_t airy_mr_monitoring_record_error(struct airy_mr_monitoring *monitoring,
+                                           int                        layer,
+                                           const char                *error_msg);
+
 /**
  * @brief MemoryRovol 系统句柄结构（内部可见）
  */

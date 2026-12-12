@@ -174,15 +174,8 @@ static double mr_imp_score(const char *meta, size_t len)
 /**
  * @brief MemoryRovol 系统句柄结构
  */
-/* O-79：监控子系统此前只在 monitoring.c 内自闭环（create/start 全仓零
- * 调用，巡检线程从未运行）。此处前向声明并接入句柄生命周期，健康巡检
- * 随记忆系统启停。
- * 句柄结构的唯一权威定义在 memoryrovol_internal.h（SSoT）：本文件此前
- * 另存一份同构定义，任一侧增删字段都会让测试侧按错位布局读取。 */
-airy_err_t airy_mr_monitoring_create(const char *monitoring_id,
-                                     struct airy_mr_monitoring **out_monitoring);
-airy_err_t airy_mr_monitoring_start(struct airy_mr_monitoring *monitoring);
-void airy_mr_monitoring_destroy(struct airy_mr_monitoring *monitoring);
+/* O-79：监控子系统的句柄生命周期与数据面记录契约统一在
+ * memoryrovol_internal.h（见该文件注释），本文件不再重复声明。 */
 
 /* ==================== 公共接口实现 ==================== */
 
@@ -928,11 +921,15 @@ airy_err_t airy_mr_add_memory(airy_mr_handle_t *handle,
 #endif
 
     /* 写入 L1 原始卷 */
-    airy_err_t err = airy_mr_l1_write(handle->l1_raw, id, content, content_len);
+    uint64_t   t_write = airy_time_monotonic_ns();
+    airy_err_t err     = airy_mr_l1_write(handle->l1_raw, id, content, content_len);
     if (err != AIRY_SUCCESS)
     {
+        airy_mr_monitoring_record_error(handle->monitoring, 0, "l1_write");
         return err;
     }
+    airy_mr_monitoring_record_write(
+        handle->monitoring, 0, (uint64_t) content_len, airy_time_monotonic_ns() - t_write);
 
     err = airy_mr_l2_add(handle->l2_feature, id, content);
     if (err != AIRY_SUCCESS)
@@ -1322,6 +1319,7 @@ airy_err_t airy_mr_retrieve(airy_mr_handle_t *handle,
     }
 
     /* 使用 L2 特征层进行相似度检索 */
+    uint64_t    t_query      = airy_time_monotonic_ns();
     char          **result_ids   = NULL;
     float          *scores       = NULL;
     size_t          result_count = 0;
@@ -1345,6 +1343,11 @@ airy_err_t airy_mr_retrieve(airy_mr_handle_t *handle,
         }
         if (scores)
             AIRY_FREE(scores);
+        if (err != AIRY_SUCCESS)
+            airy_mr_monitoring_record_error(handle->monitoring, 1, "l2_search");
+        else
+            airy_mr_monitoring_record_query(
+                handle->monitoring, airy_time_monotonic_ns() - t_query, 0, 0);
         return err;
     }
 
@@ -1541,6 +1544,9 @@ airy_err_t airy_mr_retrieve(airy_mr_handle_t *handle,
 
     *out_count = result_count;
 
+    airy_mr_monitoring_record_query(
+        handle->monitoring, airy_time_monotonic_ns() - t_query, (uint64_t) result_count, 0);
+
     for (size_t i = 0; i < result_count; i++)
     {
         if (result_ids[i])
@@ -1613,11 +1619,15 @@ airy_err_t airy_mr_write_raw(
 #else
     snprintf(id, sizeof(id), "raw_%lu_%zu", (unsigned long) time(NULL), (size_t) handle);
 #endif
-    airy_err_t err = airy_mr_l1_write(handle->l1_raw, id, (const char *) data, len);
+    uint64_t   t_write = airy_time_monotonic_ns();
+    airy_err_t err     = airy_mr_l1_write(handle->l1_raw, id, (const char *) data, len);
     if (err != AIRY_SUCCESS)
     {
+        airy_mr_monitoring_record_error(handle->monitoring, 0, "l1_write_raw");
         return err;
     }
+    airy_mr_monitoring_record_write(
+        handle->monitoring, 0, (uint64_t) len, airy_time_monotonic_ns() - t_write);
     *out_record_id = AIRY_STRDUP(id);
     if (!*out_record_id)
     {
@@ -1681,7 +1691,17 @@ airy_err_t airy_mr_get_raw(airy_mr_handle_t *handle,
     {
         return AIRY_EINVAL;
     }
-    return airy_mr_l1_read(handle->l1_raw, record_id, out_data, out_len);
+
+    uint64_t   t_read = airy_time_monotonic_ns();
+    airy_err_t err    = airy_mr_l1_read(handle->l1_raw, record_id, out_data, out_len);
+    if (err != AIRY_SUCCESS)
+    {
+        airy_mr_monitoring_record_error(handle->monitoring, 0, "l1_read");
+        return err;
+    }
+    airy_mr_monitoring_record_read(
+        handle->monitoring, 0, (uint64_t) *out_len, airy_time_monotonic_ns() - t_read);
+    return AIRY_SUCCESS;
 }
 
 airy_err_t airy_mr_delete_raw(airy_mr_handle_t *handle, const char *record_id)
@@ -1712,10 +1732,14 @@ airy_err_t airy_mr_query(airy_mr_handle_t *handle,
         return AIRY_EINVAL;
     }
 
-    airy_err_t err = airy_mr_l2_search(
+    uint64_t   t_query = airy_time_monotonic_ns();
+    airy_err_t err     = airy_mr_l2_search(
         handle->l2_feature, query, limit, out_record_ids, out_scores, out_count);
     if (err != AIRY_SUCCESS)
+    {
+        airy_mr_monitoring_record_error(handle->monitoring, 1, "l2_search");
         return err;
+    }
 
 #ifndef MEMORYROVOL_OSS
     /* === FIX S27: L3 知识图谱扩展 ===
@@ -1831,6 +1855,8 @@ airy_err_t airy_mr_query(airy_mr_handle_t *handle,
         *out_count = w;
     }
 
+    airy_mr_monitoring_record_query(
+        handle->monitoring, airy_time_monotonic_ns() - t_query, (uint64_t) *out_count, 0);
     return AIRY_SUCCESS;
 }
 
