@@ -76,6 +76,9 @@ set(RETRIEVAL_PRO_SOURCES
 )
 
 # === 核心源文件（OSS + PRO 共享） ===
+# §45.59：原 2274 行的 memoryrovol.c 按职责拆为六族单元（每件 SLOC < 500），
+# 跨单元常量与工具契约集中在 memoryrovol_internal.h；memoryrovol.c 保留
+# importance 打分与写前去重两项共享工具。
 set(CORE_SOURCES
     config.c
     cross_layer_event_queue.c
@@ -85,6 +88,15 @@ set(CORE_SOURCES
     memory_optimizer.c
     memory_pool.c
     memoryrovol.c
+    lifecycle/init.c
+    lifecycle/handle.c
+    write/add.c
+    evolve/evolve.c
+    read/retrieve.c
+    read/raw_ops.c
+    read/query.c
+    introspect/introspect.c
+    l3/l3_bind.c
     memoryrovol_bridge_api.c
     vector_store.c
     monitoring.c

@@ -30,6 +30,63 @@ struct airy_mr_attractor_network;
 struct airy_mr_reranker;
 struct airy_mr_monitoring;
 
+/* === FIX F4: 挂载器接口（实现在 src/retrieval/mount.c） ===
+ * §45.59 拆件后由 init/handle/introspect 三个单元共用，故契约上收到此。 */
+typedef struct airy_mr_mounter airy_mr_mounter_t;
+airy_err_t airy_mr_mounter_create(airy_mr_l1_t *layer1,
+                                  void *token_counter,
+                                  size_t token_limit,
+                                  airy_mr_mounter_t **out_mounter);
+void       airy_mr_mounter_destroy(airy_mr_mounter_t *mounter);
+airy_err_t airy_mr_mounter_mount(airy_mr_mounter_t *mounter,
+                                 const char *record_id,
+                                 const char *context,
+                                 char **out_content);
+airy_err_t airy_mr_mounter_unmount(airy_mr_mounter_t *mounter, const char *record_id);
+airy_err_t airy_mr_mounter_list(airy_mr_mounter_t *mounter, char ***out_ids, size_t *out_count);
+
+/* ==================== 跨实现单元的内部常量 ====================
+ * §45.59：memoryrovol.c 按职责拆为 lifecycle/ write/ evolve/ read/
+ * introspect/ l3 六族单元后，下列常量被两个以上单元消费，故唯一持有处
+ * 上收到本头文件，禁止在各单元内复制第二份。
+ */
+
+/** @brief 默认内存上下文窗口 token 限制 */
+#define DEFAULT_MOUNT_TOKEN_LIMIT 128000
+
+/** @brief 默认演化批次大小（L4 规则挖掘的采样上限） */
+#define EVOLVE_BATCH_SIZE 100
+
+/** @brief 默认遗忘阈值 */
+#define DEFAULT_FORGET_THRESHOLD 0.1
+
+/** @brief 默认衰减率（艾宾浩斯曲线） */
+#define DEFAULT_FORGET_LAMBDA 0.1
+
+/** @brief 最大存储规则数 */
+#define MAX_STORED_RULES 128
+
+/* 检索最低相似度阈值（2.4.2.2）：L2 余弦相似度低于该值的命中视为无关
+ * 噪声，从结果中剔除，避免把不相关记忆注入上下文误导模型。取 0.10 而非
+ * 更高值：本地 BM25-TFIDF 嵌入对短中文查询的余弦得分天然偏低（实测
+ * 相关命中约 0.15~0.5），阈值过高会误伤中文召回；0.10 与认知引擎注入
+ * 侧的噪声门限（cognition/engine.c 的 0.1 过滤）保持一致。 */
+#define MR_QUERY_MIN_SCORE 0.10f
+
+/* ==================== 跨实现单元的内部工具 ==================== */
+
+/** @brief 带显式长度的字节序列包含检测（实现见 memoryrovol.c） */
+int airy_mr_contains(const void *haystack, size_t hay_len,
+                     const void *needle, size_t needle_len);
+
+/** @brief 由写入元数据与内容长度生成确定性 importance（实现见 memoryrovol.c） */
+double airy_mr_imp_score(const char *meta, size_t len);
+
+/** @brief 写前查重：命中近重复时置 *is_dup=1 并返回既有 record_id */
+airy_err_t airy_mr_dedup_check(airy_mr_handle_t *handle,
+                               const char *content, size_t content_len,
+                               int *is_dup, char **out_existing_id);
+
 /*
  * 监控子系统内部契约（实现见 src/monitoring.c）。
  * O-79 把 create/start/destroy 接进了句柄生命周期，但四条 record 接口
