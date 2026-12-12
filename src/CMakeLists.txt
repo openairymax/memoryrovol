@@ -85,6 +85,7 @@ set(CORE_SOURCES
     license.c
     garbage_collector.c
     lru_cache.c
+    lru_cache_stats.c
     memory_optimizer.c
     memory_pool.c
     memoryrovol.c
