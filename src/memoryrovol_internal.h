@@ -28,6 +28,7 @@ extern "C" {
 struct airy_mr_mounter;
 struct airy_mr_attractor_network;
 struct airy_mr_reranker;
+struct airy_mr_monitoring;
 
 /**
  * @brief MemoryRovol 系统句柄结构（内部可见）
@@ -51,6 +52,7 @@ struct airy_mr_handle {
     void *forgetting;
 #endif
     airy_mr_raw_metadata_db_t *meta_db;     /**< 元数据数据库 */
+    struct airy_mr_monitoring *monitoring;  /**< 健康巡检（O-79，线程运行中） */
     int                        initialized; /**< 初始化标志 */
 };
 

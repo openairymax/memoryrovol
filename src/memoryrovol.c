@@ -15,6 +15,7 @@
  */
 
 #include "memoryrovol.h"
+#include "memoryrovol_internal.h"
 
 #include "layer1_raw.h"
 #include "layer2_feature.h"
@@ -175,36 +176,13 @@ static double mr_imp_score(const char *meta, size_t len)
  */
 /* O-79：监控子系统此前只在 monitoring.c 内自闭环（create/start 全仓零
  * 调用，巡检线程从未运行）。此处前向声明并接入句柄生命周期，健康巡检
- * 随记忆系统启停。 */
-struct airy_mr_monitoring;
+ * 随记忆系统启停。
+ * 句柄结构的唯一权威定义在 memoryrovol_internal.h（SSoT）：本文件此前
+ * 另存一份同构定义，任一侧增删字段都会让测试侧按错位布局读取。 */
 airy_err_t airy_mr_monitoring_create(const char *monitoring_id,
                                      struct airy_mr_monitoring **out_monitoring);
 airy_err_t airy_mr_monitoring_start(struct airy_mr_monitoring *monitoring);
 void airy_mr_monitoring_destroy(struct airy_mr_monitoring *monitoring);
-
-struct airy_mr_handle
-{
-    airy_mr_l1_t     *l1_raw;     /**< L1 原始卷 */
-    airy_mr_l2_t *l2_feature; /**< L2 特征层 */
-#ifndef MEMORYROVOL_OSS
-    airy_mr_kg_t   *l3_struct;  /**< L3 结构层（知识图谱） */
-    airy_mr_rule_gen_t    *l4_pattern; /**< L4 模式层（规则生成器） */
-    airy_mr_forgetting_engine_t *forgetting; /**< 遗忘模块 */
-    char                       **l4_rules;   /**< L4 已存储规则列表 */
-    size_t                       l4_rule_count;  /**< L4 已存储规则数 */
-    airy_mr_mutex_t             *l4_rule_lock;   /**< L4 规则列表互斥锁 */
-    airy_mr_mounter_t           *mounter;        /**< 记忆挂载器 */
-    airy_mr_attractor_t *attractor;      /**< 吸引子网络检索器 */
-    airy_mr_reranker_t          *reranker;       /**< 重排序器 */
-#else
-    void *l3_struct;
-    void *l4_pattern;
-    void *forgetting;
-#endif
-    airy_mr_raw_metadata_db_t *meta_db;     /**< 元数据数据库 */
-    struct airy_mr_monitoring *monitoring;  /**< 健康巡检（O-79，线程运行中） */
-    int                        initialized; /**< 初始化标志 */
-};
 
 /* ==================== 公共接口实现 ==================== */
 
