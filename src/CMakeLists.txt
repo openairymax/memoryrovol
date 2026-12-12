@@ -47,6 +47,7 @@ set(L4_SOURCES
     layer4_pattern/miner.c
     layer4_pattern/miner_discover.c
     layer4_pattern/layer4_pattern.c
+    layer4_pattern/pattern_validate.c
     layer4_pattern/persistence.c
     layer4_pattern/persistence_io.c
     layer4_pattern/validator.c
