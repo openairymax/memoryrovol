@@ -33,9 +33,16 @@ set(L2_SOURCES
 )
 
 # === L3 结构层源文件（仅 PRO） ===
+# §45.64：原 1444 行的 graph.c 拆为四单元（每件 < 500 行）：graph.c 哈希表/
+# 生命周期/实体写入、graph_relation.c 关系与边校验/查询、graph_path.c 路径
+# 查找与 BFS、graph_query.c 统计/邻域/置信度传播；节点与图谱结构定义收拢
+# 到 graph_internal.h，对外契约仍是 layer3_structure.h。
 set(L3_SOURCES
     layer3_structure/binder.c
     layer3_structure/graph.c
+    layer3_structure/graph_relation.c
+    layer3_structure/graph_path.c
+    layer3_structure/graph_query.c
     layer3_structure/relation.c
     layer3_structure/sequence.c
     layer3_structure/unbinder.c
