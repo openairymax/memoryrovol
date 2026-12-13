@@ -81,7 +81,11 @@ set(L4_SOURCES
     layer4_pattern/miner_discover.c
     layer4_pattern/layer4_pattern.c
     layer4_pattern/pattern_validate.c
+    # §45.74：persistence.c 由 611 行拆为三单元（G24 单文件 < 500 行）：
+    # 生命周期与噪声阈值配置、0D 并查集与边图计算、特征收集与质量评分排序。
     layer4_pattern/persistence.c
+    layer4_pattern/persistence_core.c
+    layer4_pattern/persistence_feature.c
     layer4_pattern/persistence_io.c
     layer4_pattern/validator.c
     # §45.67：llm_client 由 1226 行单文件拆为四单元（G24 单文件 < 500 行）：
