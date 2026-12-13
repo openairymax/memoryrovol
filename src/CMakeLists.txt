@@ -80,10 +80,19 @@ set(RETRIEVAL_PRO_SOURCES
 # §45.59：原 2274 行的 memoryrovol.c 按职责拆为六族单元（每件 SLOC < 500），
 # 跨单元常量与工具契约集中在 memoryrovol_internal.h；memoryrovol.c 保留
 # importance 打分与写前去重两项共享工具。
+# §45.63：原 1509 行的 license.c 按职责拆为五单元（每件 < 500 行，
+# G24 阈值）：license.c 入口与公共 API、license_parse.c 公钥/Base64/CRC32/
+# 验签/JSON 解析、license_trial.c 试用期与写入配额、license_crl.c CRL/OCSP、
+# license_metering.c 计量与配额；跨单元契约集中在 license_internal.h，
+# 对外契约（include/license.h）与行为不变。
 set(CORE_SOURCES
     config.c
     cross_layer_event_queue.c
     license.c
+    license_parse.c
+    license_trial.c
+    license_crl.c
+    license_metering.c
     garbage_collector.c
     lru_cache.c
     lru_cache_stats.c
