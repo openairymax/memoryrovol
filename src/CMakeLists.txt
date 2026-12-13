@@ -30,9 +30,17 @@ set(L1_SOURCES
 # （余弦相似度/随机层级/启发式邻居选择/双向边）、index_build.c 承载图
 # 生命周期与 KNN 检索；HNSW 节点与索引结构定义收拢到 index_internal.h，
 # 对外契约仍是 layer2_feature.h。
+# §45.66：原 1206 行的 embedder.c 按后端归属拆为三单元（每件 < 500 行）：
+# embedder.c 保留进程级单例、惰性初始化与公共 API（airy_mr_embedder_*）、
+# embedder_http.c 承载 OpenAI/DeepSeek 远端后端（curl + cJSON）、
+# embedder_backend.c 承载 BM25+TF-IDF/hash/SentenceTransformers/ONNX 本地
+# 后端；实例布局与后端枚举收拢到 embedder_internal.h，对外契约
+# （embedder.h / layer2_feature.h）零改动。
 set(L2_SOURCES
     layer2_feature/bm25.c
     layer2_feature/embedder.c
+    layer2_feature/embedder_http.c
+    layer2_feature/embedder_backend.c
     layer2_feature/index.c
     layer2_feature/index_hnsw.c
     layer2_feature/index_build.c
