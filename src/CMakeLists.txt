@@ -70,7 +70,14 @@ set(L3_SOURCES
 # === L4 模式层源文件（仅 PRO） ===
 set(L4_SOURCES
     layer4_pattern/clustering.c
+    # §45.70：miner.c 由 806 行拆为五单元（G24 单文件 < 500 行）：
+    # 生命周期与数据源、单次挖掘流水线、三步计算原语、规则生成、自动线程。
+    # 上下文结构体与默认宏收拢到 miner_internal.h。
     layer4_pattern/miner.c
+    layer4_pattern/miner_mine.c
+    layer4_pattern/miner_cluster.c
+    layer4_pattern/miner_rules.c
+    layer4_pattern/miner_auto.c
     layer4_pattern/miner_discover.c
     layer4_pattern/layer4_pattern.c
     layer4_pattern/pattern_validate.c
