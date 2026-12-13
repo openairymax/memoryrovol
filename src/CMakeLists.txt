@@ -69,7 +69,13 @@ set(L3_SOURCES
 
 # === L4 模式层源文件（仅 PRO） ===
 set(L4_SOURCES
+    # §45.75：clustering.c 由 592 行拆为四单元（G24 单文件 < 500 行）：
+    # 生命周期与聚类编排、epsilon 肘部估计、邻域图与 DBSCAN 扩展、质心与质量门禁。
+    # 引擎结构与单元间契约收拢到 clustering_internal.h。
     layer4_pattern/clustering.c
+    layer4_pattern/clustering_eps.c
+    layer4_pattern/clustering_graph.c
+    layer4_pattern/clustering_quality.c
     # §45.70：miner.c 由 806 行拆为五单元（G24 单文件 < 500 行）：
     # 生命周期与数据源、单次挖掘流水线、三步计算原语、规则生成、自动线程。
     # 上下文结构体与默认宏收拢到 miner_internal.h。
