@@ -1,60 +1,31 @@
-#include "garbage_collector.h"
+/* SPDX-License-Identifier: LicenseRef-SPHARX-MemoryRovol-EULA-1.0 */
+/**
+ * @file garbage_collector.c
+ * @brief 分代垃圾回收器：实例生命周期、对象登记与根集/弱引用维护
+ * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
+ *
+ * §45.69：原 687 行单文件按职责拆为三单元。本单元保留默认配置、创建/销毁、
+ * 引用计数（retain/release）、根集增删与计数、弱引用登记/注销/解析，以及
+ * 三个跨单元辅助函数（gc_time_ns/gc_hash_ptr/gc_lookup，去 static）。
+ * 标记-清扫引擎见 gc_engine.c，统计与池登记见 gc_stats.c。
+ * 对外契约 include/garbage_collector.h 零改动。
+ */
 
-#include "logger.h"
+#include "gc_internal.h"
 
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-
-#define GC_HASH_BUCKETS 256
-#define GC_MAX_ROOTS 1024
-#define GC_DEFAULT_PROMOTE_THRESHOLD 6
-
-static uint64_t gc_time_ns(void)
+uint64_t gc_time_ns(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t) ts.tv_sec * 1000000000ULL + (uint64_t) ts.tv_nsec;
 }
 
-static size_t gc_hash_ptr(void *ptr)
+size_t gc_hash_ptr(void *ptr)
 {
     uintptr_t val = (uintptr_t) ptr;
     val           = (val >> 4) ^ (val >> 16);
     return (size_t) (val % GC_HASH_BUCKETS);
 }
-
-typedef struct gc_pool_tracker
-{
-    void *pool;
-    uint64_t (*used_fn)(void *);
-    uint64_t (*total_fn)(void *);
-    struct gc_pool_tracker *next;
-} gc_pool_tracker_t;
-
-struct garbage_collector
-{
-    gc_config_t config;
-    gc_stats_t  stats;
-
-    gc_object_header_t *live_list[GC_GEN_COUNT];
-    size_t              live_count[GC_GEN_COUNT];
-    uint64_t            live_bytes[GC_GEN_COUNT];
-
-    gc_object_header_t *hash_table[GC_HASH_BUCKETS];
-
-    gc_root_t *roots;
-    size_t     root_count;
-
-    gc_weak_ref_t *weak_refs;
-
-    gc_pool_tracker_t *pools;
-
-    airy_mr_mutex_t *lock;
-    uint64_t         alloc_count_since_gc;
-    uint64_t         last_time_gc_ns;
-    int              collecting;
-};
 
 static const gc_config_t gc_default_config = {.young_pressure_threshold = 0.75,
                                               .old_pressure_threshold   = 0.85,
@@ -151,7 +122,7 @@ void gc_destroy(garbage_collector_t *gc)
     AIRY_FREE(gc);
 }
 
-static gc_object_header_t *gc_lookup(garbage_collector_t *gc, void *ptr)
+gc_object_header_t *gc_lookup(garbage_collector_t *gc, void *ptr)
 {
     if (!ptr)
         return NULL;
@@ -341,347 +312,3 @@ void *gc_resolve_weak_ref(gc_weak_ref_t *wref)
     return *wref->slot;
 }
 
-static void gc_mark_gray(garbage_collector_t *gc, gc_object_header_t *hdr)
-{
-    (void)gc;
-    if (!hdr || hdr->color == GC_COLOR_GRAY || hdr->color == GC_COLOR_BLACK)
-        return;
-    hdr->color = GC_COLOR_GRAY;
-}
-
-static void gc_scan_blacken(garbage_collector_t *gc)
-{
-    bool changed = true;
-    while (changed)
-    {
-        changed = false;
-        for (int gen = 0; gen < GC_GEN_COUNT; gen++)
-        {
-            gc_object_header_t *obj = gc->live_list[gen];
-            while (obj)
-            {
-                if (obj->color == GC_COLOR_GRAY && obj->ref_count > 0)
-                {
-                    obj->color = GC_COLOR_BLACK;
-                    changed    = true;
-                }
-                obj = obj->next;
-            }
-        }
-    }
-}
-
-static uint64_t gc_sweep_generation(garbage_collector_t *gc, int gen)
-{
-    uint64_t reclaimed_bytes   = 0;
-    uint64_t reclaimed_objects = 0;
-
-    gc_object_header_t **pp = &gc->live_list[gen];
-    while (*pp)
-    {
-        gc_object_header_t *obj = *pp;
-        if (obj->color == GC_COLOR_WHITE && obj->ref_count == 0)
-        {
-            *pp = obj->next;
-
-            if (obj->finalizer && obj->user_data)
-            {
-                obj->finalizer(obj->user_data);
-            }
-
-            gc_weak_ref_t *wr = gc->weak_refs;
-            while (wr)
-            {
-                if (wr->target == (void *) ((uint8_t *) obj + sizeof(gc_object_header_t)))
-                {
-                    *(wr->slot) = NULL;
-                    gc->stats.weak_ref_cleared++;
-                }
-                wr = wr->next;
-            }
-
-            reclaimed_bytes += obj->size;
-            reclaimed_objects++;
-
-            size_t               bucket = gc_hash_ptr((void *) ((uint8_t *) obj + sizeof(gc_object_header_t)));
-            gc_object_header_t **hp     = &gc->hash_table[bucket];
-            while (*hp)
-            {
-                if (*hp == obj)
-                {
-                    *hp = obj->hash_next;
-                    break;
-                }
-                hp = &(*hp)->hash_next;
-            }
-
-            obj->magic = GC_MAGIC_COLLECTED;
-            AIRY_FREE(obj);
-
-            gc->live_count[gen]--;
-        }
-        else
-        {
-            if (obj->color != GC_COLOR_BLACK)
-            {
-                obj->color = GC_COLOR_WHITE;
-            }
-
-            if (gc->config.enable_generational && gen == GC_GEN_YOUNG &&
-                obj->ref_count >= gc->config.young_promote_threshold)
-            {
-
-                obj->generation = GC_GEN_OLD;
-                obj->next       = gc->live_list[GC_GEN_OLD];
-                if (gc->live_list[GC_GEN_OLD])
-                {
-                    gc->live_list[GC_GEN_OLD]->prev = obj;
-                }
-                obj->prev                 = NULL;
-                gc->live_list[GC_GEN_OLD] = obj;
-                *pp                       = obj->next;
-                if (*pp)
-                    (*pp)->prev = NULL;
-
-                gc->live_count[GC_GEN_YOUNG]--;
-                gc->live_count[GC_GEN_OLD]++;
-                gc->live_bytes[GC_GEN_YOUNG] -= obj->size;
-                gc->live_bytes[GC_GEN_OLD] += obj->size;
-                gc->stats.objects_promoted++;
-                continue;
-            }
-            pp = &obj->next;
-        }
-    }
-
-    gc->stats.objects_reclaimed += reclaimed_objects;
-    gc->stats.bytes_reclaimed += reclaimed_bytes;
-    return reclaimed_objects;
-}
-
-static int gc_run_collect(garbage_collector_t *gc, int target_gen, gc_trigger_t trigger)
-{
-    (void)target_gen;
-    (void)trigger;
-    if (!gc || gc->collecting)
-        return AIRY_EINVAL;
-    gc->collecting = 1;
-
-    uint64_t t_start = gc_time_ns();
-
-    for (int gen = 0; gen < GC_GEN_COUNT; gen++)
-    {
-        if (target_gen >= 0 && gen != target_gen)
-            continue;
-
-        gc_object_header_t *obj = gc->live_list[gen];
-        while (obj)
-        {
-            obj->color = GC_COLOR_WHITE;
-            obj        = obj->next;
-        }
-    }
-
-    gc_root_t *root = gc->roots;
-    while (root)
-    {
-        if (root->location && *(root->location))
-        {
-            gc_object_header_t *hdr = gc_lookup(gc, *(root->location));
-            if (hdr)
-                gc_mark_gray(gc, hdr);
-        }
-        root = root->next;
-    }
-
-    gc_scan_blacken(gc);
-
-    if (target_gen >= 0)
-    {
-        gc_sweep_generation(gc, target_gen);
-        gc->stats.generation_gc_counts[target_gen]++;
-        if (target_gen == GC_GEN_YOUNG)
-            gc->stats.young_collections++;
-        else
-            gc->stats.old_collections++;
-    }
-    else
-    {
-        for (int gen = 0; gen < GC_GEN_COUNT; gen++)
-        {
-            gc_sweep_generation(gc, gen);
-            gc->stats.generation_gc_counts[gen]++;
-        }
-        gc->stats.young_collections++;
-        gc->stats.old_collections++;
-    }
-
-    uint64_t t_end    = gc_time_ns();
-    uint64_t duration = t_end - t_start;
-
-    gc->stats.total_collections++;
-    gc->stats.collect_time_ns += duration;
-    gc->stats.last_collect_ns = t_end;
-    if (gc->stats.total_collections > 0)
-    {
-        gc->stats.avg_pause_ns = (double) gc->stats.collect_time_ns / gc->stats.total_collections;
-    }
-    gc->alloc_count_since_gc = 0;
-    gc->last_time_gc_ns      = t_end;
-
-    gc->collecting = 0;
-    return 0;
-}
-
-int gc_collect(garbage_collector_t *gc, gc_trigger_t trigger)
-{
-    if (!gc)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-    int ret = gc_run_collect(gc, -1, trigger);
-    airy_mr_mutex_unlock(gc->lock);
-    return ret;
-}
-
-int gc_collect_young(garbage_collector_t *gc)
-{
-    if (!gc)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-    int ret = gc_run_collect(gc, GC_GEN_YOUNG, GC_TRIGGER_TIME);
-    airy_mr_mutex_unlock(gc->lock);
-    return ret;
-}
-
-int gc_collect_old(garbage_collector_t *gc)
-{
-    if (!gc)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-    int ret = gc_run_collect(gc, GC_GEN_OLD, GC_TRIGGER_TIME);
-    airy_mr_mutex_unlock(gc->lock);
-    return ret;
-}
-
-const gc_stats_t *gc_get_stats(garbage_collector_t *gc)
-{
-    if (!gc)
-        return NULL;
-    return &gc->stats;
-}
-
-int gc_reset_stats(garbage_collector_t *gc)
-{
-    if (!gc)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-    AIRY_MEMSET(&gc->stats, 0, sizeof(gc_stats_t));
-    gc->last_time_gc_ns = gc_time_ns();
-    airy_mr_mutex_unlock(gc->lock);
-    return 0;
-}
-
-uint64_t gc_get_live_bytes(garbage_collector_t *gc)
-{
-    if (!gc)
-        return 0;
-    uint64_t total = 0;
-    airy_mr_mutex_lock(gc->lock);
-    for (int i = 0; i < GC_GEN_COUNT; i++)
-        total += gc->live_bytes[i];
-    airy_mr_mutex_unlock(gc->lock);
-    return total;
-}
-
-uint64_t gc_get_total_bytes(garbage_collector_t *gc)
-{
-    if (!gc)
-        return 0;
-    uint64_t total = 0;
-    airy_mr_mutex_lock(gc->lock);
-
-    gc_pool_tracker_t *pt = gc->pools;
-    while (pt)
-    {
-        if (pt->total_fn)
-            total += pt->total_fn(pt->pool);
-        pt = pt->next;
-    }
-    for (int i = 0; i < GC_GEN_COUNT; i++)
-        total += gc->live_bytes[i];
-
-    airy_mr_mutex_unlock(gc->lock);
-    return total;
-}
-
-double gc_get_pressure(garbage_collector_t *gc)
-{
-    if (!gc)
-        return 0.0;
-    uint64_t total = gc_get_total_bytes(gc);
-    if (total == 0)
-        return 0.0;
-    uint64_t used = 0;
-
-    gc_pool_tracker_t *pt = gc->pools;
-    while (pt)
-    {
-        if (pt->used_fn)
-            used += pt->used_fn(pt->pool);
-        pt = pt->next;
-    }
-    for (int i = 0; i < GC_GEN_COUNT; i++)
-        used += gc->live_bytes[i];
-
-    return (double) used / (double) total;
-}
-
-int gc_register_pool(garbage_collector_t *gc,
-                     void                *pool,
-                     uint64_t (*pool_used_fn)(void *),
-                     uint64_t (*pool_total_fn)(void *))
-{
-    if (!gc || !pool)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-
-    gc_pool_tracker_t *pt = (gc_pool_tracker_t *) AIRY_CALLOC(1, sizeof(gc_pool_tracker_t));
-    if (!pt)
-    {
-        airy_mr_mutex_unlock(gc->lock);
-        return AIRY_EINVAL;
-    }
-
-    pt->pool     = pool;
-    pt->used_fn  = pool_used_fn;
-    pt->total_fn = pool_total_fn;
-    pt->next     = gc->pools;
-    gc->pools    = pt;
-
-    airy_mr_mutex_unlock(gc->lock);
-    return 0;
-}
-
-int gc_unregister_pool(garbage_collector_t *gc, void *pool)
-{
-    if (!gc || !pool)
-        return AIRY_EINVAL;
-    airy_mr_mutex_lock(gc->lock);
-
-    gc_pool_tracker_t **pp = &gc->pools;
-    while (*pp)
-    {
-        if ((*pp)->pool == pool)
-        {
-            gc_pool_tracker_t *doomed = *pp;
-            *pp                       = doomed->next;
-            AIRY_FREE(doomed);
-            airy_mr_mutex_unlock(gc->lock);
-            return 0;
-        }
-        pp = &(*pp)->next;
-    }
-
-    airy_mr_mutex_unlock(gc->lock);
-    return AIRY_EINVAL;
-}
