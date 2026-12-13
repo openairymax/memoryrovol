@@ -25,10 +25,17 @@ set(L1_SOURCES
 # 注：hybrid.c（weighted/rrf/adaptive 混合检索）已于 2026-08-24 删除——
 # 三个导出函数零调用、无头文件声明、无测试引用（确定性死代码）。
 # 若未来需要 BM25+向量混合检索，按 layer2_feature.h 契约重新实现。
+# §45.65：原 996 行的 index.c 拆为三单元（每件 < 500 行）：index.c 保留
+# airy_mr_l2_* 公共 API 与文本嵌入生成、index_hnsw.c 承载单层导航原语
+# （余弦相似度/随机层级/启发式邻居选择/双向边）、index_build.c 承载图
+# 生命周期与 KNN 检索；HNSW 节点与索引结构定义收拢到 index_internal.h，
+# 对外契约仍是 layer2_feature.h。
 set(L2_SOURCES
     layer2_feature/bm25.c
     layer2_feature/embedder.c
     layer2_feature/index.c
+    layer2_feature/index_hnsw.c
+    layer2_feature/index_build.c
     layer2_feature/similarity.c
 )
 
