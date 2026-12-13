@@ -7,7 +7,11 @@ set(L1_SOURCES
     layer1_raw/compression.c
     layer1_raw/metadata.c
     layer1_raw/serialization.c
+    # §45.68：storage.c 由 714 行拆为三单元（G24 单文件 < 500 行）：
+    # 路径与生命周期、单条记录读写删、批量枚举与刷盘。
     layer1_raw/storage.c
+    layer1_raw/storage_path.c
+    layer1_raw/storage_scan.c
     layer1_raw/layer1_raw_io.c
     layer1_raw/layer1_raw_queue.c
     layer1_raw/async_storage_utils.c
