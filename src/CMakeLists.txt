@@ -162,6 +162,7 @@ set(CORE_SOURCES
     lru_cache_stats.c
     memory_optimizer.c
     memory_pool.c
+    memory_pool_defrag.c
     memoryrovol.c
     lifecycle/init.c
     lifecycle/handle.c

@@ -337,7 +337,14 @@ airy_err_t airy_mr_optimizer_defragment(airy_mr_optimizer_t *opt, uint8_t pool_i
 
     airy_mr_mutex_unlock(opt->lock);
 
-    AIRY_LOG_INFO("Defragmented pool %u: %zu blocks compacted (frag=%.1f%%)", pool_id, compacted, frag * 100);
+    /* 上面的压缩只是把零散块搬回空闲链；碎片本身由「相邻空闲块未合并」造成，
+     * 不合并回大块，下一次大分配照样失败。 */
+    int      merged = memory_pool_defragment(pool);
+    uint64_t blocks = memory_pool_get_free_block_count(pool);
+
+    AIRY_LOG_INFO("Defragmented pool %u: %zu blocks compacted, %d pairs merged "
+                  "(free blocks=%llu, frag=%.1f%%)",
+                  pool_id, compacted, merged, (unsigned long long) blocks, frag * 100);
 
     return AIRY_SUCCESS;
 }
