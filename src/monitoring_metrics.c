@@ -83,7 +83,7 @@ static void esc_json(const char *src, char *dst, size_t dst_size)
         }
         if (w + need >= dst_size)
             break;
-        memcpy(dst + w, esc, need);
+        AIRY_MEMCPY(dst + w, esc, need);
         w += need;
     }
     dst[w] = '\0';
