@@ -8,6 +8,7 @@
 #define AIRY_CLUSTERING_INTERNAL_H
 
 #include "airy_rt.h"
+#include "memory_compat.h"
 
 #include <stddef.h>
 
