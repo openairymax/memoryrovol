@@ -153,7 +153,12 @@ set(CORE_SOURCES
     l3/l3_bind.c
     memoryrovol_bridge_api.c
     vector_store.c
+    # §45.71：monitoring.c 由 652 行拆为四单元（G24 单文件 < 500 行）：
+    # 生命周期与采集线程、四类采集入口、健康评分与健康检查、统计报告与阈值预警。
     monitoring.c
+    monitoring_record.c
+    monitoring_health.c
+    monitoring_stats.c
     monitoring_metrics.c
     frag_monitor.c
 )
