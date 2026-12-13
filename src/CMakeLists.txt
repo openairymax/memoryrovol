@@ -103,7 +103,13 @@ set(FORGETTING_SOURCES
 
 # === 检索层源文件（OSS + PRO 共享） ===
 set(RETRIEVAL_SOURCES
+    # §45.72：retrieval/cache.c 由 646 行拆为五单元（G24 单文件 < 500 行）：
+    # 生命周期与配置、哈希表与 LRU 原语、读路径、写路径与淘汰、统计与清扫。
     retrieval/cache.c
+    retrieval/cache_ht.c
+    retrieval/cache_get.c
+    retrieval/cache_put.c
+    retrieval/cache_stats.c
     retrieval/energy.c
     retrieval/retrieval.c
 )
