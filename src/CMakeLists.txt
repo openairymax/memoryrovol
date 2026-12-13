@@ -96,7 +96,12 @@ set(L4_SOURCES
 # === 遗忘引擎源文件（仅 PRO） ===
 set(FORGETTING_SOURCES
     forgetting/archive.c
+    # §45.73：forgetting/decay.c 由 620 行拆为四单元（G24 单文件 < 500 行）：
+    # 引擎生命周期与 exp 查表、三种权重原语、单条权重查询、自适应学习。
     forgetting/decay.c
+    forgetting/decay_weight.c
+    forgetting/decay_get.c
+    forgetting/decay_adaptive.c
     forgetting/prune.c
     forgetting/revive.c
 )
