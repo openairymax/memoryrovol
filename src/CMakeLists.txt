@@ -73,7 +73,13 @@ set(L4_SOURCES
     layer4_pattern/persistence.c
     layer4_pattern/persistence_io.c
     layer4_pattern/validator.c
+    # §45.67：llm_client 由 1226 行单文件拆为四单元（G24 单文件 < 500 行）：
+    # 生命周期/降级路径、单轮 HTTP 交换、完整双思考编排、双思考提示词。
+    # 后两者在双思考不可用的构建里是空翻译单元，内部以 typedef 占位。
     llm_client.c
+    llm_client_http.c
+    llm_client_dual.c
+    llm_client_prompt.c
 )
 
 # === 遗忘引擎源文件（仅 PRO） ===
