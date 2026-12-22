@@ -1,4 +1,5 @@
 #include "layer3_structure.h"
+#include "memoryrovol.h"
 #include "memory_compat.h"
 
 #include <assert.h>
@@ -405,6 +406,41 @@ TEST(relation_encode_event_null_params)
     ASSERT_EQ(1, 1);
 }
 
+TEST(l3_bind_contract)
+{
+    airy_mr_handle_t *h = airy_mr_create();
+    airy_err_t rc;
+
+    ASSERT_NOT_NULL(h);
+    rc = airy_mr_l3_bind_entity(h, "rec_a", "node", NULL);
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    rc = airy_mr_l3_bind_entity(h, "rec_b", "node", "[]");
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+#ifdef AIRY_HAS_CJSON
+    /* 非法关系 JSON 不得静默返回成功（实体保留但关系被拒）。 */
+    rc = airy_mr_l3_bind_entity(h, "rec_c", "node", "not-json");
+    ASSERT_EQ(rc, AIRY_EINVAL);
+    rc = airy_mr_l3_bind_entity(h, "rec_d", "node", "{\"to\":\"rec_a\"}");
+    ASSERT_EQ(rc, AIRY_EINVAL);
+    rc = airy_mr_l3_bind_entity(h, "rec_e", "node",
+                                "[{\"to\":\"rec_a\",\"type\":\"BEFORE\",\"weight\":0.5}]");
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    /* 重复关系按幂等成功处理。 */
+    rc = airy_mr_l3_bind_entity(h, "rec_e", "node",
+                                "[{\"to\":\"rec_a\",\"type\":\"BEFORE\",\"weight\":0.5}]");
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    /* 权重越界由 KG 拒绝，绑定必须返回错误而非成功。 */
+    rc = airy_mr_l3_bind_entity(h, "rec_f", "node",
+                                "[{\"to\":\"rec_a\",\"weight\":2.0}]");
+    ASSERT_EQ(rc, AIRY_EINVAL);
+#else
+    /* 无 cJSON 时请求关系必须报告不支持。 */
+    rc = airy_mr_l3_bind_entity(h, "rec_c", "node", "[{\"to\":\"rec_a\"}]");
+    ASSERT_EQ(rc, AIRY_ENOTSUP);
+#endif
+    airy_mr_destroy(h);
+}
+
 int main(void)
 {
     printf("=== MemoryRovol Layer3 Structure Tests ===\n\n");
@@ -427,6 +463,7 @@ int main(void)
     RUN_TEST(relation_encode_event_basic);
     RUN_TEST(relation_encode_event_multi_relation);
     RUN_TEST(relation_encode_event_null_params);
+    RUN_TEST(l3_bind_contract);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;

@@ -3,7 +3,8 @@
  * @brief L3 结构层公共 API：实体绑定与关系查询
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
- * 关系 JSON 解析失败不回滚已注册实体；无 cJSON 时显式告警而非静默成功。
+ * 关系 JSON 非法或关系添加失败时返回错误，但已注册实体不回滚；无 cJSON 时返回
+ * AIRY_ENOTSUP 而非静默成功。
  *
  * §45.59：memoryrovol.c 按职责拆分（单文件 SLOC < 500）。公共契约仍由
  * memoryrovol.h 单一持有；跨单元的内部约定集中在 memoryrovol_internal.h。
@@ -69,6 +70,65 @@ static airy_mr_relation_type_t l3_parse_relation_type(const char *type_str)
     return AIRY_RELATION_ANY;
 }
 
+#ifdef AIRY_HAS_CJSON
+/* 遍历关系数组；重复关系按幂等成功处理，其余失败返回首个错误码。 */
+static airy_err_t l3_add_rels(airy_mr_handle_t *handle, const char *record_id,
+                              cJSON *rels, int *added, int *failed)
+{
+    airy_err_t first_err = AIRY_SUCCESS;
+    cJSON *item = NULL;
+
+    cJSON_ArrayForEach(item, rels)
+    {
+        cJSON *to_node = cJSON_GetObjectItem(item, "to");
+        cJSON *type_node = cJSON_GetObjectItem(item, "type");
+        cJSON *weight_node = cJSON_GetObjectItem(item, "weight");
+        const char *to_id;
+        airy_mr_relation_type_t rel_type = AIRY_RELATION_ANY;
+        float weight = 1.0f;
+        airy_err_t add_err;
+        airy_err_t rel_err;
+
+        if (!to_node || !cJSON_IsString(to_node) || !to_node->valuestring ||
+            !to_node->valuestring[0])
+        {
+            (*failed)++;
+            if (first_err == AIRY_SUCCESS)
+                first_err = AIRY_EINVAL;
+            continue;
+        }
+        to_id = to_node->valuestring;
+        if (type_node && cJSON_IsString(type_node))
+            rel_type = l3_parse_relation_type(type_node->valuestring);
+        if (weight_node && cJSON_IsNumber(weight_node))
+            weight = (float)weight_node->valuedouble;
+
+        add_err = airy_mr_kg_add_entity(handle->l3_struct, to_id);
+        if (add_err != AIRY_SUCCESS && add_err != AIRY_EEXIST)
+        {
+            AIRY_LOG_DEBUG("l3_bind_entity: target add_entity '%s' failed (err=%d)",
+                           to_id, (int)add_err);
+            (*failed)++;
+            if (first_err == AIRY_SUCCESS)
+                first_err = add_err;
+            continue;
+        }
+
+        rel_err = airy_mr_kg_add_relation(
+            handle->l3_struct, record_id, to_id, rel_type, weight);
+        if (rel_err == AIRY_SUCCESS || rel_err == AIRY_EEXIST)
+            (*added)++;
+        else
+        {
+            (*failed)++;
+            if (first_err == AIRY_SUCCESS)
+                first_err = rel_err;
+        }
+    }
+    return first_err;
+}
+#endif
+
 airy_err_t airy_mr_l3_bind_entity(airy_mr_handle_t *handle,
                                                  const char                 *record_id,
                                                  const char                 *entity_type,
@@ -99,68 +159,32 @@ airy_err_t airy_mr_l3_bind_entity(airy_mr_handle_t *handle,
     if (!rels)
     {
         AIRY_LOG_WARN("l3_bind_entity: relations_json parse failed for '%s' — "
-                         "entity registered but no relations added", record_id);
-        return AIRY_SUCCESS; /* 实体已注册，关系解析失败不回滚 */
+                         "entity registered but relations rejected", record_id);
+        return AIRY_EINVAL; /* 实体已注册，关系解析失败不回滚 */
     }
 
     if (!cJSON_IsArray(rels))
     {
         AIRY_LOG_WARN("l3_bind_entity: relations_json not an array for '%s'", record_id);
         cJSON_Delete(rels);
-        return AIRY_SUCCESS;
+        return AIRY_EINVAL;
     }
 
     int added = 0;
     int failed = 0;
-    cJSON *item = NULL;
-    cJSON_ArrayForEach(item, rels)
-    {
-        cJSON *to_node = cJSON_GetObjectItem(item, "to");
-        cJSON *type_node = cJSON_GetObjectItem(item, "type");
-        cJSON *weight_node = cJSON_GetObjectItem(item, "weight");
-
-        if (!to_node || !cJSON_IsString(to_node) || !to_node->valuestring || !to_node->valuestring[0])
-        {
-            failed++;
-            continue;
-        }
-
-        const char *to_id = to_node->valuestring;
-        airy_mr_relation_type_t rel_type = AIRY_RELATION_ANY;
-        if (type_node && cJSON_IsString(type_node))
-            rel_type = l3_parse_relation_type(type_node->valuestring);
-
-        float weight = 1.0f;
-        if (weight_node && cJSON_IsNumber(weight_node))
-            weight = (float)weight_node->valuedouble;
-
-        /* 确保目标实体存在（KG 要求两端节点先注册） */
-        airy_err_t add_err = airy_mr_kg_add_entity(handle->l3_struct, to_id);
-        if (add_err != AIRY_SUCCESS && add_err != AIRY_EEXIST)
-        {
-            AIRY_LOG_DEBUG("l3_bind_entity: target add_entity '%s' failed (err=%d)", to_id, (int)add_err);
-            failed++;
-            continue;
-        }
-
-        airy_err_t rel_err = airy_mr_kg_add_relation(
-            handle->l3_struct, record_id, to_id, rel_type, weight);
-        if (rel_err == AIRY_SUCCESS)
-            added++;
-        else
-            failed++;
-    }
-
+    airy_err_t res = l3_add_rels(handle, record_id, rels, &added, &failed);
     cJSON_Delete(rels);
+    if (res != AIRY_SUCCESS)
+        AIRY_LOG_WARN("l3_bind_entity: '%s' %d/%d relations rejected", record_id,
+                      failed, added + failed);
     AIRY_LOG_INFO("l3_bind_entity: '%s' registered, %d relations added, %d failed",
                      record_id, added, failed);
-    return AIRY_SUCCESS;
+    return res;
 #else
-    /* 无 cJSON：实体已注册，但无法解析关系数组。记录警告但不失败
-     * （实体注册本身是有效操作）。 */
+    /* 请求关系但无法解析：显式报错，不能把未生效的关系静默当成功。 */
     AIRY_LOG_WARN("l3_bind_entity: cJSON unavailable — entity '%s' registered "
                      "but relations_json not parsed", record_id);
-    return AIRY_SUCCESS;
+    return AIRY_ENOTSUP;
 #endif
 }
 
