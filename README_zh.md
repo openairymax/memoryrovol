@@ -125,7 +125,6 @@ memoryrovol/
 │                                     #     （MemorySwap、相似度、遗忘、
 │                                     #      DBSCAN、重排序、LRU、时间分片等）
 │
-├── .github/                          # CI 工作流
 ├── .clang-format  .editorconfig  .gitattributes  .git-blame-ignore-revs
 ├── .pre-commit-config.yaml
 ├── CMakeLists.txt                    # 顶层构建（project agentos-memoryrovol）
