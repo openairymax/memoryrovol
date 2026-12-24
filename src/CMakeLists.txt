@@ -154,6 +154,8 @@ set(CORE_SOURCES
     license_store.c
     license_trial.c
     license_crl.c
+    license_ocsp.c
+    license_ocsp_io.c
     license_metering.c
     # §45.69：garbage_collector.c 由 687 行拆为三单元（G24 单文件 < 500 行）：
     # 生命周期与对象登记、标记-清扫引擎、统计与池登记。

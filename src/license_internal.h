@@ -19,6 +19,8 @@
 #include "../include/license.h"
 #include "memory_compat.h"
 
+#include <time.h>
+
 /* 进程级许可证状态：由 license.c 定义，其余单元只读（parse 写入） */
 extern airy_mr_license_status_t g_license_status;
 extern int                      g_license_initialized;
@@ -45,5 +47,11 @@ void license_metering_bind_persist(const char *path);
 
 /* license_crl.c：释放吊销上下文并清零（shutdown 对称回收） */
 void license_crl_release(void);
+
+/* license_ocsp.c：OCSP 兼容端点查询（1=吊销，0=有效，-1=不可用） */
+int lic_ocsp_check(const char *license_id, const char *url,
+                   airy_mr_revocation_result_t *result, time_t now);
+int lic_ocsp_post(const char *url, const char *body, char *resp, size_t cap,
+                  size_t *out_len);
 
 #endif /* MEMORYROVOL_LICENSE_INTERNAL_H */

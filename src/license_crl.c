@@ -3,8 +3,8 @@
  * @brief MemoryRovol 许可证吊销（CRL/OCSP）单元
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
- * CRL 为本地文件列表，OCSP 走 OpenSSL BIO 的最小 HTTP 探测；两者都失败时
- * 状态为 UNAVAILABLE 而非 VALID（不放行未确认的吊销结论）。
+ * CRL 为严格校验的本地文件列表，OCSP 兼容端点走 license_ocsp.c 的
+ * HTTPS 客户端；两者都失败时状态为 UNAVAILABLE 而非 VALID。
  */
 
 #include "license_internal.h"
@@ -37,6 +37,8 @@ static struct
     size_t                      count;
     size_t                      capacity;
     time_t                      last_loaded;
+    int                         crl_configured;
+    int                         crl_invalid;
     char                        ocsp_url[512];
     airy_mr_revocation_status_t cached_status;
     time_t                      last_revocation_check;
@@ -105,82 +107,139 @@ static int crl_parse_line(const char *line, size_t line_len, crl_entry_t *entry)
         if (*p == ',')
         {
             p++;
-            entry->revoked_at = (time_t) strtoull(p, NULL, 10);
+            if (*p == '\0' || *p == ',')
+            {
+                entry->revoked_at = 0;
+                return 0;
+            }
+            const char *digits = p;
+            uint64_t    val    = 0;
+            while (*p >= '0' && *p <= '9')
+            {
+                if (val > ((uint64_t) -1 - (uint64_t) (*p - '0')) / 10ULL)
+                    return AIRY_EINVAL;
+                val = val * 10ULL + (uint64_t) (*p - '0');
+                p++;
+            }
+            if (p == digits || (*p != '\0' && *p != '\r' && *p != '\n'))
+                return AIRY_EINVAL;
+            entry->revoked_at = (time_t) val;
         }
     }
 
     return 0;
 }
 
+static void crl_mark_invalid(void)
+{
+    airy_mr_mutex_lock(&g_license_mutex);
+    crl_free_entries();
+    g_revocation_ctx.crl_configured      = 1;
+    g_revocation_ctx.crl_invalid         = 1;
+    g_revocation_ctx.cached_status       = AIRY_REVOCATION_UNKNOWN;
+    g_revocation_ctx.last_revocation_check = 0;
+    airy_mr_mutex_unlock(&g_license_mutex);
+}
+
 int airy_mr_license_load_crl(const char *crl_path)
 {
-    if (!crl_path)
+    if (!crl_path || !crl_path[0])
         return AIRY_EINVAL;
 
-    FILE *fp = fopen(crl_path, "r");
-    if (!fp)
-        return AIRY_EINVAL;
-
-    fseek(fp, 0, SEEK_END);
-    long fsize = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-
-    if (fsize <= 0 || (size_t) fsize > AIRY_CRL_MAX_FILE_SIZE)
+    char  *raw = (char *) AIRY_MALLOC(AIRY_CRL_MAX_FILE_SIZE + 1);
+    if (!raw)
     {
-        fclose(fp);
+        crl_mark_invalid();
+        return AIRY_ENOMEM;
+    }
+    size_t raw_len = 0;
+    if (lic_store_read(crl_path, raw, AIRY_CRL_MAX_FILE_SIZE + 1, &raw_len) != 0)
+    {
+        AIRY_FREE(raw);
+        crl_mark_invalid();
         return AIRY_EINVAL;
     }
+    raw[raw_len] = '\0';
 
     size_t valid_count = 0;
-    char   line[512];
-    long   saved_pos = ftell(fp);
-    while (fgets(line, sizeof(line), fp))
+    size_t pos         = 0;
+    while (pos < raw_len)
     {
+        size_t end = pos;
+        while (end < raw_len && raw[end] != '\n')
+            end++;
+        size_t len = end - pos;
+        if (len >= 512)
+        {
+            AIRY_FREE(raw);
+            crl_mark_invalid();
+            return AIRY_EINVAL;
+        }
+        char line[512];
+        AIRY_MEMCPY(line, raw + pos, len);
+        line[len] = '\0';
         crl_entry_t entry;
-        if (crl_parse_line(line, strlen(line), &entry) == 0)
+        int pr = crl_parse_line(line, len, &entry);
+        if (pr < 0)
+        {
+            AIRY_FREE(raw);
+            crl_mark_invalid();
+            return AIRY_EINVAL;
+        }
+        if (pr == 0)
         {
             valid_count++;
+            if (valid_count > AIRY_CRL_MAX_ENTRIES)
+            {
+                AIRY_FREE(raw);
+                crl_mark_invalid();
+                return AIRY_EINVAL;
+            }
         }
-    }
-
-    if (valid_count == 0)
-    {
-        fclose(fp);
-        return 0;
-    }
-
-    if (valid_count > AIRY_CRL_MAX_ENTRIES)
-    {
-        valid_count = AIRY_CRL_MAX_ENTRIES;
+        pos = end + (end < raw_len ? 1U : 0U);
     }
 
     crl_entry_t *new_entries = NULL;
-    SAFE_MALLOC_ARRAY(new_entries, valid_count, sizeof(crl_entry_t));
-
-    fseek(fp, saved_pos, SEEK_SET);
-    size_t entry_count = 0;
-    while (fgets(line, sizeof(line), fp) && entry_count < valid_count)
+    if (valid_count > 0)
     {
-        crl_entry_t entry;
-        int         parse_result = crl_parse_line(line, strlen(line), &entry);
-        if (parse_result == 0)
+        new_entries = (crl_entry_t *) AIRY_CALLOC(valid_count, sizeof(crl_entry_t));
+        if (!new_entries)
         {
-            AIRY_MEMCPY_SAFE(&new_entries[entry_count], &entry, sizeof(crl_entry_t), sizeof(crl_entry_t));
-            entry_count++;
+            AIRY_FREE(raw);
+            crl_mark_invalid();
+            return AIRY_ENOMEM;
+        }
+        size_t entry_count = 0;
+        pos                = 0;
+        while (pos < raw_len && entry_count < valid_count)
+        {
+            size_t end = pos;
+            while (end < raw_len && raw[end] != '\n')
+                end++;
+            size_t len = end - pos;
+            char   line[512];
+            AIRY_MEMCPY(line, raw + pos, len);
+            line[len] = '\0';
+            crl_entry_t entry;
+            if (crl_parse_line(line, len, &entry) == 0)
+                new_entries[entry_count++] = entry;
+            pos = end + (end < raw_len ? 1U : 0U);
         }
     }
-    fclose(fp);
+    AIRY_FREE(raw);
 
     airy_mr_mutex_lock(&g_license_mutex);
-
     crl_free_entries();
-    g_revocation_ctx.entries     = new_entries;
-    g_revocation_ctx.count       = entry_count;
-    g_revocation_ctx.capacity    = valid_count;
-    g_revocation_ctx.last_loaded = time(NULL);
-
+    g_revocation_ctx.entries              = new_entries;
+    g_revocation_ctx.count                = valid_count;
+    g_revocation_ctx.capacity             = valid_count;
+    g_revocation_ctx.last_loaded          = time(NULL);
+    g_revocation_ctx.crl_configured        = 1;
+    g_revocation_ctx.crl_invalid           = 0;
+    g_revocation_ctx.cached_status         = AIRY_REVOCATION_UNKNOWN;
+    g_revocation_ctx.last_revocation_check = 0;
+    g_revocation_ctx.cached_reason[0]      = '\0';
     airy_mr_mutex_unlock(&g_license_mutex);
-
     return 0;
 }
 
@@ -192,6 +251,9 @@ int airy_mr_license_set_ocsp_url(const char *ocsp_url)
     airy_mr_mutex_lock(&g_license_mutex);
 
     snprintf(g_revocation_ctx.ocsp_url, sizeof(g_revocation_ctx.ocsp_url), "%s", ocsp_url);
+    g_revocation_ctx.cached_status          = AIRY_REVOCATION_UNKNOWN;
+    g_revocation_ctx.last_revocation_check  = 0;
+    g_revocation_ctx.cached_reason[0]       = '\0';
 
     airy_mr_mutex_unlock(&g_license_mutex);
 
@@ -213,99 +275,6 @@ static int check_crl_revocation(const char *license_id)
     return 0;
 }
 
-#ifdef AIRY_USE_OPENSSL
-    #include <openssl/bio.h>
-    #include <openssl/err.h>
-    #include <openssl/ocsp.h>
-
-static int perform_ocsp_check(const char *license_id, const char *ocsp_url, airy_mr_revocation_result_t *result)
-{
-    if (!license_id || !ocsp_url || !result)
-        return AIRY_EINVAL;
-
-    BIO *cbio = BIO_new_connect(ocsp_url);
-    if (!cbio)
-    {
-        result->status = AIRY_REVOCATION_UNAVAILABLE;
-        return AIRY_EINVAL;
-    }
-
-    if (BIO_do_connect(cbio) <= 0)
-    {
-        BIO_free(cbio);
-        result->status = AIRY_REVOCATION_UNAVAILABLE;
-        return AIRY_EINVAL;
-    }
-
-    char request_body[512];
-    snprintf(request_body, sizeof(request_body), "{\"license_id\":\"%s\",\"action\":\"check\"}", license_id);
-
-    char http_request[1024];
-    snprintf(http_request,
-             sizeof(http_request),
-             "POST /revocation/check HTTP/1.1\r\n"
-             "Host: %s\r\n"
-             "Content-Type: application/json\r\n"
-             "Content-Length: %zu\r\n"
-             "Connection: close\r\n\r\n%s",
-             ocsp_url,
-             strlen(request_body),
-             request_body);
-
-    BIO_write(cbio, http_request, (int) strlen(http_request));
-
-    char response[4096] = {0};
-    int  bytes_read     = BIO_read(cbio, response, sizeof(response) - 1);
-    BIO_free(cbio);
-
-    if (bytes_read <= 0)
-    {
-        result->status = AIRY_REVOCATION_UNAVAILABLE;
-        return AIRY_EINVAL;
-    }
-    response[bytes_read] = '\0';
-
-    const char *body = strstr(response, "\r\n\r\n");
-    if (body)
-    {
-        body += 4;
-    }
-    else
-    {
-        body = response;
-    }
-
-    if (strstr(body, "\"revoked\":true") || strstr(body, "\"status\":\"revoked\""))
-    {
-        result->status           = AIRY_REVOCATION_REVOKED;
-        const char *reason_start = strstr(body, "\"reason\":\"");
-        if (reason_start)
-        {
-            reason_start += 10;
-            const char *reason_end = strchr(reason_start, '"');
-            if (reason_end)
-            {
-                size_t rlen = (size_t) (reason_end - reason_start);
-                if (rlen >= sizeof(result->revocation_reason))
-                    rlen = sizeof(result->revocation_reason) - 1;
-                AIRY_MEMCPY_SAFE(result->revocation_reason, reason_start, rlen, sizeof(result->revocation_reason));
-                result->revocation_reason[rlen] = '\0';
-            }
-        }
-        return 1;
-    }
-
-    if (strstr(body, "\"revoked\":false") || strstr(body, "\"status\":\"valid\""))
-    {
-        result->status = AIRY_REVOCATION_VALID;
-        return 0;
-    }
-
-    result->status = AIRY_REVOCATION_UNAVAILABLE;
-    return AIRY_EINVAL;
-}
-#endif
-
 int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
 {
     if (!result)
@@ -323,12 +292,25 @@ int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
     airy_mr_mutex_lock(&g_license_mutex);
 
     time_t now = time(NULL);
-    if (g_revocation_ctx.cached_status != AIRY_REVOCATION_UNKNOWN &&
+    if ((g_revocation_ctx.cached_status == AIRY_REVOCATION_VALID ||
+         g_revocation_ctx.cached_status == AIRY_REVOCATION_REVOKED) &&
+        g_revocation_ctx.last_revocation_check <= now &&
         (now - g_revocation_ctx.last_revocation_check) < AIRY_REVOCATION_CHECK_INTERVAL_SEC)
     {
         result->status       = g_revocation_ctx.cached_status;
         result->last_checked = g_revocation_ctx.last_revocation_check;
-        AIRY_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason, sizeof(result->revocation_reason));
+        AIRY_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.cached_reason,
+                          sizeof(result->revocation_reason));
+        result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
+        airy_mr_mutex_unlock(&g_license_mutex);
+        return 0;
+    }
+
+    if (g_revocation_ctx.crl_invalid)
+    {
+        result->status       = AIRY_REVOCATION_UNAVAILABLE;
+        result->last_checked = now;
+        AIRY_STRNCPY_TERM(result->revocation_reason, "invalid CRL", sizeof(result->revocation_reason));
         result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
         airy_mr_mutex_unlock(&g_license_mutex);
         return 0;
@@ -343,7 +325,8 @@ int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
         {
             if (strcmp(g_revocation_ctx.entries[i].license_id, g_license_status.license_id) == 0)
             {
-                AIRY_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.entries[i].reason, sizeof(result->revocation_reason));
+                AIRY_STRNCPY_TERM(result->revocation_reason, g_revocation_ctx.entries[i].reason,
+                                  sizeof(result->revocation_reason));
                 result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
                 break;
             }
@@ -351,12 +334,15 @@ int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
     }
     else if (g_revocation_ctx.ocsp_url[0] != '\0')
     {
-#ifdef AIRY_USE_OPENSSL
-        perform_ocsp_check(g_license_status.license_id, g_revocation_ctx.ocsp_url, result);
-#else
-        result->status       = AIRY_REVOCATION_VALID;
         result->last_checked = now;
-#endif
+        if (lic_ocsp_check(g_license_status.license_id, g_revocation_ctx.ocsp_url, result, now) < 0)
+        {
+            result->status = AIRY_REVOCATION_UNAVAILABLE;
+            if (result->revocation_reason[0] == '\0')
+                AIRY_STRNCPY_TERM(result->revocation_reason, "revocation endpoint unavailable",
+                                  sizeof(result->revocation_reason));
+            result->revocation_reason[sizeof(result->revocation_reason) - 1] = '\0';
+        }
     }
     else
     {
@@ -364,10 +350,14 @@ int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
         result->last_checked = now;
     }
 
-    g_revocation_ctx.cached_status         = result->status;
-    g_revocation_ctx.last_revocation_check = now;
-    AIRY_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason, sizeof(g_revocation_ctx.cached_reason));
-    g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
+    if (result->status == AIRY_REVOCATION_VALID || result->status == AIRY_REVOCATION_REVOKED)
+    {
+        g_revocation_ctx.cached_status         = result->status;
+        g_revocation_ctx.last_revocation_check = now;
+        AIRY_STRNCPY_TERM(g_revocation_ctx.cached_reason, result->revocation_reason,
+                          sizeof(g_revocation_ctx.cached_reason));
+        g_revocation_ctx.cached_reason[sizeof(g_revocation_ctx.cached_reason) - 1] = '\0';
+    }
 
     airy_mr_mutex_unlock(&g_license_mutex);
 
@@ -378,6 +368,6 @@ int airy_mr_license_is_revoked(void)
 {
     airy_mr_revocation_result_t result;
     if (airy_mr_license_check_revocation(&result) != 0)
-        return 0;
-    return (result.status == AIRY_REVOCATION_REVOKED) ? 1 : 0;
+        return 1;
+    return (result.status == AIRY_REVOCATION_VALID) ? 0 : 1;
 }

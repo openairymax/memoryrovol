@@ -130,7 +130,8 @@ int airy_mr_license_init(const char *license_path)
     const char *crl_path = getenv("MEMORYROVOL_CRL_PATH");
     if (crl_path && *crl_path)
     {
-        airy_mr_license_load_crl(crl_path);
+        if (airy_mr_license_load_crl(crl_path) != 0 && g_license_status.valid)
+            lic_revoke();
     }
 
     const char *ocsp_url = getenv("MEMORYROVOL_OCSP_URL");
@@ -142,7 +143,8 @@ int airy_mr_license_init(const char *license_path)
     if (g_license_status.valid)
     {
         airy_mr_revocation_result_t rev_result;
-        if (airy_mr_license_check_revocation(&rev_result) == 0 && rev_result.status == AIRY_REVOCATION_REVOKED)
+        if (airy_mr_license_check_revocation(&rev_result) != 0 ||
+            rev_result.status != AIRY_REVOCATION_VALID)
             lic_revoke();
     }
 
@@ -192,9 +194,24 @@ int airy_mr_license_reload(const char *license_path)
     if (rc != 0)
         lic_fallback();
 
-    airy_mr_revocation_result_t rev_result;
-    if (airy_mr_license_check_revocation(&rev_result) == 0 && rev_result.status == AIRY_REVOCATION_REVOKED)
-        lic_revoke();
+    const char *crl_path = getenv("MEMORYROVOL_CRL_PATH");
+    if (crl_path && *crl_path)
+    {
+        if (airy_mr_license_load_crl(crl_path) != 0 && g_license_status.valid)
+            lic_revoke();
+    }
+
+    const char *ocsp_url = getenv("MEMORYROVOL_OCSP_URL");
+    if (ocsp_url && *ocsp_url)
+        airy_mr_license_set_ocsp_url(ocsp_url);
+
+    if (g_license_status.valid)
+    {
+        airy_mr_revocation_result_t rev_result;
+        if (airy_mr_license_check_revocation(&rev_result) != 0 ||
+            rev_result.status != AIRY_REVOCATION_VALID)
+            lic_revoke();
+    }
 
     return 0;
 }
