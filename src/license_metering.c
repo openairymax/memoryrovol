@@ -130,7 +130,7 @@ static int metering_parse(const char *buf, size_t len, uint64_t *usage, uint64_t
     if (strlen(crc_field) != 9 || crc_field[8] != '\n')
         return -1;
     char hex[9];
-    memcpy(hex, crc_field, 8);
+    AIRY_MEMCPY(hex, crc_field, 8);
     hex[8] = '\0';
     char *end = NULL;
     unsigned long stored = strtoul(hex, &end, 16);
@@ -142,7 +142,7 @@ static int metering_parse(const char *buf, size_t len, uint64_t *usage, uint64_t
     char copy[1024];
     if (len >= sizeof(copy))
         return -1;
-    memcpy(copy, buf, len + 1);
+    AIRY_MEMCPY(copy, buf, len + 1);
     char *lines[16] = {0};
     size_t nlines = 0;
     char *p = copy;
@@ -230,7 +230,7 @@ int airy_mr_metering_restore(const char *path)
         return -4;
     }
     airy_mr_mutex_lock(&g_license_mutex);
-    memcpy(g_metering_ctx.quota.usage, usage, sizeof(usage));
+    AIRY_MEMCPY(g_metering_ctx.quota.usage, usage, sizeof(usage));
     g_metering_ctx.seen = (uint64_t)now;
     g_metering_ctx.dirty = 1;
     airy_mr_mutex_unlock(&g_license_mutex);

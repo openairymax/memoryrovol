@@ -97,7 +97,7 @@ static int store_mkdirs(const char *path)
     size_t len = strlen(path);
     if (len == 0 || len >= sizeof(tmp))
         return -1;
-    memcpy(tmp, path, len + 1);
+    AIRY_MEMCPY(tmp, path, len + 1);
     for (size_t i = 1; i < len; i++) {
         char c = tmp[i];
 #ifdef _WIN32

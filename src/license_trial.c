@@ -54,7 +54,7 @@ static int trial_parse(const char *buf, size_t len)
     if (strlen(crc_field) != 9 || crc_field[8] != '\n')
         return -1;
     char hex[9];
-    memcpy(hex, crc_field, 8);
+    AIRY_MEMCPY(hex, crc_field, 8);
     hex[8] = '\0';
     char *end = NULL;
     unsigned long stored = strtoul(hex, &end, 16);
@@ -66,7 +66,7 @@ static int trial_parse(const char *buf, size_t len)
     char copy[256];
     if (len >= sizeof(copy))
         return -1;
-    memcpy(copy, buf, len + 1);
+    AIRY_MEMCPY(copy, buf, len + 1);
     char *lines[5] = {0};
     int nlines = 0;
     char *p = copy;
