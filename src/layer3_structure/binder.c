@@ -213,7 +213,7 @@ airy_err_t airy_mr_layer3_bind_entities(const char             *entity_a,
     if (!entity_a || !entity_b)
         return AIRY_EINVAL;
 
-    if (MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE) != AIRY_SUCCESS)
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_L3_STRUCTURE))
         return AIRY_ELICENSE;
 
     airy_err_t err = ensure_binding_context();

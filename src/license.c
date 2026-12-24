@@ -87,6 +87,28 @@ static const char *get_default_license_path(void)
 
 /* ========== 公共 API 实现 ========== */
 
+static void lic_fallback(void)
+{
+    AIRY_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+    g_license_status.valid         = 0;
+    g_license_status.level         = AIRY_LICENSE_TRIAL;
+    g_license_status.feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE;
+    AIRY_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
+    g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
+    time(&g_license_status.checked_at);
+}
+
+static void lic_revoke(void)
+{
+    AIRY_MEMSET(&g_license_status, 0, sizeof(g_license_status));
+    g_license_status.valid         = 0;
+    g_license_status.level         = AIRY_LICENSE_INVALID;
+    g_license_status.feature_flags = 0;
+    AIRY_STRNCPY_TERM(g_license_status.license_id, "REVOKED", sizeof(g_license_status.license_id));
+    g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
+    time(&g_license_status.checked_at);
+}
+
 int airy_mr_license_init(const char *license_path)
 {
     airy_mr_mutex_init(&g_license_mutex);
@@ -111,13 +133,8 @@ int airy_mr_license_init(const char *license_path)
         AIRY_STRNCPY_TERM(g_license_status.license_id, "LOCAL-DEV-FULL", sizeof(g_license_status.license_id));
         g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
 #else
-        g_license_status.valid         = 0;
-        g_license_status.level         = AIRY_LICENSE_TRIAL;
-        g_license_status.feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE;
-        AIRY_STRNCPY_TERM(g_license_status.license_id, "UNLICENSED", sizeof(g_license_status.license_id));
-        g_license_status.license_id[sizeof(g_license_status.license_id) - 1] = '\0';
+        lic_fallback();
 #endif
-        time(&g_license_status.checked_at);
     }
 
     g_license_initialized = 1;
@@ -138,11 +155,7 @@ int airy_mr_license_init(const char *license_path)
     {
         airy_mr_revocation_result_t rev_result;
         if (airy_mr_license_check_revocation(&rev_result) == 0 && rev_result.status == AIRY_REVOCATION_REVOKED)
-        {
-            g_license_status.valid         = 0;
-            g_license_status.level         = AIRY_LICENSE_INVALID;
-            g_license_status.feature_flags = AIRY_FEATURE_L1_RAW;
-        }
+            lic_revoke();
     }
 
     airy_mr_metering_init();
@@ -190,18 +203,13 @@ int airy_mr_license_is_trial(void)
 int airy_mr_license_reload(const char *license_path)
 {
     const char *path = license_path ? license_path : get_default_license_path();
-    license_do_verify(path);
+    int         rc   = license_do_verify(path);
+    if (rc != 0)
+        lic_fallback();
 
     airy_mr_revocation_result_t rev_result;
-    if (airy_mr_license_check_revocation(&rev_result) == 0)
-    {
-        if (rev_result.status == AIRY_REVOCATION_REVOKED)
-        {
-            g_license_status.valid         = 0;
-            g_license_status.level         = AIRY_LICENSE_INVALID;
-            g_license_status.feature_flags = AIRY_FEATURE_L1_RAW;
-        }
-    }
+    if (airy_mr_license_check_revocation(&rev_result) == 0 && rev_result.status == AIRY_REVOCATION_REVOKED)
+        lic_revoke();
 
     return 0;
 }

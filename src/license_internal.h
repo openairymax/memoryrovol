@@ -30,6 +30,11 @@ int license_do_verify(const char *path);
 /* license_parse.c：CRC32（trial 标记与计量持久化共用同一实现） */
 uint32_t license_crc32(const unsigned char *data, size_t len);
 
+/* license_json.c：base64 解码、许可证信封解包与已验签载荷解析 */
+int lic_b64_dec(const char *src, size_t n, unsigned char *dst, size_t cap, size_t *out_len);
+int lic_env_open(const char *content, const char **pay, size_t *pay_len, const char **sig, size_t *sig_len);
+int lic_json_parse(const char *json, airy_mr_license_status_t *status);
+
 /* license_metering.c：绑定计量持久化路径（不立即落盘） */
 void license_metering_bind_persist(const char *path);
 

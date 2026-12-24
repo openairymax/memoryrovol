@@ -37,18 +37,42 @@ static int level_from_name(const char *name)
     return -1;
 }
 
-static uint32_t crc32_compute(const unsigned char *data, size_t len)
+static int json_escape(const char *src, char *dst, size_t cap)
 {
-    uint32_t crc = 0xFFFFFFFF;
-    for (size_t i = 0; i < len; i++)
+    if (!src || !dst || cap == 0)
+        return -1;
+    size_t o = 0;
+    for (const unsigned char *p = (const unsigned char *) src; *p; p++)
     {
-        crc ^= data[i];
-        for (int j = 0; j < 8; j++)
+        unsigned char c = *p;
+        if (c == '"' || c == '\\')
         {
-            crc = (crc >> 1) ^ (0xEDB88320 & (-(crc & 1)));
+            if (o + 2 >= cap)
+                return -1;
+            dst[o++] = '\\';
+            dst[o++] = (char) c;
+        }
+        else if (c < 0x20)
+        {
+            if (o + 6 >= cap)
+                return -1;
+            static const char hex[] = "0123456789abcdef";
+            dst[o++] = '\\';
+            dst[o++] = 'u';
+            dst[o++] = '0';
+            dst[o++] = '0';
+            dst[o++] = hex[c >> 4];
+            dst[o++] = hex[c & 0x0F];
+        }
+        else
+        {
+            if (o + 1 >= cap)
+                return -1;
+            dst[o++] = (char) c;
         }
     }
-    return ~crc;
+    dst[o] = '\0';
+    return 0;
 }
 
 static size_t base64_encode(const unsigned char *src, size_t src_len, char *dst, size_t dst_size)
@@ -175,21 +199,29 @@ int main(int argc, char *argv[])
         license_id = lic_id_buf;
     }
 
+    char esc_id[256];
+    char esc_customer[512];
+    if (json_escape(license_id, esc_id, sizeof(esc_id)) != 0 ||
+        json_escape(customer, esc_customer, sizeof(esc_customer)) != 0)
+    {
+        fprintf(stderr, "Error: license fields too large or unsupported\n");
+        EVP_PKEY_free(pkey);
+        return 1;
+    }
+
     char json_payload[4096];
     int  json_len = snprintf(json_payload,
                             sizeof(json_payload),
                             "{"
                              "\"license_id\":\"%s\","
                              "\"customer\":\"%s\","
-                             "\"level\":%d,"
-                             "\"feature_flags\":%u,"
+                             "\"type\":\"%s\","
                              "\"issued_at\":%ld,"
                              "\"expires_at\":%ld"
                              "}",
-                            license_id,
-                            customer,
-                            level,
-                            level_flags[level],
+                            esc_id,
+                            esc_customer,
+                            level_names[level],
                             (long) now,
                             (long) expires_at);
 
@@ -253,20 +285,16 @@ int main(int argc, char *argv[])
     EVP_PKEY_free(pkey);
 
     char sig_b64[1024];
+    char payload_b64[6144];
     base64_encode(signature, sig_len, sig_b64, sizeof(sig_b64));
+    base64_encode((const unsigned char *) json_payload, (size_t) json_len, payload_b64, sizeof(payload_b64));
     free(signature);
-
-    uint32_t crc = crc32_compute((const unsigned char *) json_payload, (size_t) json_len);
 
     char output_buf[8192];
     int  output_len = snprintf(output_buf,
                               sizeof(output_buf),
-                              "%s,"
-                               "\"crc32\":\"%08X\","
-                               "\"signature\":\"%s\""
-                               "}",
-                              json_payload,
-                              crc,
+                               "{\"payload\":\"%s\",\"signature\":\"%s\"}\n",
+                              payload_b64,
                               sig_b64);
 
     if (output_len < 0 || (size_t) output_len >= sizeof(output_buf))
@@ -290,7 +318,6 @@ int main(int argc, char *argv[])
     printf("  Customer: %s\n", customer);
     printf("  License ID: %s\n", license_id);
     printf("  Expires: %ld (%d days from now)\n", (long) expires_at, expires_days);
-    printf("  CRC32: %08X\n", crc);
 
     return 0;
 }

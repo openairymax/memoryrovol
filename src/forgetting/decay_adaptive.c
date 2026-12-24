@@ -151,7 +151,8 @@ airy_err_t airy_mr_forgetting_enable_adaptive(airy_mr_forgetting_engine_t *engin
     if (!engine)
         return AIRY_EINVAL;
 
-    MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING);
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
 
     airy_mr_mutex_lock(engine->lock);
 

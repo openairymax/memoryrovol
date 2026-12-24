@@ -122,7 +122,6 @@ memoryrovol/
 │
 ├── tools/                            # License tooling (PRO build only)
 │   ├── license_sign.c                #   RSA-4096 license signer
-│   ├── license_signer.c              #   CLI front-end
 │   └── CMakeLists.txt
 │
 ├── scripts/                          # Build pipeline scripts

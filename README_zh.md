@@ -109,7 +109,6 @@ memoryrovol/
 │
 ├── tools/                            # 许可证工具（仅 PRO 构建）
 │   ├── license_sign.c                #   RSA-4096 许可证签名器
-│   ├── license_signer.c              #   CLI 前端
 │   └── CMakeLists.txt
 │
 ├── scripts/                          # 构建流水线脚本

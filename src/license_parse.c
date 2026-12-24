@@ -84,53 +84,13 @@ uint32_t license_crc32(const unsigned char *data, size_t len)
     return ~crc;
 }
 
-static size_t base64_decode(const char *src, size_t src_len, unsigned char *dst, size_t dst_size)
-{
-    static const unsigned char dtable[256] = {
-        ['A'] = 0,  ['B'] = 1,  ['C'] = 2,  ['D'] = 3,  ['E'] = 4,  ['F'] = 5,  ['G'] = 6,  ['H'] = 7,
-        ['I'] = 8,  ['J'] = 9,  ['K'] = 10, ['L'] = 11, ['M'] = 12, ['N'] = 13, ['O'] = 14, ['P'] = 15,
-        ['Q'] = 16, ['R'] = 17, ['S'] = 18, ['T'] = 19, ['U'] = 20, ['V'] = 21, ['W'] = 22, ['X'] = 23,
-        ['Y'] = 24, ['Z'] = 25, ['a'] = 26, ['b'] = 27, ['c'] = 28, ['d'] = 29, ['e'] = 30, ['f'] = 31,
-        ['g'] = 32, ['h'] = 33, ['i'] = 34, ['j'] = 35, ['k'] = 36, ['l'] = 37, ['m'] = 38, ['n'] = 39,
-        ['o'] = 40, ['p'] = 41, ['q'] = 42, ['r'] = 43, ['s'] = 44, ['t'] = 45, ['u'] = 46, ['v'] = 47,
-        ['w'] = 48, ['x'] = 49, ['y'] = 50, ['z'] = 51, ['0'] = 52, ['1'] = 53, ['2'] = 54, ['3'] = 55,
-        ['4'] = 56, ['5'] = 57, ['6'] = 58, ['7'] = 59, ['8'] = 60, ['9'] = 61, ['+'] = 62, ['/'] = 63};
-
-    size_t       out  = 0;
-    unsigned int buf  = 0;
-    int          bits = 0;
-
-    for (size_t i = 0; i < src_len && out < dst_size; i++)
-    {
-        unsigned char c = (unsigned char) src[i];
-        if (c == '=' || c == '\n' || c == '\r' || c == ' ')
-            continue;
-        if (dtable[c] == 0 && c != 'A')
-            break;
-
-        buf = (buf << 6) | dtable[c];
-        bits += 6;
-
-        if (bits >= 8)
-        {
-            bits -= 8;
-            if (out < dst_size)
-            {
-                dst[out++] = (unsigned char) (buf >> bits) & 0xFF;
-            }
-        }
-    }
-
-    return out;
-}
-
 /* ========== RSA-SHA256 签名验证 ========== */
 
 #ifdef AIRY_USE_OPENSSL
 
-static int license_openssl_verify(const char *json_data, const unsigned char *signature, size_t sig_len)
+static int license_openssl_verify(const char *data, size_t data_len, const unsigned char *signature, size_t sig_len)
 {
-    if (!json_data || !signature || sig_len == 0)
+    if (!data || data_len == 0 || !signature || sig_len == 0)
         return 0;
 
     EVP_PKEY     *pkey = NULL;
@@ -158,7 +118,7 @@ static int license_openssl_verify(const char *json_data, const unsigned char *si
 
     int result = 0;
     if (EVP_DigestVerifyInit(mdctx, NULL, EVP_sha256(), NULL, pkey) == 1 &&
-        EVP_DigestVerifyUpdate(mdctx, json_data, strlen(json_data)) == 1)
+        EVP_DigestVerifyUpdate(mdctx, data, data_len) == 1)
     {
         result = (EVP_DigestVerifyFinal(mdctx, signature, sig_len) == 1);
     }
@@ -182,149 +142,31 @@ static int license_openssl_verify(const char *json_data, const unsigned char *si
  * @param sig_len 签名长度
  * @return 1 验证成功，0 失败
  */
-static int verify_signature(const char *json_data, const unsigned char *signature_base64, size_t sig_len)
+static int verify_signature(const char *data, size_t data_len, const char *sig_b64, size_t sig_len)
 {
-    if (!json_data || !signature_base64 || sig_len == 0)
+    if (!data || data_len == 0 || !sig_b64 || sig_len == 0)
         return 0;
 
 #ifdef AIRY_USE_OPENSSL
-    unsigned char sig_bytes[512];
-    size_t        decoded_len = base64_decode((const char *) signature_base64, sig_len, sig_bytes, sizeof(sig_bytes));
-    if (decoded_len == 0)
+    unsigned char sig_bytes[1024];
+    size_t        decoded_len = 0;
+    if (lic_b64_dec(sig_b64, sig_len, sig_bytes, sizeof(sig_bytes), &decoded_len) != 0 || decoded_len == 0)
         return 0;
 
-    return license_openssl_verify(json_data, sig_bytes, decoded_len);
+    return license_openssl_verify(data, data_len, sig_bytes, decoded_len);
 #else
-    (void) base64_decode;
     return 0;
 #endif
 }
 
 /**
- * @brief 解析许可证 JSON 并填充状态结构体
- */
-static int parse_license_json(const char *json_content, airy_mr_license_status_t *status)
-{
-
-    if (!json_content || !status)
-        return AIRY_EINVAL;
-
-    AIRY_MEMSET(status, 0, sizeof(*status));
-    status->level = AIRY_LICENSE_INVALID;
-    status->valid = 0;
-
-    const char *p = json_content;
-
-    while (*p && *p != '{')
-        p++;
-    if (*p != '{')
-        return AIRY_EINVAL;
-
-    char license_id[64]  = {0};
-    char customer[128]   = {0};
-    char expires_str[32] = {0};
-    char level_str[16]   = {0};
-
-    const char *fields[]  = {"license_id", "customer", "expires_at", "type"};
-    char       *targets[] = {license_id, customer, expires_str, level_str};
-    size_t      sizes[]   = {sizeof(license_id), sizeof(customer), sizeof(expires_str), sizeof(level_str)};
-
-    for (int f = 0; f < 4; f++)
-    {
-        const char *key   = fields[f];
-        const char *found = strstr(p, key);
-        if (!found)
-            continue;
-
-        const char *colon = strchr(found, ':');
-        if (!colon)
-            continue;
-
-        const char *val_start = colon + 1;
-        while (*val_start && (*val_start == ' ' || *val_start == '\t' || *val_start == '"'))
-            val_start++;
-
-        const char *val_end = val_start;
-        while (*val_end && *val_end != '"' && *val_end != ',' && *val_end != '}' && *val_end != '\n')
-            val_end++;
-
-        size_t len = (size_t) (val_end - val_start);
-        if (len >= sizes[f])
-            len = sizes[f] - 1;
-        AIRY_MEMCPY_SAFE(targets[f], val_start, len, sizes[f]);
-        targets[f][len] = '\0';
-    }
-
-    AIRY_STRNCPY_TERM(status->license_id, license_id, sizeof(status->license_id));
-    status->license_id[sizeof(status->license_id) - 1] = '\0';
-    AIRY_STRNCPY_TERM(status->customer, customer, sizeof(status->customer));
-    status->customer[sizeof(status->customer) - 1] = '\0';
-
-    if (strlen(expires_str) > 0)
-    {
-        status->expires_at = (time_t) atol(expires_str);
-    }
-    else
-    {
-        status->expires_at = 0;
-    }
-
-    if (strstr(level_str, "enterprise_plus") || strstr(level_str, "enterprise+"))
-    {
-        status->level = AIRY_LICENSE_ENTERPRISE_PLUS;
-    }
-    else if (strstr(level_str, "enterprise"))
-    {
-        status->level = AIRY_LICENSE_ENTERPRISE;
-    }
-    else if (strstr(level_str, "pro"))
-    {
-        status->level = AIRY_LICENSE_PRO;
-    }
-    else if (strstr(level_str, "trial") || strlen(level_str) == 0)
-    {
-        status->level = AIRY_LICENSE_TRIAL;
-    }
-    else
-    {
-        status->level = AIRY_LICENSE_INVALID;
-    }
-
-    switch (status->level)
-    {
-    case AIRY_LICENSE_TRIAL:
-        status->feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE;
-        break;
-    case AIRY_LICENSE_PRO:
-        status->feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE | AIRY_FEATURE_L3_STRUCTURE |
-                                AIRY_FEATURE_FORGETTING;
-        break;
-    case AIRY_LICENSE_ENTERPRISE:
-        status->feature_flags = AIRY_FEATURE_L1_RAW | AIRY_FEATURE_L2_FEATURE | AIRY_FEATURE_L3_STRUCTURE |
-                                AIRY_FEATURE_L4_PATTERN | AIRY_FEATURE_FORGETTING | AIRY_FEATURE_ATTRACTOR |
-                                AIRY_FEATURE_PERSISTENCE | AIRY_FEATURE_ASYNC;
-        break;
-    case AIRY_LICENSE_ENTERPRISE_PLUS:
-        status->feature_flags = 0xFFFFFFFFu;
-        break;
-    default:
-        status->feature_flags = AIRY_FEATURE_L1_RAW;
-        break;
-    }
-
-    return 0;
-}
-
-/**
- * @brief 核心验证逻辑：读取+解析+验签+时效检查（单元入口 license_do_verify）
+ * @brief 核心验证逻辑：读取信封 + 验签载荷 + 字段解析 + 时效检查
  */
 int license_do_verify(const char *path)
 {
     FILE *fp = fopen(path, "r");
     if (!fp)
-    {
         return AIRY_EINVAL;
-    }
 
     fseek(fp, 0, SEEK_END);
     long fsize = ftell(fp);
@@ -347,108 +189,57 @@ int license_do_verify(const char *path)
     content[nread] = '\0';
     fclose(fp);
 
-    const char *sig_marker = "\"signature\":\"";
-    const char *sig_start  = strstr(content, sig_marker);
-    if (!sig_start)
+    const char *pay_b64 = NULL;
+    const char *sig_b64 = NULL;
+    size_t      pay_len = 0;
+    size_t      sig_len = 0;
+    if (lic_env_open(content, &pay_b64, &pay_len, &sig_b64, &sig_len) != 0)
     {
         AIRY_FREE(content);
         return -6;
     }
 
-    sig_start += strlen(sig_marker);
-    const char *sig_end = strchr(sig_start, '"');
-    if (!sig_end)
+    size_t         raw_cap = (pay_len / 4) * 3 + 4;
+    unsigned char *raw     = (unsigned char *) AIRY_MALLOC(raw_cap);
+    if (!raw)
     {
+        AIRY_FREE(content);
+        return AIRY_EINVAL;
+    }
+    size_t raw_len = 0;
+    if (lic_b64_dec(pay_b64, pay_len, raw, raw_cap - 1, &raw_len) != 0 || raw_len == 0)
+    {
+        AIRY_FREE(raw);
         AIRY_FREE(content);
         return -6;
     }
+    raw[raw_len] = '\0';
 
-    size_t         sig_b64_len = (size_t) (sig_end - sig_start);
-    unsigned char *sig_b64     = (unsigned char *) AIRY_MALLOC(sig_b64_len + 1);
-    if (!sig_b64)
+    if (!verify_signature((const char *) raw, raw_len, sig_b64, sig_len))
     {
-        AIRY_FREE(content);
-        return AIRY_EINVAL;
-    }
-    AIRY_MEMCPY_SAFE(sig_b64, sig_start, sig_b64_len, sig_b64_len + 1);
-    sig_b64[sig_b64_len] = '\0';
-
-    char *json_end = strstr(content, ",\"signature\"");
-    if (!json_end)
-        json_end = strrchr(content, '}');
-    size_t json_data_len = json_end ? (size_t) (json_end - content) : nread;
-
-    char *json_data = (char *) AIRY_MALLOC(json_data_len + 1);
-    if (!json_data)
-    {
-        AIRY_FREE(sig_b64);
-        AIRY_FREE(content);
-        return AIRY_EINVAL;
-    }
-    AIRY_MEMCPY_SAFE(json_data, content, json_data_len, json_data_len + 1);
-    json_data[json_data_len] = '\0';
-
-    const char *crc_marker = "\"crc32\":\"";
-    const char *crc_start  = strstr(content, crc_marker);
-    if (crc_start && crc_start < sig_start)
-    {
-        crc_start += strlen(crc_marker);
-        const char *crc_end = strchr(crc_start, '"');
-        if (crc_end)
-        {
-            size_t crc_str_len = (size_t) (crc_end - crc_start);
-            char   crc_str[16] = {0};
-            if (crc_str_len < sizeof(crc_str))
-            {
-                AIRY_MEMCPY_SAFE(crc_str, crc_start, crc_str_len, sizeof(crc_str));
-                uint32_t expected_crc = (uint32_t) strtoul(crc_str, NULL, 16);
-                uint32_t actual_crc   = license_crc32((const unsigned char *) json_data, json_data_len);
-                if (actual_crc != expected_crc)
-                {
-                    AIRY_FREE(json_data);
-                    AIRY_FREE(sig_b64);
-                    AIRY_FREE(content);
-                    return -8;
-                }
-            }
-        }
-    }
-
-    int sig_result = verify_signature(json_data, sig_b64, sig_b64_len);
-
-    AIRY_FREE(json_data);
-    AIRY_FREE(sig_b64);
-
-    if (!sig_result)
-    {
+        AIRY_FREE(raw);
         AIRY_FREE(content);
         return -7;
     }
-
-    airy_mr_license_status_t temp_status;
-    int                      parse_err = parse_license_json(content, &temp_status);
     AIRY_FREE(content);
 
+    airy_mr_license_status_t temp_status;
+    int                      parse_err = lic_json_parse((const char *) raw, &temp_status);
+    AIRY_FREE(raw);
     if (parse_err != 0)
         return parse_err;
 
     time_t now = time(NULL);
-
     if (temp_status.expires_at > 0 && temp_status.expires_at < now)
-    {
         return -4;
-    }
 
     static time_t s_last_check = 0;
     if (s_last_check > 0 && now < s_last_check - 300)
-    {
         return -5;
-    }
     s_last_check = now;
 
     AIRY_MEMCPY_SAFE(&g_license_status, &temp_status, sizeof(g_license_status), sizeof(g_license_status));
     g_license_status.valid = 1;
     time(&g_license_status.checked_at);
-
     return 0;
 }

@@ -70,7 +70,8 @@ airy_err_t airy_mr_forgetting_create(const airy_mr_forgetting_config_t *manager,
     if (!layer1 || !out_engine)
         return AIRY_EINVAL;
 
-    MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING);
+    if (!MR_LICENSE_CHECK(AIRY_FEATURE_FORGETTING))
+        return AIRY_ELICENSE;
 
     /* === O12: 确保 exp 查表已初始化（线程安全：多次调用幂等） === */
     if (!g_exp_table_initialized)

@@ -150,6 +150,7 @@ set(CORE_SOURCES
     cross_layer_event_queue.c
     license.c
     license_parse.c
+    license_json.c
     license_trial.c
     license_crl.c
     license_metering.c
