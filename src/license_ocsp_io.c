@@ -21,6 +21,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #define ocsp_close closesocket
 typedef SOCKET ocsp_fd_t;
 #define OCSP_BAD_FD INVALID_SOCKET
@@ -155,8 +156,15 @@ static int ocsp_wait_fd(ocsp_fd_t fd, int want_write, uint64_t deadline)
 #ifndef _WIN32
         struct pollfd pfd = {.fd = fd, .events = (short)(want_write ? POLLOUT : POLLIN)};
         int rc = poll(&pfd, 1, left);
-        if (rc > 0)
-            return (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) ? -1 : 0;
+        if (rc > 0) {
+            if (pfd.revents & POLLNVAL)
+                return -1;
+            if (want_write)
+                return (pfd.revents & (POLLERR | POLLHUP)) ? -1 : 0;
+            if (pfd.revents & (POLLIN | POLLHUP))
+                return 0;
+            return (pfd.revents & POLLERR) ? -1 : 0;
+        }
         if (rc < 0 && errno == EINTR)
             continue;
         if (rc <= 0)
@@ -169,7 +177,7 @@ static int ocsp_wait_fd(ocsp_fd_t fd, int want_write, uint64_t deadline)
         int rc = select(0, want_write ? NULL : &set, want_write ? &set : NULL, NULL, &tv);
         if (rc > 0)
             return 0;
-        if (rc == 0)
+        if (rc == 0 || rc == SOCKET_ERROR)
             return -1;
 #endif
     }
@@ -182,6 +190,12 @@ static int ocsp_nonblock(ocsp_fd_t fd, int on)
     if (flags < 0)
         return -1;
     return fcntl(fd, F_SETFL, on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK));
+}
+#else
+static int ocsp_nonblock(ocsp_fd_t fd, int on)
+{
+    u_long mode = on ? 1UL : 0UL;
+    return ioctlsocket(fd, FIONBIO, &mode) == 0 ? 0 : -1;
 }
 #endif
 
@@ -213,27 +227,29 @@ static ocsp_fd_t ocsp_tcp_open(const ocsp_url_t *u, uint64_t deadline)
         ocsp_fd_t s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (s == OCSP_BAD_FD)
             continue;
-#ifndef _WIN32
         if (ocsp_nonblock(s, 1) != 0) {
             ocsp_close(s);
             continue;
         }
-#endif
         int rc = connect(s, ai->ai_addr, ai->ai_addrlen);
         if (rc != 0) {
 #ifndef _WIN32
-            if (errno == EINPROGRESS && ocsp_wait_fd(s, 1, deadline) == 0) {
+            int in_progress = (errno == EINPROGRESS);
+#else
+            int in_progress = (WSAGetLastError() == WSAEWOULDBLOCK);
+#endif
+            if (in_progress && ocsp_wait_fd(s, 1, deadline) == 0) {
                 int err = 0;
+#ifndef _WIN32
                 socklen_t len = sizeof(err);
-                if (getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0)
+#else
+                int len = sizeof(err);
+#endif
+                if (getsockopt(s, SOL_SOCKET, SO_ERROR, (char *)&err, &len) == 0 && err == 0)
                     rc = 0;
             }
-#endif
         }
         if (rc == 0) {
-#ifndef _WIN32
-            (void)ocsp_nonblock(s, 0);
-#endif
             fd = s;
             break;
         }
