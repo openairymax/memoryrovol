@@ -17,6 +17,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <io.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
 airy_err_t airy_mr_persistence_save(const char *file,
                                          const void *data,
                                          size_t      len)
@@ -24,15 +31,43 @@ airy_err_t airy_mr_persistence_save(const char *file,
     if (!file || !data || len == 0)
         return AIRY_EINVAL;
 
-    FILE *fp = fopen(file, "wb");
+    char tmp[1024];
+    if (strlen(file) + 5 >= sizeof(tmp))
+        return AIRY_EINVAL;
+    snprintf(tmp, sizeof(tmp), "%s.tmp", file);
+
+    FILE *fp = fopen(tmp, "wb");
     if (!fp)
         return AIRY_EIO;
 
     size_t written = fwrite(data, 1, len, fp);
-    fclose(fp);
+    int flush_rc = fflush(fp);
+    int sync_fd = fileno(fp);
+    int sync_rc = -1;
+    if (sync_fd >= 0) {
+#ifdef _WIN32
+        sync_rc = _commit(sync_fd);
+#else
+        sync_rc = fsync(sync_fd);
+#endif
+    }
+    int close_rc = fclose(fp);
 
-    if (written != len)
+    if (written != len || flush_rc != 0 || sync_rc != 0 || close_rc != 0) {
+        remove(tmp);
         return AIRY_EIO;
+    }
+#ifdef _WIN32
+    if (!MoveFileExA(tmp, file, MOVEFILE_REPLACE_EXISTING)) {
+        remove(tmp);
+        return AIRY_EIO;
+    }
+#else
+    if (rename(tmp, file) != 0) {
+        remove(tmp);
+        return AIRY_EIO;
+    }
+#endif
 
     return AIRY_SUCCESS;
 }
