@@ -111,6 +111,12 @@ static void lic_revoke(void)
 
 int airy_mr_license_init(const char *license_path)
 {
+    if (g_license_initialized) {
+        airy_mr_metering_shutdown();
+        license_crl_release();
+        airy_mr_mutex_destroy(&g_license_mutex);
+        g_license_initialized = 0;
+    }
     airy_mr_mutex_init(&g_license_mutex);
 
     const char *path   = license_path ? license_path : get_default_license_path();
@@ -140,14 +146,11 @@ int airy_mr_license_init(const char *license_path)
             lic_revoke();
     }
 
-    airy_mr_metering_init();
-
     const char *metering_path = getenv("MEMORYROVOL_METERING_PATH");
     if (metering_path && *metering_path)
-    {
         license_metering_bind_persist(metering_path);
-        airy_mr_metering_restore(metering_path);
-    }
+
+    airy_mr_metering_init();
 
     return 0;
 }
