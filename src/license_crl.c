@@ -366,6 +366,10 @@ int airy_mr_license_check_revocation(airy_mr_revocation_result_t *result)
 
 int airy_mr_license_is_revoked(void)
 {
+    /* 吊销校验只约束已签名授权书：未授权/试用态没有可吊销的许可实体，
+     * 其使用边界由试用期限与写入配额约束，不得误判为已吊销。 */
+    if (!g_license_initialized || !g_license_status.valid)
+        return 0;
     airy_mr_revocation_result_t result;
     if (airy_mr_license_check_revocation(&result) != 0)
         return 1;
