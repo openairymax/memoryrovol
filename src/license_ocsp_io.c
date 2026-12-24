@@ -333,6 +333,7 @@ static ocsp_bio_t *ocsp_tls_open(const ocsp_url_t *u, uint64_t deadline, ocsp_fd
 static int ocsp_send_all(ocsp_bio_t *bio, ocsp_fd_t fd, const char *data, size_t len,
                          uint64_t deadline)
 {
+    (void)bio;
     size_t off = 0;
     while (off < len) {
 #ifdef AIRY_USE_OPENSSL
@@ -374,6 +375,7 @@ static int ocsp_send_all(ocsp_bio_t *bio, ocsp_fd_t fd, const char *data, size_t
 static int ocsp_read_all(ocsp_bio_t *bio, ocsp_fd_t fd, char *buf, size_t cap, size_t *out_len,
                          uint64_t deadline)
 {
+    (void)bio;
     size_t len = 0;
     while (len + 1 < cap) {
 #ifdef AIRY_USE_OPENSSL
