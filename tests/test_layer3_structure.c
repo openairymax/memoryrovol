@@ -1,5 +1,7 @@
 #include "layer3_structure.h"
+#include "license.h"
 #include "memoryrovol.h"
+#include "memoryrovol_internal.h"
 #include "memory_compat.h"
 
 #include <assert.h>
@@ -412,6 +414,14 @@ TEST(l3_bind_contract)
     airy_err_t rc;
 
     ASSERT_NOT_NULL(h);
+    if (!airy_mr_license_check_feature(AIRY_FEATURE_L3_STRUCTURE))
+    {
+        /* 未授权环境不装配 L3 层，绑定必须明确拒绝而不是假装成功。 */
+        rc = airy_mr_l3_bind_entity(h, "rec_a", "node", NULL);
+        ASSERT_EQ(rc, AIRY_ENOTSUP);
+        /* 绑定契约本身在测试内装配 KG 层验证，销毁时随句柄一起回收。 */
+        ASSERT_EQ(airy_mr_kg_create(&h->l3_struct), AIRY_SUCCESS);
+    }
     rc = airy_mr_l3_bind_entity(h, "rec_a", "node", NULL);
     ASSERT_EQ(rc, AIRY_SUCCESS);
     rc = airy_mr_l3_bind_entity(h, "rec_b", "node", "[]");
