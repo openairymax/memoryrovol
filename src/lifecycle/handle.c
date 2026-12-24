@@ -184,7 +184,8 @@ airy_mr_handle_t *airy_mr_create(void)
     handle->l4_rule_count = 0;
     handle->l4_rule_lock  = airy_mr_mutex_create();
 
-    /* === FIX F4: 初始化记忆挂载器 === */
+    /* === FIX F4: 初始化记忆挂载器（L3 授权能力，未授权不装配） === */
+    if (airy_mr_license_check_feature(AIRY_FEATURE_L3_STRUCTURE))
     {
         airy_err_t mounterr = airy_mr_mounter_create(handle->l1_raw, handle, DEFAULT_MOUNT_TOKEN_LIMIT, &handle->mounter);
         if (mounterr != AIRY_SUCCESS)
@@ -193,8 +194,13 @@ airy_mr_handle_t *airy_mr_create(void)
             handle->mounter = NULL;
         }
     }
+    else
+    {
+        handle->mounter = NULL;
+    }
 
-    /* === FIX S4: 初始化吸引子网络 === */
+    /* === FIX S4: 初始化吸引子网络（按授权位装配） === */
+    if (airy_mr_license_check_feature(AIRY_FEATURE_ATTRACTOR))
     {
         airy_mr_retrieval_config_t attr_cfg;
         AIRY_MEMSET(&attr_cfg, 0, sizeof(attr_cfg));
@@ -208,6 +214,10 @@ airy_mr_handle_t *airy_mr_create(void)
             AIRY_LOG_WARN("attractor creation failed (err=%d)", attrerr);
             handle->attractor = NULL;
         }
+    }
+    else
+    {
+        handle->attractor = NULL;
     }
 #endif
 
