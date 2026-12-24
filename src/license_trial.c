@@ -3,8 +3,8 @@
  * @brief MemoryRovol Trial 期限标记与写入配额单元
  * Copyright (c) 2026 SPHARX Ltd. All Rights Reserved.
  *
- * 标记文件带 CRC32 校验，用于在无许可证（TRIAL）时落实试用期与写入上限；
- * 标记路径按平台回落（PROGRAMDATA/TMP → XDG_DATA_HOME/HOME/TMPDIR）。
+ * 标记文件采用固定键值格式 + CRC32 完整性校验并原子落盘；解析失败、
+ * 计数器回退或时间回拨均按试用失效处理（fail-closed），计数随写入持久化。
  */
 
 #include "license_internal.h"
@@ -13,123 +13,141 @@
 #include "string_compat.h"
 #include "types.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-#include "platform.h"
+#define TRIAL_MAGIC "MRT2"
+#define TRIAL_MARKER_NAME ".trial_marker"
+#define TRIAL_CLOCK_SKEW 300
 
-/* ========== Trial 期限标记与写入配额 ========== */
+static uint32_t g_trial_write_count;
+static time_t g_trial_first_run;
+static time_t g_trial_last_seen;
+static int g_trial_state; /* 0 unloaded, 1 ok, 2 corrupt/tamper, 3 rollback */
 
-static uint32_t g_trial_write_count = 0;
-static time_t   g_trial_first_run   = 0;
-
-static const char *get_trial_marker_path(void)
+static int trial_kv(const char *line, const char *key, unsigned long long *out)
 {
-#ifdef _WIN32
-    {
-        const char *progdata = getenv("PROGRAMDATA");
-        if (progdata && *progdata)
-        {
-            static char path[512];
-            snprintf(path, sizeof(path), "%s\\MemoryRovol\\.trial_marker", progdata);
-            return path;
-        }
-        const char *tmpdir = getenv("TMP");
-        if (tmpdir && *tmpdir)
-        {
-            static char path[512];
-            snprintf(path, sizeof(path), "%s\\memoryrovol\\.trial_marker", tmpdir);
-            return path;
-        }
-        return ".trial_marker";
-    }
-#else
-    const char *xdg = getenv("XDG_DATA_HOME");
-    if (xdg && xdg[0])
-    {
-        static char path[512];
-        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", xdg);
-        return path;
-    }
-    const char *home = getenv("HOME");
-    if (home && home[0])
-    {
-        static char path[512];
-        snprintf(path, sizeof(path), "%s/.local/share/memoryrovol/.trial_marker", home);
-        return path;
-    }
-    const char *tmpdir = getenv("TMPDIR");
-    if (tmpdir && tmpdir[0])
-    {
-        static char path[512];
-        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", tmpdir);
-        return path;
-    }
-    #ifdef P_tmpdir
-    {
-        static char path[512];
-        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", P_tmpdir);
-        return path;
-    }
-    #else
-    {
-        static char path[512];
-        const char *tmp = "/tmp";
-        snprintf(path, sizeof(path), "%s/memoryrovol/.trial_marker", tmp);
-        return path;
-    }
-    #endif
-#endif
+    size_t klen = strlen(key);
+    if (strncmp(line, key, klen) != 0 || line[klen] != '=')
+        return -1;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(line + klen + 1, &end, 10);
+    if (errno != 0 || !end || *end != '\0')
+        return -1;
+    *out = value;
+    return 0;
 }
 
-static void load_trial_marker(void)
+static int trial_parse(const char *buf, size_t len)
 {
-    if (g_trial_first_run > 0)
-        return;
-    const char *path = get_trial_marker_path();
-    FILE       *fp   = fopen(path, "r");
-    if (fp)
-    {
-        char buf[96] = {0};
-        if (fgets(buf, sizeof(buf), fp))
-        {
-            char *newline = strchr(buf, '\n');
-            if (newline)
-                *newline = '\0';
-            char *colon = strchr(buf, ':');
-            if (colon)
-            {
-                *colon              = '\0';
-                uint32_t stored_crc = (uint32_t) strtoul(colon + 1, NULL, 16);
-                uint32_t actual_crc = license_crc32((const unsigned char *) buf, strlen(buf));
-                if (stored_crc == actual_crc)
-                {
-                    g_trial_first_run = (time_t) strtoull(buf, NULL, 10);
-                }
-            }
-            else
-            {
-                g_trial_first_run = (time_t) strtoull(buf, NULL, 10);
-            }
+    if (len < 8 || strncmp(buf, TRIAL_MAGIC "\n", strlen(TRIAL_MAGIC) + 1) != 0)
+        return -1;
+    const char *crc_pos = strstr(buf, "\ncrc=");
+    if (!crc_pos)
+        return -1;
+    size_t body_len = (size_t)(crc_pos - buf) + 1;
+    const char *crc_field = crc_pos + 5;
+    if (strlen(crc_field) != 9 || crc_field[8] != '\n')
+        return -1;
+    char hex[9];
+    memcpy(hex, crc_field, 8);
+    hex[8] = '\0';
+    char *end = NULL;
+    unsigned long stored = strtoul(hex, &end, 16);
+    if (!end || *end != '\0')
+        return -1;
+    if (license_crc32((const unsigned char *)buf, body_len) != (uint32_t)stored)
+        return -1;
+
+    char copy[256];
+    if (len >= sizeof(copy))
+        return -1;
+    memcpy(copy, buf, len + 1);
+    char *lines[5] = {0};
+    int nlines = 0;
+    char *p = copy;
+    while (p && *p && nlines < 5) {
+        lines[nlines++] = p;
+        char *nl = strchr(p, '\n');
+        if (nl) {
+            *nl = '\0';
+            p = nl + 1;
+        } else {
+            p = NULL;
         }
-        fclose(fp);
     }
-    if (g_trial_first_run == 0)
-    {
-        g_trial_first_run = time(NULL);
-        fp                = fopen(path, "w");
-        if (fp)
-        {
-            char data[64];
-            char line_buf[128];
-            snprintf(data, sizeof(data), "%llu", (unsigned long long) g_trial_first_run);
-            uint32_t crc = license_crc32((const unsigned char *) data, strlen(data));
-            snprintf(line_buf, sizeof(line_buf), "%s:%08x\n", data, crc);
-            fputs(line_buf, fp);
-            fclose(fp);
-        }
+    if (nlines != 4 + 1 || strcmp(lines[0], TRIAL_MAGIC) != 0)
+        return -1;
+    unsigned long long first = 0, seen = 0, writes = 0;
+    if (trial_kv(lines[1], "first", &first) != 0 ||
+        trial_kv(lines[2], "seen", &seen) != 0 ||
+        trial_kv(lines[3], "writes", &writes) != 0)
+        return -1;
+    if (first == 0 || seen < first || writes > AIRY_TRIAL_MAX_RECORDS)
+        return -1;
+    g_trial_first_run = (time_t)first;
+    g_trial_last_seen = (time_t)seen;
+    g_trial_write_count = (uint32_t)writes;
+    return 0;
+}
+
+static void trial_persist(void)
+{
+    char path[512];
+    if (lic_store_path(TRIAL_MARKER_NAME, path, sizeof(path)) != 0)
+        return;
+    char body[192];
+    int n = snprintf(body, sizeof(body), "%s\nfirst=%llu\nseen=%llu\nwrites=%llu",
+                     TRIAL_MAGIC, (unsigned long long)g_trial_first_run,
+                     (unsigned long long)g_trial_last_seen,
+                     (unsigned long long)g_trial_write_count);
+    if (n <= 0 || (size_t)n >= sizeof(body))
+        return;
+    uint32_t crc = license_crc32((const unsigned char *)body, (size_t)n);
+    char full[224];
+    int total = snprintf(full, sizeof(full), "%s\ncrc=%08x\n", body, crc);
+    if (total > 0 && (size_t)total < sizeof(full))
+        lic_store_write(path, full, (size_t)total);
+}
+
+static void trial_load(void)
+{
+    if (g_trial_state != 0)
+        return;
+    char path[512];
+    if (lic_store_path(TRIAL_MARKER_NAME, path, sizeof(path)) != 0) {
+        g_trial_state = 2;
+        return;
+    }
+    char buf[256];
+    size_t len = 0;
+    int rc = lic_store_read(path, buf, sizeof(buf), &len);
+    time_t now = time(NULL);
+    if (rc == -1) {
+        g_trial_first_run = now;
+        g_trial_last_seen = now;
+        g_trial_write_count = 0;
+        g_trial_state = 1;
+        trial_persist();
+        return;
+    }
+    if (rc != 0 || trial_parse(buf, len) != 0) {
+        g_trial_state = 2;
+        return;
+    }
+    if (now + TRIAL_CLOCK_SKEW < g_trial_last_seen ||
+        now + TRIAL_CLOCK_SKEW < g_trial_first_run) {
+        g_trial_state = 3;
+        return;
+    }
+    g_trial_state = 1;
+    if (now > g_trial_last_seen) {
+        g_trial_last_seen = now;
+        trial_persist();
     }
 }
 
@@ -137,14 +155,17 @@ int airy_mr_license_trial_expired(void)
 {
     if (!airy_mr_license_is_trial())
         return 0;
-    load_trial_marker();
-    time_t now          = time(NULL);
+    trial_load();
+    if (g_trial_state != 1)
+        return 1;
+    time_t now = time(NULL);
     double elapsed_days = difftime(now, g_trial_first_run) / 86400.0;
     return (elapsed_days > AIRY_TRIAL_DURATION_DAYS) ? 1 : 0;
 }
 
 uint32_t airy_mr_license_trial_record_count(void)
 {
+    trial_load();
     return g_trial_write_count;
 }
 
@@ -156,22 +177,22 @@ int airy_mr_license_trial_check_write(void)
         return AIRY_ELICENSE;
     if (g_trial_write_count >= AIRY_TRIAL_MAX_RECORDS)
         return AIRY_ELICENSE;
+    uint32_t prev = g_trial_write_count;
+    time_t prev_seen = g_trial_last_seen;
+    time_t now = time(NULL);
     g_trial_write_count++;
+    if (now > g_trial_last_seen)
+        g_trial_last_seen = now;
+    trial_persist();
+    char path[512];
+    char verify[256];
+    size_t vlen = 0;
+    if (lic_store_path(TRIAL_MARKER_NAME, path, sizeof(path)) != 0 ||
+        lic_store_read(path, verify, sizeof(verify), &vlen) != 0 ||
+        trial_parse(verify, vlen) != 0) {
+        g_trial_write_count = prev;
+        g_trial_last_seen = prev_seen;
+        return AIRY_ELICENSE;
+    }
     return 0;
-}
-
-void airy_mr_license_trial_delay(void)
-{
-    if (!airy_mr_license_is_trial())
-        return;
-    if (getenv("MEMORYROVOL_TESTING"))
-        return;
-#ifdef _WIN32
-    Sleep(AIRY_TRIAL_DELAY_SEC * 1000);
-#else
-    struct timespec ts;
-    ts.tv_sec  = AIRY_TRIAL_DELAY_SEC;
-    ts.tv_nsec = 0;
-    nanosleep(&ts, NULL);
-#endif
 }

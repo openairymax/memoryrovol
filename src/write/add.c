@@ -52,7 +52,6 @@ airy_err_t airy_mr_add_memory(airy_mr_handle_t *handle,
             return AIRY_ELICENSE;
         if (airy_mr_license_trial_check_write() < 0)
             return AIRY_ELICENSE;
-        airy_mr_license_trial_delay();
     }
 
     if (airy_mr_license_is_revoked())

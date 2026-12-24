@@ -151,6 +151,7 @@ set(CORE_SOURCES
     license.c
     license_parse.c
     license_json.c
+    license_store.c
     license_trial.c
     license_crl.c
     license_metering.c

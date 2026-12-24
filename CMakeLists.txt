@@ -257,14 +257,6 @@ if(NOT MEMORYROVOL_OSS AND NOT MEMORYROVOL_PRO_MODE AND EXISTS "${CMAKE_CURRENT_
     add_subdirectory(tools)
 endif()
 
-# 安全编译选项（基于AgentRT C编码风格指南附录A）
-if(BUILD_TESTS AND TARGET agentrt_memoryrovol)
-    get_target_property(_mr_imported_test agentrt_memoryrovol IMPORTED)
-    if(NOT _mr_imported_test)
-        target_compile_definitions(agentrt_memoryrovol PRIVATE MEMORYROVOL_TESTING)
-    endif()
-endif()
-
 if(TARGET agentrt_memoryrovol)
     # 检查是否为 IMPORTED 目标（PRO 模式使用预编译库）
     get_target_property(_mr_imported agentrt_memoryrovol IMPORTED)

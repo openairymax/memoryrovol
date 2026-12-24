@@ -3,8 +3,41 @@
 #include "platform.h"
 
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+/* 每个测试进程使用独立且随进程号隔离的持久化目录，避免 trial/metering
+ * 状态在重复 ctest 运行或测试二进制之间相互影响。 */
+static char g_test_data_dir[256];
+
+static void test_data_clean(void)
+{
+    if (!g_test_data_dir[0])
+        return;
+    char path[320];
+    snprintf(path, sizeof(path), "%s/.trial_marker", g_test_data_dir);
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/metering.state", g_test_data_dir);
+    unlink(path);
+    rmdir(g_test_data_dir);
+}
+
+__attribute__((constructor)) static void test_isolate(void)
+{
+    const char *base = getenv("TMPDIR");
+    if (!base || !base[0])
+        base = "/tmp";
+    snprintf(g_test_data_dir, sizeof(g_test_data_dir), "%s/memoryrovol-test-%ld", base,
+             (long)getpid());
+    if (mkdir(g_test_data_dir, 0700) == 0 || access(g_test_data_dir, F_OK) == 0) {
+        setenv("MEMORYROVOL_DATA_DIR", g_test_data_dir, 1);
+        atexit(test_data_clean);
+    }
+}
 
 /* IRON-2 修复（2026-07-05）：删除 airy_mr_rule_gen_from_cluster 桩函数。
  *

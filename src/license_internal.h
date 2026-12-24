@@ -35,6 +35,11 @@ int lic_b64_dec(const char *src, size_t n, unsigned char *dst, size_t cap, size_
 int lic_env_open(const char *content, const char **pay, size_t *pay_len, const char **sig, size_t *sig_len);
 int lic_json_parse(const char *json, airy_mr_license_status_t *status);
 
+/* license_store.c：数据目录路径、原子落盘与有界读取 */
+int lic_store_path(const char *name, char *out, size_t out_size);
+int lic_store_read(const char *path, char *buf, size_t cap, size_t *out_len);
+int lic_store_write(const char *path, const char *data, size_t len);
+
 /* license_metering.c：绑定计量持久化路径（不立即落盘） */
 void license_metering_bind_persist(const char *path);
 

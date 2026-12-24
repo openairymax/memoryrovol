@@ -209,7 +209,6 @@ extern "C"
     int      airy_mr_license_trial_check_write(void);
     uint32_t airy_mr_license_trial_record_count(void);
     int      airy_mr_license_trial_expired(void);
-    void     airy_mr_license_trial_delay(void);
 
 #ifdef __cplusplus
 }

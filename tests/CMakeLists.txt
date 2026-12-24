@@ -87,7 +87,7 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         ${TEST_EXTRA_INCLUDE_DIRS}
     )
     target_link_libraries(${test} PRIVATE ${TEST_LINK_LIBS})
-    target_compile_definitions(${test} PRIVATE MEMORYROVOL_TESTING AIRY_COMPLIANCE_IMPL)
+    target_compile_definitions(${test} PRIVATE AIRY_COMPLIANCE_IMPL)
     
     if(UNIX)
         target_link_libraries(${test} PRIVATE m)
@@ -113,7 +113,7 @@ foreach(test ${MEMORYROVOL_TEST_TARGETS})
         # 有已知的小型路径缓存泄漏（graph.c find_path 内部 BFS 路径），非 atoms 层
         # 核心债务。atoms 层仍保持 detect_leaks=1 严格检测。
         set_tests_properties(${test} PROPERTIES ENVIRONMENT
-            "MEMORYROVOL_TESTING=1;ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:allocator_may_return_null=1")
+            "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:allocator_may_return_null=1")
     endif()
     message(STATUS "  memoryrovol test: ${test}")
 endforeach()
