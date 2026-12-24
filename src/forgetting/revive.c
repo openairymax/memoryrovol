@@ -57,7 +57,9 @@ airy_err_t airy_mr_forgetting_revive(airy_mr_forgetting_engine_t *engine,
     }
 
     char archive_file[512];
-    snprintf(archive_file, sizeof(archive_file), "%s/%s.raw", archive_path, record_id);
+    int n = snprintf(archive_file, sizeof(archive_file), "%s/%s.raw", archive_path, record_id);
+    if (n < 0 || (size_t) n >= sizeof(archive_file))
+        return AIRY_EINVAL;
 
     FILE *f = fopen(archive_file, "rb");
     if (!f)
@@ -72,14 +74,15 @@ airy_err_t airy_mr_forgetting_revive(airy_mr_forgetting_engine_t *engine,
         return AIRY_EIO;
     }
 
-    void *data = AIRY_MALLOC(size);
+    size_t need = size > 0 ? (size_t) size : 1u;
+    void *data = AIRY_MALLOC(need);
     if (!data)
     {
         fclose(f);
         return AIRY_ENOMEM;
     }
 
-    size_t read = fread(data, 1, size, f);
+    size_t read = size > 0 ? fread(data, 1, (size_t) size, f) : 0u;
     fclose(f);
     if (read != (size_t) size)
     {

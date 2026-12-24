@@ -48,5 +48,9 @@ void            airy_mr_forgetting_stop_auto(airy_mr_forgetting_engine_t *engine
 airy_err_t airy_mr_forgetting_get_weight(airy_mr_forgetting_engine_t *engine,
                                               const char                  *record_id,
                                               float                       *out_weight);
+airy_err_t airy_mr_forgetting_revive(airy_mr_forgetting_engine_t *engine,
+                                          const char                  *record_id,
+                                          void                       **out_data,
+                                          size_t                      *out_len);
 
 #endif

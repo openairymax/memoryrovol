@@ -16,6 +16,7 @@
 #include "airy_rt.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +72,15 @@ static int fg_gate_unlicensed(airy_mr_l1_t *l1, const char *name)
         printf("  FAIL: %s unlicensed gate (err=%d engine=%p) line %d\n", name, (int) err,
                (void *) engine, __LINE__);
         airy_mr_forgetting_destroy(engine);
+        return -1;
+    }
+    void *rdata = NULL;
+    size_t rlen = 0;
+    err = airy_mr_forgetting_revive((airy_mr_forgetting_engine_t *) (uintptr_t) 1, "rec_a",
+                                    &rdata, &rlen);
+    if (err != AIRY_ELICENSE || rdata != NULL || rlen != 0)
+    {
+        printf("  FAIL: %s unlicensed revive (err=%d) line %d\n", name, (int) err, __LINE__);
         return -1;
     }
     printf("  PASS: %s (unlicensed gate)\n", name);
