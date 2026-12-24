@@ -22,7 +22,6 @@ option(BUILD_TESTS "Build unit tests" ON)
 option(ENABLE_TRACING "Enable OpenTelemetry tracing" OFF)
 option(USE_SENTENCE_TRANSFORMERS "Enable Sentence Transformers support" OFF)
 option(MEMORYROVOL_OSS "Build open-source edition (L1+L2 only, no L3/L4/forgetting)" OFF)
-option(MEMORYROVOL_FULL_LOCAL "Local development mode: enable all features without a license file (source PRO builds only)" OFF)
 option(WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(AIRY_COMPLIANCE_STRICT "Enable strict compliance mode (poison unsafe functions)" ON)
 
@@ -53,24 +52,6 @@ if(MEMORYROVOL_OSS)
     message(STATUS "MemoryRovol OSS mode: building L1+L2 only (no L3/L4/forgetting)")
 elseif(NOT MEMORYROVOL_PRO_MODE)
     message(STATUS "MemoryRovol PRO mode: building full L1+L2+L3+L4+forgetting from source")
-endif()
-
-# FULL_LOCAL 仅在源码 PRO 构建下有意义（OSS 无 L3/L4 代码，PRO_LIB 走预编译库）
-if(MEMORYROVOL_FULL_LOCAL)
-    if(MEMORYROVOL_OSS)
-        message(FATAL_ERROR
-            "MEMORYROVOL_FULL_LOCAL and MEMORYROVOL_OSS are mutually exclusive.\n"
-            "FULL_LOCAL unlocks all features in source builds; OSS builds only L1+L2.\n"
-            "Set only one of these options."
-        )
-    elseif(MEMORYROVOL_PRO_MODE)
-        message(FATAL_ERROR
-            "MEMORYROVOL_FULL_LOCAL cannot be used with MEMORYROVOL_PRO_LIB.\n"
-            "FULL_LOCAL applies to source builds; PRO_LIB links a precompiled library\n"
-            "whose license policy is fixed at build time of the prebuilt artifact."
-        )
-    endif()
-    message(STATUS "MemoryRovol FULL_LOCAL mode: all features enabled without license file (local development)")
 endif()
 
 if(AGENTRT_ROOT)
