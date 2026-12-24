@@ -69,6 +69,7 @@ static void shard_evict_lru(lru_cache_shard_t *shard)
     }
 
     shard->current_size -= to_evict->value_size;
+    shard->entry_count--;
     shard->evict_count++;
 
     if (to_evict->key)
