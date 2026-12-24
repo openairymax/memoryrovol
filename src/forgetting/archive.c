@@ -6,6 +6,7 @@
 
 #include "../include/layer1_raw.h"
 #include "../include/layer2_feature.h"
+#include "../include/layer4_pattern.h"
 #include "../include/license.h"
 #include "airy_rt.h"
 #include "forgetting_internal.h"
@@ -109,22 +110,15 @@ airy_err_t airy_mr_forgetting_archive(airy_mr_forgetting_engine_t *engine, const
             continue;
         }
 
-        // 写入归档文件
+        // 写入归档文件（先写临时文件并 fsync，再原子替换目标）
         char archive_file[512];
         snprintf(archive_file, sizeof(archive_file), "%s/%s.raw", archive_path, record_ids[i]);
-        FILE *f = fopen(archive_file, "wb");
-        if (!f)
-        {
-            AIRY_FREE(data);
-            AIRY_LOG_WARN("Failed to create archive file %s", archive_file);
-            continue;
-        }
-        size_t written = fwrite(data, 1, len, f);
-        fclose(f);
+        airy_err_t save_err = airy_mr_persistence_save(archive_file, data, len);
         AIRY_FREE(data);
-        if (written != len)
+        if (save_err != AIRY_SUCCESS)
         {
-            AIRY_LOG_WARN("Incomplete write to archive file %s, skipping deletion", archive_file);
+            AIRY_LOG_WARN("Failed to archive file %s (err=%d), skipping deletion", archive_file,
+                          (int)save_err);
             continue;
         }
 
