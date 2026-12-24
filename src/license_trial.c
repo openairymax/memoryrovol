@@ -101,7 +101,7 @@ static void trial_persist(void)
     if (lic_store_path(TRIAL_MARKER_NAME, path, sizeof(path)) != 0)
         return;
     char body[192];
-    int n = snprintf(body, sizeof(body), "%s\nfirst=%llu\nseen=%llu\nwrites=%llu",
+    int n = snprintf(body, sizeof(body), "%s\nfirst=%llu\nseen=%llu\nwrites=%llu\n",
                      TRIAL_MAGIC, (unsigned long long)g_trial_first_run,
                      (unsigned long long)g_trial_last_seen,
                      (unsigned long long)g_trial_write_count);
@@ -109,7 +109,7 @@ static void trial_persist(void)
         return;
     uint32_t crc = license_crc32((const unsigned char *)body, (size_t)n);
     char full[224];
-    int total = snprintf(full, sizeof(full), "%s\ncrc=%08x\n", body, crc);
+    int total = snprintf(full, sizeof(full), "%scrc=%08x\n", body, crc);
     if (total > 0 && (size_t)total < sizeof(full))
         lic_store_write(path, full, (size_t)total);
 }
