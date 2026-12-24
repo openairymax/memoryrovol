@@ -40,6 +40,9 @@ typedef int ocsp_fd_t;
 #ifdef AIRY_USE_OPENSSL
 #include <openssl/err.h>
 #include <openssl/ssl.h>
+typedef BIO ocsp_bio_t;
+#else
+typedef void ocsp_bio_t;
 #endif
 
 #define OCSP_RESP_CAP 8192
@@ -241,7 +244,7 @@ static ocsp_fd_t ocsp_tcp_open(const ocsp_url_t *u, uint64_t deadline)
 }
 
 #ifdef AIRY_USE_OPENSSL
-static BIO *ocsp_tls_open(const ocsp_url_t *u, uint64_t deadline, ocsp_fd_t *out_fd)
+static ocsp_bio_t *ocsp_tls_open(const ocsp_url_t *u, uint64_t deadline, ocsp_fd_t *out_fd)
 {
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx)
@@ -279,10 +282,8 @@ static BIO *ocsp_tls_open(const ocsp_url_t *u, uint64_t deadline, ocsp_fd_t *out
         BIO_free_all(bio);
         return NULL;
     }
-    if (BIO_set_conn_hostname(bio, host) != 1 || BIO_set_conn_port(bio, u->port) != 1) {
-        BIO_free_all(bio);
-        return NULL;
-    }
+    (void)BIO_set_conn_hostname(bio, host);
+    (void)BIO_set_conn_port(bio, u->port);
     BIO_set_nbio(bio, 1);
     for (;;) {
         int rc = BIO_do_connect(bio);
@@ -313,7 +314,7 @@ static BIO *ocsp_tls_open(const ocsp_url_t *u, uint64_t deadline, ocsp_fd_t *out
 }
 #endif
 
-static int ocsp_send_all(BIO *bio, ocsp_fd_t fd, const char *data, size_t len,
+static int ocsp_send_all(ocsp_bio_t *bio, ocsp_fd_t fd, const char *data, size_t len,
                          uint64_t deadline)
 {
     size_t off = 0;
@@ -354,7 +355,7 @@ static int ocsp_send_all(BIO *bio, ocsp_fd_t fd, const char *data, size_t len,
     return 0;
 }
 
-static int ocsp_read_all(BIO *bio, ocsp_fd_t fd, char *buf, size_t cap, size_t *out_len,
+static int ocsp_read_all(ocsp_bio_t *bio, ocsp_fd_t fd, char *buf, size_t cap, size_t *out_len,
                          uint64_t deadline)
 {
     size_t len = 0;
@@ -425,7 +426,7 @@ int lic_ocsp_post(const char *url, const char *body, char *resp, size_t cap, siz
 
     uint64_t deadline = ocsp_now_ms() + (uint64_t)AIRY_OCSP_TIMEOUT_SEC * 1000ULL;
     ocsp_fd_t fd = OCSP_BAD_FD;
-    BIO *bio = NULL;
+    ocsp_bio_t *bio = NULL;
     if (u.tls) {
 #ifdef AIRY_USE_OPENSSL
         bio = ocsp_tls_open(&u, deadline, &fd);

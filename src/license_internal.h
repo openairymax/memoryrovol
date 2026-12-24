@@ -19,6 +19,7 @@
 #include "../include/license.h"
 #include "memory_compat.h"
 
+#include <stddef.h>
 #include <time.h>
 
 /* 进程级许可证状态：由 license.c 定义，其余单元只读（parse 写入） */
