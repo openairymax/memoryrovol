@@ -416,11 +416,14 @@ TEST(l3_bind_contract)
     ASSERT_NOT_NULL(h);
     if (!airy_mr_license_check_feature(AIRY_FEATURE_L3_STRUCTURE))
     {
-        /* 未授权环境不装配 L3 层，绑定必须明确拒绝而不是假装成功。 */
+        /* 未授权环境不装配 L3 层，绑定与直接建图都必须 fail-closed。 */
         rc = airy_mr_l3_bind_entity(h, "rec_a", "node", NULL);
         ASSERT_EQ(rc, AIRY_ENOTSUP);
-        /* 绑定契约本身在测试内装配 KG 层验证，销毁时随句柄一起回收。 */
-        ASSERT_EQ(airy_mr_kg_create(&h->l3_struct), AIRY_SUCCESS);
+        airy_mr_kg_t *denied = NULL;
+        ASSERT_EQ(airy_mr_kg_create(&denied), AIRY_ELICENSE);
+        ASSERT_EQ(denied == NULL, 1);
+        airy_mr_destroy(h);
+        return;
     }
     rc = airy_mr_l3_bind_entity(h, "rec_a", "node", NULL);
     ASSERT_EQ(rc, AIRY_SUCCESS);

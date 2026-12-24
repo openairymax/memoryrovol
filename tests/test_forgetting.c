@@ -52,6 +52,31 @@ static int g_tests_failed = 0;
 
 /* ========== 辅助函数 ========== */
 
+/* 确认遗忘引擎的授权门禁：未授权时创建必须返回 ELICENSE 且不产出引擎。
+ * 返回值 1 表示已覆盖未授权分支，调用方可直接结束用例；0 表示已授权继续完整契约。 */
+static int fg_gate_unlicensed(airy_mr_l1_t *l1, const char *name)
+{
+    if (airy_mr_license_check_feature(AIRY_FEATURE_FORGETTING))
+        return 0;
+    airy_mr_forgetting_config_t cfg = {.strategy           = AIRY_FORGET_EBBINGHAUS,
+                                       .lambda             = 0.1,
+                                       .threshold          = 0.15,
+                                       .min_access         = 1,
+                                       .check_interval_sec = 3600,
+                                       .archive_path       = NULL};
+    airy_mr_forgetting_engine_t *engine = NULL;
+    airy_err_t              err = airy_mr_forgetting_create(&cfg, l1, NULL, NULL, &engine);
+    if (err != AIRY_ELICENSE || engine != NULL)
+    {
+        printf("  FAIL: %s unlicensed gate (err=%d engine=%p) line %d\n", name, (int) err,
+               (void *) engine, __LINE__);
+        airy_mr_forgetting_destroy(engine);
+        return -1;
+    }
+    printf("  PASS: %s (unlicensed gate)\n", name);
+    return 1;
+}
+
 static airy_mr_l1_t *create_test_l1(void)
 {
     airy_mr_l1_t *l1  = NULL;
@@ -84,6 +109,16 @@ int test_fg_create_destroy(void)
     airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_create_destroy");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
     airy_mr_forgetting_config_t config = {.strategy           = AIRY_FORGET_EBBINGHAUS,
                                           .lambda             = 0.1,
                                           .threshold          = 0.15,
@@ -109,6 +144,16 @@ int test_fg_create_default(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
 
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_create_default");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
     airy_mr_forgetting_engine_t *engine = NULL;
     airy_err_t              err    = airy_mr_forgetting_create(NULL, l1, NULL, NULL, &engine);
     TEST_ASSERT(err == AIRY_SUCCESS || engine != NULL, "create with default config should work");
@@ -128,6 +173,16 @@ int test_fg_prune(void)
     airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
 
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_prune");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
     add_test_records(l1, 20);
 
     airy_mr_forgetting_config_t config = {.strategy           = AIRY_FORGET_EBBINGHAUS,
@@ -212,8 +267,17 @@ int test_fg_age_underflow(void)
 int test_fg_strategies(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_strategies");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
     add_test_records(l1, 10);
-
     airy_mr_forget_strategy_t strategies[] = {
         AIRY_FORGET_EBBINGHAUS, AIRY_FORGET_LINEAR, AIRY_FORGET_ACCESS_BASED};
 
@@ -252,6 +316,16 @@ int test_fg_strategies(void)
 int test_fg_access_min_zero(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_access_min_zero");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
 
     airy_mr_forgetting_config_t cfg = {.strategy           = AIRY_FORGET_ACCESS_BASED,
                                        .lambda             = 0.1,
@@ -312,8 +386,17 @@ int test_fg_invalid_params(void)
 int test_fg_no_prune_high_threshold(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_no_prune_high_threshold");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
     add_test_records(l1, 10);
-
     airy_mr_forgetting_config_t config = {.strategy           = AIRY_FORGET_EBBINGHAUS,
                                           .lambda             = 0.001,
                                           .threshold          = 1.01,
@@ -379,6 +462,16 @@ int test_fg_importance_protect(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_importance_protect");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
 
     const char *storage = airy_mr_l1_get_storage_path(l1);
     TEST_ASSERT(storage != NULL && *storage != '\0', "storage path should be available");
@@ -447,6 +540,16 @@ int test_fg_legacy_stamp(void)
 {
     airy_mr_l1_t *l1 = create_test_l1();
     TEST_ASSERT(l1 != NULL, "create L1");
+    {
+        int _gate = fg_gate_unlicensed(l1, "fg_legacy_stamp");
+        if (_gate < 0)
+            return -1;
+        if (_gate > 0)
+        {
+            airy_mr_l1_destroy(l1);
+            return 0;
+        }
+    }
 
     const char *storage = airy_mr_l1_get_storage_path(l1);
     TEST_ASSERT(storage != NULL && *storage != '\0', "storage path should be available");
