@@ -91,6 +91,21 @@ airy_err_t airy_mr_l2_create(const airy_mr_l2_config_t *manager,
         AIRY_FREE(l2);
         return AIRY_ENOMEM;
     }
+    if (l2->index_path[0] != '\0')
+    {
+        airy_err_t load_rc = l2h_load(l2->hnsw, l2->index_path);
+        if (load_rc != AIRY_SUCCESS && load_rc != AIRY_ENOENT)
+        {
+            LOG_WARN("airy_mr_l2_create: index reload failed (rc=%d), starting empty", (int)load_rc);
+            l2h_free(l2->hnsw);
+            l2->hnsw = l2h_new(l2->dimension, l2->m);
+            if (!l2->hnsw)
+            {
+                AIRY_FREE(l2);
+                return AIRY_ENOMEM;
+            }
+        }
+    }
 
     *out = l2;
     return AIRY_SUCCESS;
@@ -102,6 +117,8 @@ void airy_mr_l2_destroy(airy_mr_l2_t *l2)
         return;
     if (l2->hnsw)
     {
+        if (l2->index_path[0] != '\0' && l2h_save(l2->hnsw, l2->index_path) != AIRY_SUCCESS)
+            LOG_WARN("airy_mr_l2_destroy: index snapshot save failed for '%s'", l2->index_path);
         l2h_free(l2->hnsw);
     }
     AIRY_FREE(l2);

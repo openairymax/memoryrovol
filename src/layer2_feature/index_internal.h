@@ -106,4 +106,8 @@ airy_err_t    l2h_knn(hnsw_index_t *index,
                       float       **out_scores,
                       size_t       *out_count);
 
+/* index_store.c 提供：目录级索引快照存取（index_path 持久化） */
+airy_err_t    l2h_save(hnsw_index_t *index, const char *dir);
+airy_err_t    l2h_load(hnsw_index_t *index, const char *dir);
+
 #endif /* AIRY_MROVOL_INDEX_INTERNAL_H */

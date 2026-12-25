@@ -346,6 +346,51 @@ TEST(feature_stats)
     free(tmp_dir);
 }
 
+TEST(feature_index_persist)
+{
+    char *tmp_dir = make_temp_dir("mr_l2p");
+    ASSERT_NOT_NULL(tmp_dir);
+    airy_mr_l2_config_t config = {.index_path = tmp_dir,
+                                  .embedding_model = "default",
+                                  .dimension = 32,
+                                  .index_type = AIRY_INDEX_HNSW,
+                                  .hnsw_m = 8,
+                                  .ivf_nlist = 10};
+    airy_mr_l2_t *l2 = NULL;
+    airy_err_t rc = airy_mr_l2_create(&config, &l2);
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    ASSERT_NOT_NULL(l2);
+    ASSERT_EQ(airy_mr_l2_add(l2, "mem1", "alpha beta gamma"), AIRY_SUCCESS);
+    ASSERT_EQ(airy_mr_l2_add(l2, "mem2", "delta epsilon zeta"), AIRY_SUCCESS);
+    airy_mr_l2_destroy(l2);
+
+    l2 = NULL;
+    rc = airy_mr_l2_create(&config, &l2);
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    ASSERT_NOT_NULL(l2);
+    size_t count = 0;
+    ASSERT_EQ(airy_mr_l2_stats(l2, &count), AIRY_SUCCESS);
+    ASSERT_EQ(count, 2);
+    char **ids = NULL;
+    float *scores = NULL;
+    size_t found = 0;
+    rc = airy_mr_l2_search(l2, "alpha beta", 1, &ids, &scores, &found);
+    ASSERT_EQ(rc, AIRY_SUCCESS);
+    ASSERT_EQ(found >= 1, true);
+    if (ids) {
+        for (size_t i = 0; i < found; i++)
+            free(ids[i]);
+        free(ids);
+    }
+    free(scores);
+    airy_mr_l2_destroy(l2);
+    char path[512];
+    snprintf(path, sizeof(path), "%s/hnsw.idx", tmp_dir);
+    remove(path);
+    rmdir(tmp_dir);
+    free(tmp_dir);
+}
+
 TEST(feature_null_params)
 {
     airy_mr_l2_destroy(NULL);
@@ -371,6 +416,7 @@ int main(void)
     RUN_TEST(feature_add_search);
     RUN_TEST(feature_remove);
     RUN_TEST(feature_stats);
+    RUN_TEST(feature_index_persist);
     RUN_TEST(feature_null_params);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);

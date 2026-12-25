@@ -48,6 +48,7 @@ set(L2_SOURCES
     layer2_feature/index.c
     layer2_feature/index_hnsw.c
     layer2_feature/index_build.c
+    layer2_feature/index_store.c
     layer2_feature/similarity.c
 )
 
