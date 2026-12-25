@@ -275,6 +275,7 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
 #ifndef MEMORYROVOL_OSS
     if (handle->l4_pattern && count >= 3)
     {
+        int rules_added = 0;
         /* === S26 FIX: 批次处理而非逐条O(n²)循环 ===
          * 从预加载的内容采样EVOLVE_BATCH_SIZE条进行规则挖掘 */
         size_t sample_count = (count < EVOLVE_BATCH_SIZE) ? count : EVOLVE_BATCH_SIZE;
@@ -322,6 +323,7 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
                     {
                         handle->l4_rules[handle->l4_rule_count] = rule_text;
                         handle->l4_rule_count++;
+                        rules_added = 1;
                         rule_text = NULL;
                     }
                     airy_mr_mutex_unlock(handle->l4_rule_lock);
@@ -347,6 +349,8 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
             if (!contents || !contents[i])
                 AIRY_FREE(item_data);
         }
+        if (rules_added)
+            (void) mr_l4_save(handle);
     }
 #endif
 

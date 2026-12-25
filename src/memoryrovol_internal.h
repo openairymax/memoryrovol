@@ -91,6 +91,15 @@ airy_err_t airy_mr_dedup_check(airy_mr_handle_t *handle,
  *  @note 返回的路径须由调用方 AIRY_FREE；实现见 lifecycle/init.c */
 char *airy_mr_meta_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1_raw);
 
+#ifndef MEMORYROVOL_OSS
+/** @brief 解析 L4 规则目录（config 优先，否则派生自 L1 存储域）并确保目录存在
+ *  @note 返回路径须由调用方 AIRY_FREE；实现见 lifecycle/pattern_store.c */
+char *mr_pat_path(const char *cfg_path, airy_mr_l1_t *l1_raw);
+/** @brief 保存/加载 L4 规则快照（实现见 lifecycle/pattern_store.c） */
+airy_err_t mr_l4_save(airy_mr_handle_t *handle);
+airy_err_t mr_l4_load(airy_mr_handle_t *handle);
+#endif
+
 /*
  * 监控子系统内部契约（实现见 src/monitoring.c）。
  * O-79 把 create/start/destroy 接进了句柄生命周期，但四条 record 接口
@@ -133,6 +142,7 @@ struct airy_mr_handle {
     char                            **l4_rules;      /**< L4 已存储规则列表 */
     size_t                            l4_rule_count; /**< L4 已存储规则数 */
     airy_mr_mutex_t                  *l4_rule_lock;  /**< L4 规则列表互斥锁 */
+    char                             *pattern_store_path; /**< L4 规则快照目录 */
     struct airy_mr_mounter           *mounter;       /**< 记忆挂载器 */
     struct airy_mr_attractor_network *attractor;     /**< 吸引子网络检索器 */
     struct airy_mr_reranker          *reranker;       /**< 重排序器 */

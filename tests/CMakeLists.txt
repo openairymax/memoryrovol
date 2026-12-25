@@ -32,6 +32,7 @@ if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_l3_graph_perf)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_l4_clustering_quality)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_encoding_contracts)
+    list(APPEND MEMORYROVOL_TEST_TARGETS test_l4_rules_persist)
 endif()
 
 if(NOT MEMORYROVOL_EMBEDDED)

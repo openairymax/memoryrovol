@@ -171,6 +171,7 @@ set(CORE_SOURCES
     memoryrovol.c
     lifecycle/init.c
     lifecycle/handle.c
+    lifecycle/pattern_store.c
     write/add.c
     evolve/evolve.c
     read/retrieve.c

@@ -167,6 +167,9 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
     const char *raw_path              = NULL;
     const char *idx_path              = NULL;
     const char *metadata_db_path_cfg  = NULL; /* C8: config 提供的元数据 DB 路径 */
+#ifndef MEMORYROVOL_OSS
+    const char *pattern_path_cfg      = NULL; /* L4 规则快照目录（config 优先） */
+#endif
     const char *emb_model             = "default";
     uint32_t    dimension             = 768;
     uint32_t    index_type            = AIRY_INDEX_HNSW;
@@ -187,6 +190,10 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
             idx_path = manager->index_path;
         if (manager->metadata_db_path)
             metadata_db_path_cfg = manager->metadata_db_path;
+#ifndef MEMORYROVOL_OSS
+        if (manager->pattern_storage_path)
+            pattern_path_cfg = manager->pattern_storage_path;
+#endif
         if (manager->embedding_model)
             emb_model = manager->embedding_model;
         if (manager->embedding_dim > 0)
@@ -333,6 +340,9 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
     handle->l4_rules      = (char **) AIRY_CALLOC(MAX_STORED_RULES, sizeof(char *));
     handle->l4_rule_count = 0;
     handle->l4_rule_lock  = airy_mr_mutex_create();
+    handle->pattern_store_path = mr_pat_path(pattern_path_cfg, handle->l1_raw);
+    if (handle->pattern_store_path && handle->l4_rules && handle->l4_rule_lock)
+        (void) mr_l4_load(handle);
 
     /* === FIX F4: 初始化记忆挂载器（L3 授权能力，未授权不装配） === */
     if (airy_mr_license_check_feature(AIRY_FEATURE_L3_STRUCTURE))

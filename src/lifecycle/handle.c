@@ -183,6 +183,9 @@ airy_mr_handle_t *airy_mr_create(void)
     handle->l4_rules      = (char **) AIRY_CALLOC(MAX_STORED_RULES, sizeof(char *));
     handle->l4_rule_count = 0;
     handle->l4_rule_lock  = airy_mr_mutex_create();
+    handle->pattern_store_path = mr_pat_path(NULL, handle->l1_raw);
+    if (handle->pattern_store_path && handle->l4_rules && handle->l4_rule_lock)
+        (void) mr_l4_load(handle);
 
     /* === FIX F4: 初始化记忆挂载器（L3 授权能力，未授权不装配） === */
     if (airy_mr_license_check_feature(AIRY_FEATURE_L3_STRUCTURE))
@@ -266,6 +269,10 @@ void airy_mr_destroy(airy_mr_handle_t *handle)
         airy_mr_rule_gen_destroy(handle->l4_pattern);
     }
     /* === FIX F2: 释放 L4 规则存储 === */
+    if (handle->l4_rule_lock && handle->l4_rules && handle->pattern_store_path)
+        (void) mr_l4_save(handle);
+    if (handle->pattern_store_path)
+        AIRY_FREE(handle->pattern_store_path);
     if (handle->l4_rules)
     {
         for (size_t i = 0; i < handle->l4_rule_count; i++)
