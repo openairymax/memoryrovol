@@ -14,8 +14,11 @@
 #include <stdio.h>
 #if defined(_WIN32)
 #include <direct.h>
+#include <io.h>
+#include <windows.h>
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #define L2_STORE_MAGIC   "ARYHNSW1"
@@ -106,14 +109,32 @@ airy_err_t l2h_save(hnsw_index_t *index, const char *dir)
         }
     }
     airy_mr_mutex_unlock(&index->mutex);
-    if (fflush(f) != 0 || fclose(f) != 0) {
+    int flush_rc = fflush(f);
+    int fd = fileno(f);
+    int sync_rc = -1;
+    if (flush_rc == 0 && fd >= 0) {
+#if defined(_WIN32)
+        sync_rc = _commit(fd);
+#else
+        sync_rc = fsync(fd);
+#endif
+    }
+    int close_rc = fclose(f);
+    if (flush_rc != 0 || sync_rc != 0 || close_rc != 0) {
         remove(tmp);
         return AIRY_EIO;
     }
+#if defined(_WIN32)
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        remove(tmp);
+        return AIRY_EIO;
+    }
+#else
     if (rename(tmp, path) != 0) {
         remove(tmp);
         return AIRY_EIO;
     }
+#endif
     return AIRY_SUCCESS;
 }
 

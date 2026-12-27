@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
     #include <direct.h>
+    #include <io.h>
     #include <windows.h>
 #else
     #include <sys/stat.h>
@@ -95,9 +96,20 @@ airy_err_t async_storage_safe_write_file(const char *file_path, const void *data
     }
 
     size_t written_bytes = fwrite(data, 1, data_len, f);
-    fclose(f);
+    int flush_rc = fflush(f);
+    int fd = fileno(f);
+    int sync_rc = -1;
+    if (flush_rc == 0 && fd >= 0)
+    {
+#ifdef _WIN32
+        sync_rc = _commit(fd);
+#else
+        sync_rc = fsync(fd);
+#endif
+    }
+    int close_rc = fclose(f);
 
-    if (written_bytes != data_len)
+    if (written_bytes != data_len || flush_rc != 0 || sync_rc != 0 || close_rc != 0)
     {
         AIRY_LOG_ERROR("Failed to write temp file %s: wrote %zu of %zu bytes", temp_path, written_bytes, data_len);
         remove(temp_path);

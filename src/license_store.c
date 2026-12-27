@@ -167,10 +167,18 @@ int lic_store_write(const char *path, const char *data, size_t len)
     int ok = (fwrite(data, 1, len, fp) == len);
     if (ok && fflush(fp) != 0)
         ok = 0;
-#ifndef _WIN32
-    if (ok && fsync(fileno(fp)) != 0)
-        ok = 0;
+    int fd = fileno(fp);
+    if (ok && fd >= 0) {
+#ifdef _WIN32
+        if (_commit(fd) != 0)
+            ok = 0;
+#else
+        if (fsync(fd) != 0)
+            ok = 0;
 #endif
+    } else if (ok) {
+        ok = 0;
+    }
     if (fclose(fp) != 0)
         ok = 0;
     if (!ok) {
