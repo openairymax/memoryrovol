@@ -82,7 +82,26 @@ int lic_store_path(const char *name, char *out, size_t out_size)
     return (n > 0 && (size_t)n < out_size) ? 0 : -1;
 }
 
-static int store_mkdir_one(const char *dir)
+static int store_existing_dir(const char *dir, int leaf)
+{
+#ifdef _WIN32
+    struct _stat st;
+    (void)leaf;
+    return (_stat(dir, &st) == 0 && (st.st_mode & _S_IFDIR)) ? 0 : -1;
+#else
+    struct stat st;
+    if (leaf) {
+        if (lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode))
+            return -1;
+        if (st.st_uid != geteuid() || (st.st_mode & 0022) != 0)
+            return -1;
+        return 0;
+    }
+    return (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) ? 0 : -1;
+#endif
+}
+
+static int store_mkdir_one(const char *dir, int leaf)
 {
 #ifdef _WIN32
     if (_mkdir(dir) == 0)
@@ -91,7 +110,7 @@ static int store_mkdir_one(const char *dir)
     if (mkdir(dir, 0700) == 0)
         return 0;
 #endif
-    return (errno == EEXIST) ? 0 : -1;
+    return (errno == EEXIST) ? store_existing_dir(dir, leaf) : -1;
 }
 
 static int store_mkdirs(const char *path)
@@ -113,11 +132,11 @@ static int store_mkdirs(const char *path)
             continue;
 #endif
         tmp[i] = '\0';
-        if (tmp[0] && store_mkdir_one(tmp) != 0)
+        if (tmp[0] && store_mkdir_one(tmp, 0) != 0)
             return -1;
         tmp[i] = c;
     }
-    return store_mkdir_one(tmp);
+    return store_mkdir_one(tmp, 1);
 }
 
 int lic_store_read(const char *path, char *buf, size_t cap, size_t *out_len)
