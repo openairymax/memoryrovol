@@ -21,6 +21,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -42,6 +43,8 @@ static const char *store_base(char *buf, size_t size)
         snprintf(buf, size, "%s\\MemoryRovol", env);
         return buf;
     }
+    buf[0] = '\0';
+    return buf;
 #else
     env = getenv("XDG_DATA_HOME");
     if (env && env[0]) {
@@ -55,10 +58,10 @@ static const char *store_base(char *buf, size_t size)
     }
     env = getenv("TMPDIR");
     if (env && env[0]) {
-        snprintf(buf, size, "%s/memoryrovol", env);
+        snprintf(buf, size, "%s/memoryrovol-%lu", env, (unsigned long)getuid());
         return buf;
     }
-    snprintf(buf, size, "/tmp/memoryrovol");
+    buf[0] = '\0';
     return buf;
 #endif
 }
@@ -157,13 +160,30 @@ int lic_store_write(const char *path, const char *data, size_t len)
     char tmp[560];
 #ifdef _WIN32
     unsigned long pid = (unsigned long)GetCurrentProcessId();
-#else
-    unsigned long pid = (unsigned long)getpid();
-#endif
     snprintf(tmp, sizeof(tmp), "%s.tmp.%lu", path, pid);
     FILE *fp = fopen(tmp, "wb");
     if (!fp)
         return -1;
+#else
+    unsigned long pid = (unsigned long)getpid();
+    int tmpfd = -1;
+    for (unsigned int i = 0; i < 64; i++) {
+        snprintf(tmp, sizeof(tmp), "%s.tmp.%lu.%u", path, pid, i);
+        tmpfd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (tmpfd >= 0)
+            break;
+        if (errno != EEXIST)
+            return -1;
+    }
+    if (tmpfd < 0)
+        return -1;
+    FILE *fp = fdopen(tmpfd, "wb");
+    if (!fp) {
+        close(tmpfd);
+        unlink(tmp);
+        return -1;
+    }
+#endif
     int ok = (fwrite(data, 1, len, fp) == len);
     if (ok && fflush(fp) != 0)
         ok = 0;
