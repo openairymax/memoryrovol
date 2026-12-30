@@ -315,7 +315,8 @@ airy_err_t airy_mr_evolve(airy_mr_handle_t *handle, int force)
             {
                 const char **cluster_ids = (const char **) sim_ids;
                 char        *rule_text   = NULL;
-                airy_mr_rule_gen_from_cluster(handle->l4_pattern, cluster_ids, sim_count, &rule_text);
+                airy_mr_rule_gen_seed(handle->l4_pattern, cluster_ids, sim_count,
+                                      item_data, &rule_text);
                 if (rule_text && handle->l4_rule_lock)
                 {
                     airy_mr_mutex_lock(handle->l4_rule_lock);

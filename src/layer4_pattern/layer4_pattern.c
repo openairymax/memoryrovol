@@ -113,10 +113,11 @@ void airy_mr_rule_gen_destroy(airy_mr_rule_gen_t *gen)
  * 构建完整的 LLM 推理请求，调用 LLM 客户端生成规则。
  * 无 LLM 时使用启发式统计方法降级：提取高频关键词作为规则。
  */
-airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
-                                                    const char              **cluster_ids,
-                                                    size_t                    count,
-                                                    char                    **out_rule)
+static airy_err_t rule_gen_impl(airy_mr_rule_gen_t *gen,
+                                const char        **cluster_ids,
+                                size_t              count,
+                                const char         *seed_text,
+                                char              **out_rule)
 {
     if (!gen || !cluster_ids || count == 0 || !out_rule)
     {
@@ -154,6 +155,13 @@ airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
         if (written < 0 || (size_t) written >= sizeof(prompt) - pos)
             break;
         pos += written;
+    }
+
+    if (seed_text && *seed_text)
+    {
+        written = snprintf(prompt + pos, sizeof(prompt) - pos, "Seed memory: %.512s\n", seed_text);
+        if (written >= 0 && (size_t) written < sizeof(prompt) - pos)
+            pos += written;
     }
 
     written = snprintf(prompt + pos,
@@ -205,8 +213,19 @@ airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
                            gen->rule_count + 1,
                            count);
 
-        fb_pos +=
-            snprintf(fallback + fb_pos, sizeof(fallback) - fb_pos, "\"condition\":{\"cluster_size\":%zu},", count);
+        char   kw[192];
+        size_t kw_n = mr_rule_keywords(seed_text, kw, sizeof(kw));
+        if (kw_n > 0)
+            fb_pos += snprintf(fallback + fb_pos,
+                               sizeof(fallback) - fb_pos,
+                               "\"condition\":{\"cluster_size\":%zu,\"keyword_presence\":%s},",
+                               count,
+                               kw);
+        else
+            fb_pos += snprintf(fallback + fb_pos,
+                               sizeof(fallback) - fb_pos,
+                               "\"condition\":{\"cluster_size\":%zu},",
+                               count);
 
         fb_pos += snprintf(fallback + fb_pos,
                            sizeof(fallback) - fb_pos,
@@ -227,6 +246,23 @@ airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
 
     airy_mr_mutex_unlock(gen->lock);
     return AIRY_ENOMEM;
+}
+
+airy_err_t airy_mr_rule_gen_from_cluster(airy_mr_rule_gen_t *gen,
+                                         const char        **cluster_ids,
+                                         size_t              count,
+                                         char              **out_rule)
+{
+    return rule_gen_impl(gen, cluster_ids, count, NULL, out_rule);
+}
+
+airy_err_t airy_mr_rule_gen_seed(airy_mr_rule_gen_t *gen,
+                                 const char        **cluster_ids,
+                                 size_t              count,
+                                 const char         *seed_text,
+                                 char              **out_rule)
+{
+    return rule_gen_impl(gen, cluster_ids, count, seed_text, out_rule);
 }
 
 /**

@@ -216,6 +216,10 @@ airy_err_t airy_mr_retrieve(airy_mr_handle_t *handle,
                 AIRY_FREE(expanded_scores);
         }
     }
+
+    /* L4 规则参与检索：查询命中规则关键字时按 action 调整候选得分并重排 */
+    if (handle->l4_rule_count > 0 && result_count > 0)
+        (void) mr_l4_rank(handle, query, result_ids, scores, result_count);
 #endif  /* MEMORYROVOL_OSS */
 
     *out_results = (airy_mr_memory_t *) AIRY_CALLOC(result_count, sizeof(airy_mr_memory_t));

@@ -14,4 +14,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** @brief 从种子文本抽取关键字 JSON 数组（最多 4 词）；返回词数，0 表示无可用关键字 */
+size_t mr_rule_keywords(const char *text, char *out, size_t cap);
+
+/** @brief 带种子正文的规则生成：种子关键字进入 condition.keyword_presence */
+airy_err_t airy_mr_rule_gen_seed(airy_mr_rule_gen_t *gen, const char **cluster_ids,
+                                 size_t count, const char *seed_text, char **out_rule);
+
 #endif

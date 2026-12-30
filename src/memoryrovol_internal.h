@@ -163,6 +163,12 @@ struct airy_mr_handle {
     int                        initialized; /**< 初始化标志 */
 };
 
+#ifndef MEMORYROVOL_OSS
+/** @brief 检索期 L4 规则重排（实现见 read/l4_rank.c） */
+airy_err_t mr_l4_rank(airy_mr_handle_t *handle, const char *query,
+                      char **ids, float *scores, size_t count);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
