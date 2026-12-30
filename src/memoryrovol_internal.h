@@ -92,6 +92,13 @@ airy_err_t airy_mr_dedup_check(airy_mr_handle_t *handle,
 char *airy_mr_meta_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1_raw);
 
 #ifndef MEMORYROVOL_OSS
+/** @brief 解析 L3 图谱持久化路径并绑定回放（实现见 lifecycle/init.c） */
+char *mr_l3_store_path(airy_mr_l1_t *l1_raw);
+void  mr_l3_attach(airy_mr_handle_t *handle);
+airy_err_t airy_mr_kg_bind_store(airy_mr_kg_t *kg, const char *path);
+#endif
+
+#ifndef MEMORYROVOL_OSS
 /** @brief 解析 L4 规则目录（config 优先，否则派生自 L1 存储域）并确保目录存在
  *  @note 返回路径须由调用方 AIRY_FREE；实现见 lifecycle/pattern_store.c */
 char *mr_pat_path(const char *cfg_path, airy_mr_l1_t *l1_raw);

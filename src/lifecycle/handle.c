@@ -83,6 +83,7 @@ airy_mr_handle_t *airy_mr_create(void)
             AIRY_FREE(handle);
             return NULL;
         }
+        mr_l3_attach(handle);
     }
     else
     {

@@ -199,6 +199,8 @@ void airy_mr_kg_destroy(airy_mr_kg_t *kg)
 
     airy_mr_mutex_unlock(kg->mutex);
     airy_mr_mutex_free(kg->mutex);
+    if (kg->store_path)
+        AIRY_FREE(kg->store_path);
     AIRY_FREE(kg);
 }
 
@@ -333,5 +335,6 @@ airy_err_t airy_mr_kg_add_entity(airy_mr_kg_t *kg, const char *entity_id)
     }
 
     airy_mr_mutex_unlock(kg->mutex);
+    kg_store_entity(kg, entity_id);
     return AIRY_SUCCESS;
 }

@@ -153,6 +153,38 @@ char *airy_mr_meta_db_path(const char *config_metadata_db_path, airy_mr_l1_t *l1
     return resolved;
 }
 
+#ifndef MEMORYROVOL_OSS
+char *mr_l3_store_path(airy_mr_l1_t *l1_raw)
+{
+    const char *storage_path = airy_mr_l1_get_storage_path(l1_raw);
+    if (!storage_path || !*storage_path)
+        return NULL;
+    size_t need = strlen(storage_path) + 32;
+    char  *path = (char *)AIRY_MALLOC(need);
+    if (!path)
+        return NULL;
+    snprintf(path, need, "%s/l3_graph.db", storage_path);
+    if (ensure_parent_dir(path) != AIRY_SUCCESS)
+    {
+        AIRY_FREE(path);
+        return NULL;
+    }
+    return path;
+}
+
+void mr_l3_attach(airy_mr_handle_t *handle)
+{
+    if (!handle || !handle->l3_struct)
+        return;
+    char *path = mr_l3_store_path(handle->l1_raw);
+    if (!path)
+        return;
+    if (airy_mr_kg_bind_store(handle->l3_struct, path) != AIRY_SUCCESS)
+        AIRY_LOG_WARN("L3 graph store bind failed: %s", path);
+    AIRY_FREE(path);
+}
+#endif
+
 airy_err_t airy_mr_init(const airy_mr_config_t *manager,
                                        airy_mr_handle_t      **out_handle)
 {
@@ -261,6 +293,7 @@ airy_err_t airy_mr_init(const airy_mr_config_t *manager,
             AIRY_FREE(handle);
             return AIRY_ENOMEM;
         }
+        mr_l3_attach(handle);
     }
 
     if (!airy_mr_license_check_feature(AIRY_FEATURE_L4_PATTERN))

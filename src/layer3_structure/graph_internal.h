@@ -52,7 +52,15 @@ struct airy_mr_knowledge_graph
     size_t           hash_table_size; /**< 哈希表容量 */
     size_t           hash_entries;    /**< 哈希表条目数 */
     airy_mr_mutex_t *mutex;
+    char            *store_path;      /**< 持久化数据库路径（NULL 表示纯内存） */
+    int              store_ready;     /**< 持久化就绪标志 */
 };
+
+/* graph_store.c 提供：绑定持久化存储并回放既有图、增量写入实体/关系。 */
+airy_err_t airy_mr_kg_bind_store(airy_mr_kg_t *kg, const char *path);
+void       kg_store_entity(airy_mr_kg_t *kg, const char *id);
+void       kg_store_relation(airy_mr_kg_t *kg, const char *from_id, const char *to_id,
+                             airy_mr_relation_type_t type, float weight);
 
 /* graph.c 提供：按 id 取实体节点（未命中返回 NULL） */
 entity_node_t *kg_find_entity(airy_mr_kg_t *kg, const char *entity_id);

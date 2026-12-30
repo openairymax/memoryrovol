@@ -63,6 +63,7 @@ set(L3_SOURCES
     layer3_structure/graph_relation.c
     layer3_structure/graph_path.c
     layer3_structure/graph_query.c
+    layer3_structure/graph_store.c
     layer3_structure/relation.c
     layer3_structure/sequence.c
     layer3_structure/unbinder.c

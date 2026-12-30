@@ -129,6 +129,11 @@ extern "C"
     airy_err_t airy_mr_kg_create(airy_mr_kg_t **out);
 
     /**
+     * @brief 绑定 sqlite 持久化并回放既有图（损坏时回落内存态）
+     */
+    airy_err_t airy_mr_kg_bind_store(airy_mr_kg_t *kg, const char *path);
+
+    /**
      * @brief 销毁知识图谱
      */
     void airy_mr_kg_destroy(airy_mr_kg_t *kg);

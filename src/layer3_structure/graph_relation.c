@@ -189,6 +189,9 @@ airy_err_t airy_mr_kg_add_relation(
     }
 
     airy_mr_mutex_unlock(kg->mutex);
+    kg_store_relation(kg, from_id, to_id, type, weight);
+    if (type == AIRY_RELATION_SIMILAR_TO)
+        kg_store_relation(kg, to_id, from_id, type, weight);
     return AIRY_SUCCESS;
 }
 
