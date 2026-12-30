@@ -233,10 +233,30 @@ int license_do_verify(const char *path)
     if (temp_status.expires_at > 0 && temp_status.expires_at < now)
         return -4;
 
+    /* 时间回拨检测跨进程持久化：上次校验时间写入数据目录，重启后仍能
+     * 发现系统时间被回拨；持久化不可用时保留进程内兜底判定。 */
     static time_t s_last_check = 0;
+    time_t prev = 0;
+    char tpath[512];
+    char tbuf[32];
+    size_t tlen = 0;
+    int have_store = (lic_store_path("license.lastcheck", tpath, sizeof(tpath)) == 0 &&
+                      lic_store_read(tpath, tbuf, sizeof(tbuf) - 1, &tlen) == 0 && tlen > 0);
+    if (have_store) {
+        tbuf[tlen] = '\0';
+        prev = (time_t)strtoll(tbuf, NULL, 10);
+    }
+    if (prev > 0 && now < prev - 300)
+        return -5;
     if (s_last_check > 0 && now < s_last_check - 300)
         return -5;
     s_last_check = now;
+    if (lic_store_path("license.lastcheck", tpath, sizeof(tpath)) == 0 &&
+        (prev <= 0 || now > prev)) {
+        int wn = snprintf(tbuf, sizeof(tbuf), "%lld\n", (long long)now);
+        if (wn > 0)
+            (void)lic_store_write(tpath, tbuf, (size_t)wn);
+    }
 
     AIRY_MEMCPY_SAFE(&g_license_status, &temp_status, sizeof(g_license_status), sizeof(g_license_status));
     g_license_status.valid = 1;
