@@ -7,6 +7,7 @@
 #include "async_storage_utils.h"
 
 #include "airy_rt.h"
+#include "atomic_compat.h"
 #include "logger.h"
 
 #include <errno.h>
@@ -17,8 +18,10 @@
 #ifdef _WIN32
     #include <direct.h>
     #include <io.h>
+    #include <process.h>
     #include <windows.h>
 #else
+    #include <fcntl.h>
     #include <sys/stat.h>
     #include <sys/types.h>
     #include <unistd.h>
@@ -76,13 +79,54 @@ airy_err_t async_storage_build_file_path(const char *storage_path, const char *i
     return AIRY_SUCCESS;
 }
 
+#ifndef _WIN32
+static void sync_parent_dir(const char *file_path)
+{
+    char dir[MAX_FILE_PATH];
+    const char *slash = strrchr(file_path, '/');
+    if (!slash)
+    {
+        dir[0] = '.';
+        dir[1] = '\0';
+    }
+    else
+    {
+        size_t n = (size_t)(slash - file_path);
+        if (n == 0)
+        {
+            dir[0] = '/';
+            dir[1] = '\0';
+        }
+        else
+        {
+            if (n >= sizeof(dir))
+                return;
+            memcpy(dir, file_path, n);
+            dir[n] = '\0';
+        }
+    }
+    int fd = open(dir, O_RDONLY | O_DIRECTORY);
+    if (fd < 0)
+        return;
+    (void) fsync(fd);
+    close(fd);
+}
+#endif
+
 airy_err_t async_storage_safe_write_file(const char *file_path, const void *data, size_t data_len)
 {
     if (!file_path || !data)
         return AIRY_EINVAL;
 
+    static int temp_seq = 0;
+#ifdef _WIN32
+    unsigned long pid = (unsigned long) GetCurrentProcessId();
+#else
+    unsigned long pid = (unsigned long) getpid();
+#endif
+    int seq = atomic_fetch_add(&temp_seq, 1);
     char temp_path[MAX_FILE_PATH];
-    int  written = snprintf(temp_path, sizeof(temp_path), "%s.tmp", file_path);
+    int  written = snprintf(temp_path, sizeof(temp_path), "%s.tmp.%lu.%d", file_path, pid, seq);
     if (written < 0 || (size_t) written >= sizeof(temp_path))
     {
         return AIRY_EINVAL;
@@ -130,6 +174,7 @@ airy_err_t async_storage_safe_write_file(const char *file_path, const void *data
         remove(temp_path);
         return AIRY_EFAIL;
     }
+    sync_parent_dir(file_path);
 #endif
 
     return AIRY_SUCCESS;

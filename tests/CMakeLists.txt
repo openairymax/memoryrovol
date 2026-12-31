@@ -8,6 +8,7 @@ set(MEMORYROVOL_TEST_TARGETS
     test_lru_cache
     test_memoryrovol_core
     test_layer1_raw
+    test_async_storage
     test_layer2_feature
     test_retrieval
     test_config
