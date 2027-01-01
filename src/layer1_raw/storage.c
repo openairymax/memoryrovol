@@ -17,12 +17,12 @@ airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, 
 {
     if (!l1 || !id || !data)
     {
-        LOG_ERROR("airy_mr_l1_write: NULL parameter (l1=%p, id=%p, data=%p)", (void*)l1, (void*)id, (void*)data);
+        AIRY_LOG_ERROR("airy_mr_l1_write: NULL parameter (l1=%p, id=%p, data=%p)", (void*)l1, (void*)id, (void*)data);
         return AIRY_EINVAL;
     }
     if (!l1s_safe_id(id))
     {
-        LOG_WARN("airy_mr_l1_write: unsafe path component id=%s", id);
+        AIRY_LOG_WARN("airy_mr_l1_write: unsafe path component id=%s", id);
         return AIRY_EINVAL;
     }
 
@@ -32,14 +32,14 @@ airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, 
     FILE *fp = fopen(filepath, "wb");
     if (!fp)
     {
-        LOG_ERROR("airy_mr_l1_write: failed to open file for writing (path=%s, id=%s)", filepath, id);
+        AIRY_LOG_ERROR("airy_mr_l1_write: failed to open file for writing (path=%s, id=%s)", filepath, id);
         return AIRY_EIO;
     }
 
     size_t written = fwrite(data, 1, len, fp);
     if (written != len)
     {
-        LOG_ERROR("airy_mr_l1_write: incomplete write (id=%s, expected=%zu, written=%zu)", id, len, written);
+        AIRY_LOG_ERROR("airy_mr_l1_write: incomplete write (id=%s, expected=%zu, written=%zu)", id, len, written);
         fclose(fp);
         return AIRY_EIO;
     }
@@ -49,7 +49,7 @@ airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, 
      * 两者任一失败均视为写入失败（EIO），杜绝"写成功但崩溃后丢失"的伪成功。 */
     if (fflush(fp) != 0)
     {
-        LOG_ERROR("airy_mr_l1_write: fflush failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        AIRY_LOG_ERROR("airy_mr_l1_write: fflush failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
         fclose(fp);
         return AIRY_EIO;
     }
@@ -57,7 +57,7 @@ airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, 
     int fd = fileno(fp);
     if (fd < 0)
     {
-        LOG_ERROR("airy_mr_l1_write: fileno failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        AIRY_LOG_ERROR("airy_mr_l1_write: fileno failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
         fclose(fp);
         return AIRY_EIO;
     }
@@ -71,7 +71,7 @@ airy_err_t airy_mr_l1_write(airy_mr_l1_t *l1, const char *id, const void *data, 
 
     if (sync_rc != 0)
     {
-        LOG_ERROR("airy_mr_l1_write: fsync/_commit failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
+        AIRY_LOG_ERROR("airy_mr_l1_write: fsync/_commit failed (id=%s, path=%s, errno=%d)", id, filepath, errno);
         return AIRY_EIO;
     }
 
@@ -89,12 +89,12 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
 {
     if (!l1 || !id || !out_data)
     {
-        LOG_ERROR("airy_mr_l1_read: NULL parameter (l1=%p, id=%p, out_data=%p)", (void*)l1, (void*)id, (void*)out_data);
+        AIRY_LOG_ERROR("airy_mr_l1_read: NULL parameter (l1=%p, id=%p, out_data=%p)", (void*)l1, (void*)id, (void*)out_data);
         return AIRY_EINVAL;
     }
     if (!l1s_safe_id(id))
     {
-        LOG_WARN("airy_mr_l1_read: unsafe path component id=%s", id);
+        AIRY_LOG_WARN("airy_mr_l1_read: unsafe path component id=%s", id);
         return AIRY_EINVAL;
     }
 
@@ -104,7 +104,7 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
     FILE *fp = fopen(filepath, "rb");
     if (!fp)
     {
-        LOG_ERROR("airy_mr_l1_read: failed to open file for reading (path=%s, id=%s)", filepath, id);
+        AIRY_LOG_ERROR("airy_mr_l1_read: failed to open file for reading (path=%s, id=%s)", filepath, id);
         return AIRY_ENOENT;
     }
 
@@ -116,9 +116,9 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
     {
         fclose(fp);
         if (len < 0)
-            LOG_ERROR("airy_mr_l1_read: ftell failed (id=%s, path=%s)", id, filepath);
+            AIRY_LOG_ERROR("airy_mr_l1_read: ftell failed (id=%s, path=%s)", id, filepath);
         else
-            LOG_WARN("airy_mr_l1_read: empty file (id=%s, path=%s)", id, filepath);
+            AIRY_LOG_WARN("airy_mr_l1_read: empty file (id=%s, path=%s)", id, filepath);
         return len < 0 ? AIRY_EIO : AIRY_ENOENT;
     }
 
@@ -127,7 +127,7 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
     void *data = AIRY_MALLOC((size_t) len + 1);
     if (!data)
     {
-        LOG_ERROR("airy_mr_l1_read: allocation failed (id=%s, size=%ld)", id, len);
+        AIRY_LOG_ERROR("airy_mr_l1_read: allocation failed (id=%s, size=%ld)", id, len);
         fclose(fp);
         return AIRY_ENOMEM;
     }
@@ -137,7 +137,7 @@ airy_err_t airy_mr_l1_read(airy_mr_l1_t *l1, const char *id, void **out_data, si
 
     if (read_len != (size_t) len)
     {
-        LOG_ERROR("airy_mr_l1_read: incomplete read (id=%s, expected=%ld, actual=%zu)", id, len, read_len);
+        AIRY_LOG_ERROR("airy_mr_l1_read: incomplete read (id=%s, expected=%ld, actual=%zu)", id, len, read_len);
         AIRY_FREE(data);
         return AIRY_EIO;
     }
@@ -154,12 +154,12 @@ airy_err_t airy_mr_l1_delete(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("airy_mr_l1_delete: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        AIRY_LOG_ERROR("airy_mr_l1_delete: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
         return AIRY_EINVAL;
     }
     if (!l1s_safe_id(id))
     {
-        LOG_WARN("airy_mr_l1_delete: unsafe path component id=%s", id);
+        AIRY_LOG_WARN("airy_mr_l1_delete: unsafe path component id=%s", id);
         return AIRY_EINVAL;
     }
 
@@ -186,7 +186,7 @@ airy_err_t airy_mr_l1_delete(airy_mr_l1_t *l1, const char *id)
         return AIRY_SUCCESS;
     }
 
-    LOG_ERROR("airy_mr_l1_delete: failed to tombstone record (id=%s, path=%s, errno=%d)", id, filepath,
+    AIRY_LOG_ERROR("airy_mr_l1_delete: failed to tombstone record (id=%s, path=%s, errno=%d)", id, filepath,
               saved_errno);
     return AIRY_ENOENT;
 }
@@ -195,12 +195,12 @@ airy_err_t airy_mr_l1_is_deleted(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("airy_mr_l1_is_deleted: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        AIRY_LOG_ERROR("airy_mr_l1_is_deleted: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
         return AIRY_EINVAL;
     }
     if (!l1s_safe_id(id))
     {
-        LOG_WARN("airy_mr_l1_is_deleted: unsafe path component id=%s", id);
+        AIRY_LOG_WARN("airy_mr_l1_is_deleted: unsafe path component id=%s", id);
         return AIRY_EINVAL;
     }
 
@@ -219,12 +219,12 @@ airy_err_t airy_mr_l1_purge(airy_mr_l1_t *l1, const char *id)
 {
     if (!l1 || !id)
     {
-        LOG_ERROR("airy_mr_l1_purge: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
+        AIRY_LOG_ERROR("airy_mr_l1_purge: NULL parameter (l1=%p, id=%p)", (void*)l1, (void*)id);
         return AIRY_EINVAL;
     }
     if (!l1s_safe_id(id))
     {
-        LOG_WARN("airy_mr_l1_purge: unsafe path component id=%s", id);
+        AIRY_LOG_WARN("airy_mr_l1_purge: unsafe path component id=%s", id);
         return AIRY_EINVAL;
     }
 
@@ -243,7 +243,7 @@ airy_err_t airy_mr_l1_purge(airy_mr_l1_t *l1, const char *id)
 
     if (!removed_any)
     {
-        LOG_WARN("airy_mr_l1_purge: no file removed (id=%s, path=%s)", id, filepath);
+        AIRY_LOG_WARN("airy_mr_l1_purge: no file removed (id=%s, path=%s)", id, filepath);
         return AIRY_ENOENT;
     }
     return AIRY_SUCCESS;

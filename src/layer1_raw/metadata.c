@@ -37,7 +37,7 @@ airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metad
 
     if (!db_path || !out_db)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_create: NULL parameter (db_path=%p, out_db=%p)", (const void*)db_path, (void*)out_db);
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_create: NULL parameter (db_path=%p, out_db=%p)", (const void*)db_path, (void*)out_db);
         return AIRY_EINVAL;
     }
 
@@ -45,7 +45,7 @@ airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metad
         (airy_mr_raw_metadata_db_t *) AIRY_MALLOC(sizeof(airy_mr_raw_metadata_db_t));
     if (!db_handle)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_create: allocation failed (db_path=%s)", db_path ? db_path : "(null)");
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_create: allocation failed (db_path=%s)", db_path ? db_path : "(null)");
         return AIRY_ENOMEM;
     }
     AIRY_MEMSET(db_handle, 0, sizeof(airy_mr_raw_metadata_db_t));
@@ -53,7 +53,7 @@ airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metad
     int rc = sqlite3_open(db_path, &db_handle->db);
     if (rc != SQLITE_OK)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_create: sqlite3_open failed (db_path=%s, rc=%d, err=%s)", db_path, rc, sqlite3_errmsg(db_handle->db));
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_create: sqlite3_open failed (db_path=%s, rc=%d, err=%s)", db_path, rc, sqlite3_errmsg(db_handle->db));
         AIRY_FREE(db_handle);
         return AIRY_EIO;
     }
@@ -83,7 +83,7 @@ airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metad
     rc           = sqlite3_exec(db_handle->db, create_sql, NULL, NULL, &errmsg);
     if (rc != SQLITE_OK)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_create: sqlite3_exec failed (db_path=%s, rc=%d, err=%s)", db_path, rc, errmsg ? errmsg : "(null)");
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_create: sqlite3_exec failed (db_path=%s, rc=%d, err=%s)", db_path, rc, errmsg ? errmsg : "(null)");
         sqlite3_close(db_handle->db);
         AIRY_FREE(db_handle);
         if (errmsg)
@@ -94,7 +94,7 @@ airy_err_t airy_mr_raw_metadata_db_create(const char *db_path, airy_mr_raw_metad
     db_handle->lock = airy_mr_mutex_create();
     if (!db_handle->lock)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_create: mutex creation failed (db_path=%s)", db_path);
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_create: mutex creation failed (db_path=%s)", db_path);
         sqlite3_close(db_handle->db);
         AIRY_FREE(db_handle);
         return AIRY_ENOMEM;
@@ -133,7 +133,7 @@ airy_err_t airy_mr_raw_metadata_db_upsert(airy_mr_raw_metadata_db_t *db_handle, 
 
     if (!db_handle || !meta || !meta->record_id)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_upsert: NULL parameter (db_handle=%p, meta=%p, record_id=%p)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_upsert: NULL parameter (db_handle=%p, meta=%p, record_id=%p)",
                   (void*)db_handle, (const void*)meta, meta ? (const void*)meta->record_id : NULL);
         return AIRY_EINVAL;
     }
@@ -153,7 +153,7 @@ airy_err_t airy_mr_raw_metadata_db_upsert(airy_mr_raw_metadata_db_t *db_handle, 
     int           rc   = sqlite3_prepare_v2(db_handle->db, upsert_sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_upsert: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_upsert: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
                   meta->record_id, rc, sqlite3_errmsg(db_handle->db));
         airy_mr_mutex_unlock(db_handle->lock);
         return AIRY_EIO;
@@ -181,7 +181,7 @@ airy_err_t airy_mr_raw_metadata_db_upsert(airy_mr_raw_metadata_db_t *db_handle, 
 
     if (rc != SQLITE_DONE)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_upsert: sqlite3_step failed (record_id=%s, rc=%d)", meta->record_id, rc);
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_upsert: sqlite3_step failed (record_id=%s, rc=%d)", meta->record_id, rc);
         return AIRY_EIO;
     }
     return AIRY_SUCCESS;
@@ -213,7 +213,7 @@ airy_err_t airy_mr_raw_metadata_db_query_time(airy_mr_raw_metadata_db_t *db_hand
 
     if (!db_handle || !out_record_ids || !out_count)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query_time: NULL parameter (db_handle=%p, out_record_ids=%p, out_count=%p)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query_time: NULL parameter (db_handle=%p, out_record_ids=%p, out_count=%p)",
                   (void*)db_handle, (void*)out_record_ids, (void*)out_count);
         return AIRY_EINVAL;
     }
@@ -225,7 +225,7 @@ airy_err_t airy_mr_raw_metadata_db_query_time(airy_mr_raw_metadata_db_t *db_hand
     int           rc   = sqlite3_prepare_v2(db_handle->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query_time: sqlite3_prepare_v2 failed (rc=%d, err=%s)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query_time: sqlite3_prepare_v2 failed (rc=%d, err=%s)",
                   rc, sqlite3_errmsg(db_handle->db));
         airy_mr_mutex_unlock(db_handle->lock);
         return AIRY_EIO;
@@ -248,7 +248,7 @@ airy_err_t airy_mr_raw_metadata_db_query_time(airy_mr_raw_metadata_db_t *db_hand
             char **new_ids = (char **) AIRY_REALLOC(ids, capacity * sizeof(char *));
             if (!new_ids)
             {
-                LOG_ERROR("airy_mr_raw_metadata_db_query_time: realloc failed (capacity=%zu)", capacity);
+                AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query_time: realloc failed (capacity=%zu)", capacity);
                 for (size_t i = 0; i < count; i++)
                     AIRY_FREE(ids[i]);
                 AIRY_FREE(ids);
@@ -262,7 +262,7 @@ airy_err_t airy_mr_raw_metadata_db_query_time(airy_mr_raw_metadata_db_t *db_hand
         char                *copied = AIRY_STRDUP((const char *) text);
         if (!copied)
         {
-            LOG_ERROR("airy_mr_raw_metadata_db_query_time: STRDUP failed for record id");
+            AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query_time: STRDUP failed for record id");
             for (size_t j = 0; j < count; j++)
                 AIRY_FREE(ids[j]);
             AIRY_FREE(ids);
@@ -288,7 +288,7 @@ airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
 
     if (!db_handle || !record_id || !out_meta)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query: NULL parameter (db_handle=%p, record_id=%p, out_meta=%p)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query: NULL parameter (db_handle=%p, record_id=%p, out_meta=%p)",
                   (void*)db_handle, (const void*)record_id, (void*)out_meta);
         return AIRY_EINVAL;
     }
@@ -306,7 +306,7 @@ airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
     int           rc   = sqlite3_prepare_v2(db_handle->db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query: sqlite3_prepare_v2 failed (record_id=%s, rc=%d, err=%s)",
                   record_id, rc, sqlite3_errmsg(db_handle->db));
         airy_mr_mutex_unlock(db_handle->lock);
         return AIRY_EIO;
@@ -316,7 +316,7 @@ airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
 
     if (sqlite3_step(stmt) != SQLITE_ROW)
     {
-        LOG_WARN("airy_mr_raw_metadata_db_query: record not found (record_id=%s)", record_id);
+        AIRY_LOG_WARN("airy_mr_raw_metadata_db_query: record not found (record_id=%s)", record_id);
         sqlite3_finalize(stmt);
         airy_mr_mutex_unlock(db_handle->lock);
         return AIRY_ENOENT;
@@ -325,7 +325,7 @@ airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
     airy_mr_raw_metadata_t *meta = (airy_mr_raw_metadata_t *) AIRY_CALLOC(1, sizeof(airy_mr_raw_metadata_t));
     if (!meta)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query: allocation failed for meta (record_id=%s)", record_id);
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query: allocation failed for meta (record_id=%s)", record_id);
         sqlite3_finalize(stmt);
         airy_mr_mutex_unlock(db_handle->lock);
         return AIRY_ENOMEM;
@@ -351,7 +351,7 @@ airy_err_t airy_mr_raw_metadata_db_query(airy_mr_raw_metadata_db_t *db_handle,
 
     if (!meta->record_id || !meta->source || !meta->content_type || !meta->trace_id || !meta->tags_json)
     {
-        LOG_ERROR("airy_mr_raw_metadata_db_query: STRDUP failed for meta fields (record_id=%s)", record_id);
+        AIRY_LOG_ERROR("airy_mr_raw_metadata_db_query: STRDUP failed for meta fields (record_id=%s)", record_id);
         airy_mr_raw_metadata_free(meta);
         sqlite3_finalize(stmt);
         airy_mr_mutex_unlock(db_handle->lock);

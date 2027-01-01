@@ -43,7 +43,7 @@ airy_err_t l1s_mkdirs(const char *path)
     size_t  len = strlen(path);
     if (len >= sizeof(tmp))
     {
-        LOG_ERROR("l1s_mkdirs: path too long (len=%zu)", len);
+        AIRY_LOG_ERROR("l1s_mkdirs: path too long (len=%zu)", len);
         return AIRY_ENAMETOOLONG;
     }
     snprintf(tmp, sizeof(tmp), "%s", path);
@@ -81,12 +81,12 @@ airy_err_t l1s_mkdirs(const char *path)
     struct stat st;
     if (stat(tmp, &st) != 0)
     {
-        LOG_ERROR("l1s_mkdirs: mkdir failed (path=%s, errno=%d)", tmp, errno);
+        AIRY_LOG_ERROR("l1s_mkdirs: mkdir failed (path=%s, errno=%d)", tmp, errno);
         return AIRY_EIO;
     }
     if (!S_ISDIR(st.st_mode))
     {
-        LOG_ERROR("l1s_mkdirs: path exists but not a directory (path=%s)", tmp);
+        AIRY_LOG_ERROR("l1s_mkdirs: path exists but not a directory (path=%s)", tmp);
         return AIRY_ENOTDIR;
     }
     return AIRY_SUCCESS;
@@ -99,21 +99,21 @@ airy_err_t airy_mr_l1_create_async(const char            *path,
 {
     if (!out)
     {
-        LOG_ERROR("airy_mr_l1_create_async: out is NULL");
+        AIRY_LOG_ERROR("airy_mr_l1_create_async: out is NULL");
         return AIRY_EINVAL;
     }
 
     airy_mr_l1_t *l1 = (airy_mr_l1_t *) AIRY_CALLOC(1, sizeof(airy_mr_l1_t));
     if (!l1)
     {
-        LOG_ERROR("airy_mr_l1_create_async: failed to allocate l1 (path=%s)", path ? path : "(null)");
+        AIRY_LOG_ERROR("airy_mr_l1_create_async: failed to allocate l1 (path=%s)", path ? path : "(null)");
         return AIRY_ENOMEM;
     }
 
     l1->inner = (airy_mr_l1_inner_t *) AIRY_CALLOC(1, sizeof(airy_mr_l1_inner_t));
     if (!l1->inner)
     {
-        LOG_ERROR("airy_mr_l1_create_async: failed to allocate inner (path=%s)", path ? path : "(null)");
+        AIRY_LOG_ERROR("airy_mr_l1_create_async: failed to allocate inner (path=%s)", path ? path : "(null)");
         AIRY_FREE(l1);
         return AIRY_ENOMEM;
     }
@@ -127,7 +127,7 @@ airy_err_t airy_mr_l1_create_async(const char            *path,
         airy_err_t dir_err = l1s_mkdirs(l1->inner->storage_path);
         if (dir_err != AIRY_SUCCESS)
         {
-            LOG_ERROR("airy_mr_l1_create_async: l1s_mkdirs failed (path=%s, err=%d)", path,
+            AIRY_LOG_ERROR("airy_mr_l1_create_async: l1s_mkdirs failed (path=%s, err=%d)", path,
                       dir_err);
             AIRY_FREE(l1->inner);
             AIRY_FREE(l1);
