@@ -234,6 +234,27 @@ int lic_store_write(const char *path, const char *data, size_t len)
         remove(tmp);
         return -1;
     }
+    const char *slash = strrchr(path, '/');
+    char dir[4096];
+    if (!slash) {
+        snprintf(dir, sizeof(dir), ".");
+    } else {
+        size_t dlen = (size_t)(slash - path);
+        if (dlen == 0)
+            dlen = 1;
+        if (dlen >= sizeof(dir))
+            return -1;
+        memcpy(dir, path, dlen);
+        dir[dlen] = '\0';
+    }
+    int dfd = open(dir, O_RDONLY | O_DIRECTORY);
+    if (dfd < 0)
+        return -1;
+    int synced = (fsync(dfd) == 0);
+    if (close(dfd) != 0)
+        synced = 0;
+    if (!synced)
+        return -1;
 #endif
     return 0;
 }
