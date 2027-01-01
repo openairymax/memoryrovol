@@ -264,25 +264,21 @@ static void *get_locked(lru_cache_t *cache, const char *key, size_t *out_size, i
                 shard->head = entry;
             }
 
-            if (!copy)
+            void *result = entry->value;
+            if (copy)
             {
-                if (out_size)
-                    *out_size = entry->value_size;
-                void *result = entry->value;
-                airy_mr_mutex_unlock(shard->lock);
-                return result;
+                result = entry->value ? AIRY_MALLOC(entry->value_size) : NULL;
+                if (!result)
+                {
+                    airy_mr_mutex_unlock(shard->lock);
+                    return NULL;
+                }
+                AIRY_MEMCPY(result, entry->value, entry->value_size);
             }
-            void *dup = entry->value ? AIRY_MALLOC(entry->value_size) : NULL;
-            if (!dup)
-            {
-                airy_mr_mutex_unlock(shard->lock);
-                return NULL;
-            }
-            AIRY_MEMCPY(dup, entry->value, entry->value_size);
             if (out_size)
                 *out_size = entry->value_size;
             airy_mr_mutex_unlock(shard->lock);
-            return dup;
+            return result;
         }
         entry = entry->hash_next;
     }
@@ -291,17 +287,14 @@ static void *get_locked(lru_cache_t *cache, const char *key, size_t *out_size, i
     airy_mr_mutex_unlock(shard->lock);
     return NULL;
 }
-
 void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
 {
     return get_locked(cache, key, out_size, 0);
 }
-
 void *lru_cache_get_copy(lru_cache_t *cache, const char *key, size_t *out_size)
 {
     return get_locked(cache, key, out_size, 1);
 }
-
 int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t size, uint32_t ttl_seconds)
 {
     if (!cache || !key || !value)
