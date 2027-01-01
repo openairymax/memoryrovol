@@ -1,9 +1,11 @@
 #include "layer2_feature.h"
 #include "retrieval.h"
 #include "retrieval/rerank_internal.h"
+#include "retrieval/cache_internal.h"
 
 #include <assert.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -293,6 +295,41 @@ TEST(rerank_prompt_truncates_budget)
     ASSERT_TRUE(strlen(strstr(prompt, "Excerpt:")) < 300);
 }
 
+TEST(retrieval_cache_put_failure_is_miss)
+{
+    airy_mr_retrieval_cache_t *cache = NULL;
+    const char *ids[] = {"doc-1"};
+    char **out = NULL;
+    size_t count = 0;
+    size_t huge = SIZE_MAX;
+
+    ASSERT_EQ((int)airy_mr_retrieval_cache_create(4, &cache), (int)AIRY_SUCCESS);
+    ASSERT_NOT_NULL(cache);
+    ASSERT_EQ((int)airy_mr_retrieval_cache_put(cache, "query", ids, 1), (int)AIRY_SUCCESS);
+    ASSERT_EQ((int)airy_mr_retrieval_cache_get(cache, "query", &out, &count), (int)AIRY_SUCCESS);
+    ASSERT_EQ(count, 1);
+    ASSERT_TRUE(strcmp(out[0], "doc-1") == 0);
+    for (size_t i = 0; i < count; i++)
+        AIRY_FREE(out[i]);
+    AIRY_FREE(out);
+    out = NULL;
+    count = 0;
+
+    ASSERT_TRUE(airy_mr_retrieval_cache_put(cache, "query", ids, huge) != AIRY_SUCCESS);
+    ASSERT_EQ((int)airy_mr_retrieval_cache_get(cache, "query", &out, &count), (int)AIRY_ENOENT);
+    ASSERT_TRUE(out == NULL);
+    ASSERT_EQ(count, 0);
+
+    ASSERT_EQ((int)airy_mr_retrieval_cache_put(cache, "query", ids, 1), (int)AIRY_SUCCESS);
+    ASSERT_EQ((int)airy_mr_retrieval_cache_get(cache, "query", &out, &count), (int)AIRY_SUCCESS);
+    ASSERT_EQ(count, 1);
+    ASSERT_TRUE(strcmp(out[0], "doc-1") == 0);
+    for (size_t i = 0; i < count; i++)
+        AIRY_FREE(out[i]);
+    AIRY_FREE(out);
+    airy_mr_retrieval_cache_destroy(cache);
+}
+
 int main(void)
 {
     printf("=== MemoryRovol Retrieval Tests ===\n\n");
@@ -315,6 +352,7 @@ int main(void)
     RUN_TEST(retrieval_config_beta);
     RUN_TEST(rerank_prompt_feeds_body);
     RUN_TEST(rerank_prompt_truncates_budget);
+    RUN_TEST(retrieval_cache_put_failure_is_miss);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;

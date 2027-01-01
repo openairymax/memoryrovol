@@ -36,36 +36,36 @@ airy_err_t airy_mr_retrieval_cache_put(airy_mr_retrieval_cache_t *cache,
     /* === O10: O(1) 哈希表查找替代 O(n) 链表扫描 === */
     cache_node_t *node = cache_ht_find(cache, key_buf);
 
-    // 如果已存在，更新并移动到头部
+    // 如果已存在，先构造新结果再整体替换
     if (node)
     {
-        // 释放旧结点
-        for (size_t i = 0; i < node->result_count; i++)
-            AIRY_FREE(node->result_ids[i]);
-        AIRY_FREE(node->result_ids);
-        // 复制新结果
-        node->result_ids = NULL;
-        SAFE_MALLOC_ARRAY(node->result_ids, result_count, sizeof(char *));
-        if (!node->result_ids) {
-            AIRY_LOG_ERROR("airy_mr_retrieval_cache_put: failed to allocate result_ids for existing node, result_count=%zu",
-                              result_count);
+        char **new_ids = NULL;
+        SAFE_MALLOC_ARRAY(new_ids, result_count, sizeof(char *));
+        for (size_t i = 0; new_ids && i < result_count; i++)
+        {
+            new_ids[i] = AIRY_STRDUP(result_ids[i]);
+            if (!new_ids[i])
+            {
+                for (size_t j = 0; j < i; j++)
+                    AIRY_FREE(new_ids[j]);
+                AIRY_FREE(new_ids);
+                new_ids = NULL;
+            }
+        }
+        if (!new_ids)
+        {
+            for (size_t i = 0; i < node->result_count; i++)
+                AIRY_FREE(node->result_ids[i]);
+            AIRY_FREE(node->result_ids);
+            node->result_ids   = NULL;
+            node->result_count = 0;
             airy_mr_mutex_unlock(cache->lock);
             return AIRY_ENOMEM;
         }
-        for (size_t i = 0; i < result_count; i++)
-        {
-            node->result_ids[i] = AIRY_STRDUP(result_ids[i]);
-            if (!node->result_ids[i])
-            {
-                for (size_t j = 0; j < i; j++)
-                    AIRY_FREE(node->result_ids[j]);
-                AIRY_FREE(node->result_ids);
-                node->result_ids   = NULL;
-                node->result_count = 0;
-                airy_mr_mutex_unlock(cache->lock);
-                return AIRY_ENOMEM;
-            }
-        }
+        for (size_t i = 0; i < node->result_count; i++)
+            AIRY_FREE(node->result_ids[i]);
+        AIRY_FREE(node->result_ids);
+        node->result_ids   = new_ids;
         node->result_count = result_count;
         node->timestamp    = airy_time_monotonic_ns();
         move_to_head(node, cache);

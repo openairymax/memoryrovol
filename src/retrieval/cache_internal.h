@@ -77,6 +77,11 @@ struct airy_mr_retrieval_cache
 /* djb2 哈希 */
 unsigned long hash_key(const char *str);
 
+airy_err_t airy_mr_retrieval_cache_create(size_t max_size, airy_mr_retrieval_cache_t **out_cache);
+void airy_mr_retrieval_cache_destroy(airy_mr_retrieval_cache_t *cache);
+airy_err_t airy_mr_retrieval_cache_put(airy_mr_retrieval_cache_t *cache, const char *query, const char **result_ids, size_t result_count);
+airy_err_t airy_mr_retrieval_cache_get(airy_mr_retrieval_cache_t *cache, const char *query, char ***out_result_ids, size_t *out_count);
+
 /* === O10: hash table helpers === */
 
 size_t cache_next_pow2(size_t n);

@@ -65,6 +65,9 @@ airy_err_t airy_mr_retrieval_cache_get(airy_mr_retrieval_cache_t *cache,
         }
     }
 
+    if (node && (!node->result_ids || node->result_count == 0))
+        node = NULL;
+
     if (node)
     {
         /* 命中 */
