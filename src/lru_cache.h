@@ -71,6 +71,7 @@ extern "C"
     lru_cache_t *lru_cache_create(const char *name, uint64_t max_size, size_t hash_size);
     void         lru_cache_destroy(lru_cache_t *cache);
     void        *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size);
+    void        *lru_cache_get_copy(lru_cache_t *cache, const char *key, size_t *out_size);
     int      lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t size, uint32_t ttl_seconds);
     int      lru_cache_remove(lru_cache_t *cache, const char *key);
     void     lru_cache_clear(lru_cache_t *cache);

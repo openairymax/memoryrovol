@@ -258,7 +258,7 @@ void *airy_mr_optimizer_cache_get(airy_mr_optimizer_t *opt,
     if (!cache)
         return NULL;
 
-    void *result = lru_cache_get(cache, key, out_size);
+    void *result = lru_cache_get_copy(cache, key, out_size);
 
     airy_mr_mutex_lock(opt->lock);
     if (result)

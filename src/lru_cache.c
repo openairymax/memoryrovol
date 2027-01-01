@@ -182,7 +182,7 @@ static inline uint32_t shard_index(lru_cache_t *cache, const char *key)
     return (uint32_t)(hash_string(key) % cache->num_shards);
 }
 
-void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
+static void *get_locked(lru_cache_t *cache, const char *key, size_t *out_size, int copy)
 {
     if (!cache || !key)
         return NULL;
@@ -264,11 +264,25 @@ void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
                 shard->head = entry;
             }
 
+            if (!copy)
+            {
+                if (out_size)
+                    *out_size = entry->value_size;
+                void *result = entry->value;
+                airy_mr_mutex_unlock(shard->lock);
+                return result;
+            }
+            void *dup = entry->value ? AIRY_MALLOC(entry->value_size) : NULL;
+            if (!dup)
+            {
+                airy_mr_mutex_unlock(shard->lock);
+                return NULL;
+            }
+            AIRY_MEMCPY(dup, entry->value, entry->value_size);
             if (out_size)
                 *out_size = entry->value_size;
-            void *result = entry->value;
             airy_mr_mutex_unlock(shard->lock);
-            return result;
+            return dup;
         }
         entry = entry->hash_next;
     }
@@ -276,6 +290,16 @@ void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
     shard->miss_count++;
     airy_mr_mutex_unlock(shard->lock);
     return NULL;
+}
+
+void *lru_cache_get(lru_cache_t *cache, const char *key, size_t *out_size)
+{
+    return get_locked(cache, key, out_size, 0);
+}
+
+void *lru_cache_get_copy(lru_cache_t *cache, const char *key, size_t *out_size)
+{
+    return get_locked(cache, key, out_size, 1);
 }
 
 int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t size, uint32_t ttl_seconds)
@@ -303,18 +327,18 @@ int lru_cache_put(lru_cache_t *cache, const char *key, const void *value, size_t
     {
         if (strcmp(entry->key, key) == 0)
         {
-            if (entry->value)
-                AIRY_FREE(entry->value);
-            if (entry->value_size <= shard->current_size)
-                shard->current_size -= entry->value_size;
-
-            entry->value = AIRY_MALLOC(size);
-            if (!entry->value)
+            void *new_value = AIRY_MALLOC(size);
+            if (!new_value)
             {
                 airy_mr_mutex_unlock(shard->lock);
                 return AIRY_EINVAL;
             }
-            AIRY_MEMCPY_SAFE(entry->value, value, size, size);
+            AIRY_MEMCPY_SAFE(new_value, value, size, size);
+            if (entry->value)
+                AIRY_FREE(entry->value);
+            if (entry->value_size <= shard->current_size)
+                shard->current_size -= entry->value_size;
+            entry->value      = new_value;
             entry->value_size = size;
             shard->current_size += size;
             entry->access_count++;

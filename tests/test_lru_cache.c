@@ -305,6 +305,56 @@ int test_lru_stress(void)
     return 0;
 }
 
+typedef struct
+{
+    lru_cache_t *cache;
+    int          errors;
+} lru_race_t;
+static void *race_reader(void *arg)
+{
+    lru_race_t *ctx = (lru_race_t *)arg;
+    for (int i = 0; i < 2000; i++)
+    {
+        size_t size = 0;
+        char  *copy = (char *)lru_cache_get_copy(ctx->cache, "race", &size);
+        if (copy)
+        {
+            if (size == 0 || copy[size - 1] != '\0')
+                ctx->errors++;
+            AIRY_FREE(copy);
+        }
+    }
+    return NULL;
+}
+
+int test_lru_copy_and_oom(void)
+{
+    lru_cache_t *cache = lru_cache_create("copy", 4096, 64);
+    lru_race_t   ctx   = {cache, 0};
+    airy_thread_t thread;
+    const char  *value = "payload";
+
+    TEST_ASSERT(cache != NULL, "create cache");
+    TEST_ASSERT(lru_cache_put(cache, "k", value, strlen(value) + 1, 3600) == 0, "put");
+    size_t size = 0;
+    char  *copy = (char *)lru_cache_get_copy(cache, "k", &size);
+    TEST_ASSERT(copy != NULL && copy != value, "copy returned");
+    TEST_ASSERT(size == strlen(value) + 1 && strcmp(copy, value) == 0, "copy content");
+    AIRY_FREE(copy);
+    TEST_ASSERT(lru_cache_put(cache, "k", value, SIZE_MAX, 3600) != 0, "oom put fails");
+    void *kept = lru_cache_get(cache, "k", &size);
+    TEST_ASSERT(kept != NULL && size == strlen(value) + 1 && strcmp(kept, value) == 0, "entry kept");
+    TEST_ASSERT(lru_cache_put(cache, "race", value, strlen(value) + 1, 3600) == 0, "race initial");
+    TEST_ASSERT(airy_thread_create(&thread, race_reader, &ctx) == 0, "reader start");
+    for (int i = 0; i < 500; i++)
+        lru_cache_put(cache, "race", value, strlen(value) + 1, 3600);
+    airy_thread_join(thread, NULL);
+    TEST_ASSERT(ctx.errors == 0, "concurrent copies valid");
+    lru_cache_destroy(cache);
+    TEST_PASS("lru_copy_and_oom");
+    return 0;
+}
+
 /* ========== 主函数 ========== */
 
 int main(int argc, char **argv)
@@ -326,6 +376,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_lru_overwrite);
     RUN_TEST(test_lru_edge_cases);
     RUN_TEST(test_lru_stress);
+    RUN_TEST(test_lru_copy_and_oom);
 
     printf("\n----------------------------------------\n");
     printf("  Results: %d/%d passed", g_tests_passed, g_tests_passed + g_tests_failed);
