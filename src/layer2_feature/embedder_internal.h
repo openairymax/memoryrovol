@@ -20,6 +20,8 @@
 
 #include "memory_compat.h"
 
+char *l2e_build_body(const char *fmt, const char *escaped);
+
 typedef struct embedding_entry
 {
     char                   *key;

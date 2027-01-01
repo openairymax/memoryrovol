@@ -1,5 +1,6 @@
 #include "layer1_raw.h"
 #include "layer2_feature.h"
+#include "layer2_feature/embedder_internal.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -400,6 +401,22 @@ TEST(feature_null_params)
     airy_mr_l2_stats(NULL, NULL);
 }
 
+TEST(embedder_body_exact_len)
+{
+    const char *esc = "a\"b\\c";
+    const char *fmt1 = "{\"input\":\"%s\",\"model\":\"text-embedding-ada-002\"}";
+    const char *fmt2 = "{\"input\":\"%s\",\"model\":\"embedding\"}";
+    char *body = l2e_build_body(fmt1, esc);
+    ASSERT_EQ(body != NULL, 1);
+    ASSERT_EQ(strlen(body), strlen(fmt1) - 2 + strlen(esc));
+    ASSERT_EQ(strstr(body, esc) != NULL, 1);
+    free(body);
+    body = l2e_build_body(fmt2, esc);
+    ASSERT_EQ(body != NULL, 1);
+    ASSERT_EQ(strlen(body), strlen(fmt2) - 2 + strlen(esc));
+    free(body);
+}
+
 int main(void)
 {
     printf("=== MemoryRovol Layer2 Feature Tests ===\n\n");
@@ -418,6 +435,7 @@ int main(void)
     RUN_TEST(feature_stats);
     RUN_TEST(feature_index_persist);
     RUN_TEST(feature_null_params);
+    RUN_TEST(embedder_body_exact_len);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;

@@ -48,6 +48,27 @@ static size_t write_callback(void *contents, size_t size, size_t nmemb, void *us
     return realsize;
 }
 
+char *l2e_build_body(const char *fmt, const char *escaped)
+{
+    size_t len;
+    char  *body;
+    int    ret;
+
+    if (!fmt || !escaped || strlen(fmt) < 2)
+        return NULL;
+    len  = strlen(fmt) - 2 + strlen(escaped);
+    body = (char *) AIRY_MALLOC(len + 1);
+    if (!body)
+        return NULL;
+    ret = snprintf(body, len + 1, fmt, escaped);
+    if (ret < 0 || (size_t)ret != len)
+    {
+        AIRY_FREE(body);
+        return NULL;
+    }
+    return body;
+}
+
 /**
  * @brief JSON字符串转义（防止注入）
  *
@@ -164,22 +185,10 @@ size_t l2e_openai(const char *text, float **out_embedding)
         return 0;
     }
 
-    char *json_data;
-    /* 计算所需缓冲区大小：固定部分43字符 + escaped_text长度 + 1个空终止符 */
-    size_t json_len = 43 + strlen(escaped_text) + 1;
-    json_data       = (char *) AIRY_MALLOC(json_len);
+    char *json_data = l2e_build_body("{\"input\":\"%s\",\"model\":\"text-embedding-ada-002\"}", escaped_text);
+    AIRY_FREE(escaped_text);
     if (!json_data)
     {
-        AIRY_FREE(escaped_text);
-        AIRY_FREE(chunk.data);
-        curl_easy_cleanup(curl);
-        return 0;
-    }
-    int ret = snprintf(json_data, json_len, "{\"input\":\"%s\",\"model\":\"text-embedding-ada-002\"}", escaped_text);
-    AIRY_FREE(escaped_text);
-    if (ret < 0 || (size_t) ret >= json_len)
-    {
-        AIRY_FREE(json_data);
         AIRY_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
@@ -198,6 +207,8 @@ size_t l2e_openai(const char *text, float **out_embedding)
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_data);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *) &chunk);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     CURLcode res = curl_easy_perform(curl);
 
@@ -307,22 +318,10 @@ size_t l2e_deepseek(const char *text, float **out_embedding)
         return 0;
     }
 
-    char *json_data;
-    /* 计算所需缓冲区大小：固定部分28字符 + escaped_text长度 + 1个空终止符 */
-    size_t json_len = 28 + strlen(escaped_text) + 1;
-    json_data       = (char *) AIRY_MALLOC(json_len);
+    char *json_data = l2e_build_body("{\"input\":\"%s\",\"model\":\"embedding\"}", escaped_text);
+    AIRY_FREE(escaped_text);
     if (!json_data)
     {
-        AIRY_FREE(escaped_text);
-        AIRY_FREE(chunk.data);
-        curl_easy_cleanup(curl);
-        return 0;
-    }
-    int ret = snprintf(json_data, json_len, "{\"input\":\"%s\",\"model\":\"embedding\"}", escaped_text);
-    AIRY_FREE(escaped_text);
-    if (ret < 0 || (size_t) ret >= json_len)
-    {
-        AIRY_FREE(json_data);
         AIRY_FREE(chunk.data);
         curl_easy_cleanup(curl);
         return 0;
@@ -341,6 +340,8 @@ size_t l2e_deepseek(const char *text, float **out_embedding)
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_data);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *) &chunk);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
 
     CURLcode res = curl_easy_perform(curl);
 
