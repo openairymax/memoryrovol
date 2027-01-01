@@ -13,23 +13,19 @@
 #define RERANK_BODY_LIMIT 256
 #define RERANK_ID_LIMIT 64
 
-static size_t clip_utf8(char *dst, size_t cap, const char *src, size_t limit)
+static size_t clip_copy(char *dst, size_t cap, const char *src, size_t limit)
 {
     size_t n = 0;
-
-    if (!dst || cap == 0)
-        return 0;
-    if (!src)
-        src = "";
-    while (src[n] && n < limit && n + 1 < cap) {
+    while (n < limit && n + 1 < cap && src[n]) {
         char c = src[n];
-        if (c == '\n' || c == '\r' || c == '\t')
-            c = ' ';
-        dst[n] = c;
-        n++;
+        dst[n++] = (c == '\n' || c == '\r' || c == '\t') ? ' ' : c;
     }
-    if (n > 0 && src[n] != '\0')
-    {
+    return n;
+}
+
+static size_t clip_trim(char *dst, size_t n, int cut)
+{
+    if (cut) {
         while (n > 0 && ((unsigned char)dst[n - 1] & 0xC0) == 0x80)
             n--;
         if (n > 0 && ((unsigned char)dst[n - 1] & 0xC0) == 0xC0)
@@ -39,6 +35,16 @@ static size_t clip_utf8(char *dst, size_t cap, const char *src, size_t limit)
         n--;
     dst[n] = '\0';
     return n;
+}
+
+static size_t clip_utf8(char *dst, size_t cap, const char *src, size_t limit)
+{
+    if (!dst || !cap)
+        return 0;
+    if (!src)
+        src = "";
+    size_t n = clip_copy(dst, cap, src, limit);
+    return clip_trim(dst, n, src[n] != '\0');
 }
 
 int airy_mr_rerank_prompt(char       *out,
