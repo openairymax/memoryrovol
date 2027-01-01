@@ -158,6 +158,16 @@ int lic_store_read(const char *path, char *buf, size_t cap, size_t *out_len)
     return 0;
 }
 
+#ifndef _WIN32
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak))
+#endif
+int lic_store_sync(int fd)
+{
+    return fsync(fd);
+}
+#endif
+
 int lic_store_write(const char *path, const char *data, size_t len)
 {
     if (!path || !data || len == 0)
@@ -212,7 +222,7 @@ int lic_store_write(const char *path, const char *data, size_t len)
         if (_commit(fd) != 0)
             ok = 0;
 #else
-        if (fsync(fd) != 0)
+        if (lic_store_sync(fd) != 0)
             ok = 0;
 #endif
     } else if (ok) {
@@ -250,7 +260,7 @@ int lic_store_write(const char *path, const char *data, size_t len)
     int dfd = open(dirbuf, O_RDONLY | O_DIRECTORY);
     if (dfd < 0)
         return -1;
-    int synced = (fsync(dfd) == 0);
+    int synced = (lic_store_sync(dfd) == 0);
     if (close(dfd) != 0)
         synced = 0;
     if (!synced)

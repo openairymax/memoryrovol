@@ -22,6 +22,7 @@ set(MEMORYROVOL_TEST_TARGETS
 )
 list(APPEND MEMORYROVOL_TEST_TARGETS test_license)
 list(APPEND MEMORYROVOL_TEST_TARGETS test_license_gating)
+list(APPEND MEMORYROVOL_TEST_TARGETS test_license_store)
 # 依赖 L3/L4/forgetting/PRO 符号的测试仅在非 OSS（完整 PRO 源码）构建下编译
 if(NOT MEMORYROVOL_OSS)
     list(APPEND MEMORYROVOL_TEST_TARGETS test_forgetting)
