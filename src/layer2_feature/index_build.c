@@ -80,7 +80,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
 {
     if (!index || !id || !vector)
     {
-        LOG_ERROR("l2h_add: NULL parameter (index=%p, id=%p, vector=%p)",
+        AIRY_LOG_ERROR("l2h_add: NULL parameter (index=%p, id=%p, vector=%p)",
                   (void*)index, (void*)id, (void*)vector);
         return AIRY_EINVAL;
     }
@@ -93,7 +93,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
         hnsw_node_t **new_nodes = (hnsw_node_t **) AIRY_REALLOC(index->nodes, new_cap * sizeof(hnsw_node_t *));
         if (!new_nodes)
         {
-            LOG_ERROR("l2h_add: failed to expand node array (id=%s, new_cap=%zu)", id, new_cap);
+            AIRY_LOG_ERROR("l2h_add: failed to expand node array (id=%s, new_cap=%zu)", id, new_cap);
             airy_mr_mutex_unlock(&index->mutex);
             return AIRY_ENOMEM;
         }
@@ -104,7 +104,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     hnsw_node_t *node = (hnsw_node_t *) AIRY_CALLOC(1, sizeof(hnsw_node_t));
     if (!node)
     {
-        LOG_ERROR("l2h_add: failed to allocate node (id=%s)", id);
+        AIRY_LOG_ERROR("l2h_add: failed to allocate node (id=%s)", id);
         airy_mr_mutex_unlock(&index->mutex);
         return AIRY_ENOMEM;
     }
@@ -112,7 +112,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     node->id = AIRY_STRDUP(id);
     if (!node->id)
     {
-        LOG_ERROR("l2h_add: failed to duplicate id string (id=%s)", id);
+        AIRY_LOG_ERROR("l2h_add: failed to duplicate id string (id=%s)", id);
         AIRY_FREE(node);
         airy_mr_mutex_unlock(&index->mutex);
         return AIRY_ENOMEM;
@@ -121,7 +121,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     SAFE_MALLOC_ARRAY(node->vector, index->dimension, sizeof(float));
     if (!node->vector)
     {
-        LOG_ERROR("l2h_add: failed to allocate vector (id=%s, dimension=%u)", id, index->dimension);
+        AIRY_LOG_ERROR("l2h_add: failed to allocate vector (id=%s, dimension=%u)", id, index->dimension);
         AIRY_FREE(node->id);
         AIRY_FREE(node);
         airy_mr_mutex_unlock(&index->mutex);
@@ -142,7 +142,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     node->neighbors = (hnsw_node_t ***) AIRY_CALLOC(new_level + 1, sizeof(hnsw_node_t **));
     if (!node->neighbors)
     {
-        LOG_ERROR("l2h_add: failed to allocate neighbors array (id=%s, level=%u)", id, new_level);
+        AIRY_LOG_ERROR("l2h_add: failed to allocate neighbors array (id=%s, level=%u)", id, new_level);
         AIRY_FREE(node->vector);
         AIRY_FREE(node->id);
         AIRY_FREE(node);
@@ -152,7 +152,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     node->neighbor_counts = (size_t *) AIRY_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_counts)
     {
-        LOG_ERROR("l2h_add: failed to allocate neighbor_counts (id=%s, level=%u)", id, new_level);
+        AIRY_LOG_ERROR("l2h_add: failed to allocate neighbor_counts (id=%s, level=%u)", id, new_level);
         AIRY_FREE(node->neighbors);
         AIRY_FREE(node->vector);
         AIRY_FREE(node->id);
@@ -163,7 +163,7 @@ airy_err_t l2h_add(hnsw_index_t *index, const char *id, const float *vector)
     node->neighbor_capacities = (size_t *) AIRY_CALLOC(new_level + 1, sizeof(size_t));
     if (!node->neighbor_capacities)
     {
-        LOG_ERROR("l2h_add: failed to allocate neighbor_capacities (id=%s, level=%u)", id, new_level);
+        AIRY_LOG_ERROR("l2h_add: failed to allocate neighbor_capacities (id=%s, level=%u)", id, new_level);
         AIRY_FREE(node->neighbor_counts);
         AIRY_FREE(node->neighbors);
         AIRY_FREE(node->vector);
@@ -287,7 +287,7 @@ airy_err_t l2h_knn(
 {
     if (!index || !query || !out_ids || !out_scores || !out_count)
     {
-        LOG_ERROR("l2h_knn: NULL parameter (index=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
+        AIRY_LOG_ERROR("l2h_knn: NULL parameter (index=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)index, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
         return AIRY_EINVAL;
     }
@@ -357,7 +357,7 @@ airy_err_t l2h_knn(
 
     if (!ids || !scores)
     {
-        LOG_ERROR("l2h_knn: failed to allocate result arrays (result_count=%zu)", result_count);
+        AIRY_LOG_ERROR("l2h_knn: failed to allocate result arrays (result_count=%zu)", result_count);
         if (ids)
             AIRY_FREE(ids);
         if (scores)

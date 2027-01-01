@@ -60,14 +60,14 @@ airy_err_t airy_mr_l2_create(const airy_mr_l2_config_t *manager,
 {
     if (!out)
     {
-        LOG_ERROR("airy_mr_l2_create: NULL output parameter");
+        AIRY_LOG_ERROR("airy_mr_l2_create: NULL output parameter");
         return AIRY_EINVAL;
     }
 
     airy_mr_l2_t *l2 = (airy_mr_l2_t *) AIRY_CALLOC(1, sizeof(airy_mr_l2_t));
     if (!l2)
     {
-        LOG_ERROR("airy_mr_l2_create: failed to allocate layer2 feature structure");
+        AIRY_LOG_ERROR("airy_mr_l2_create: failed to allocate layer2 feature structure");
         return AIRY_ENOMEM;
     }
 
@@ -87,7 +87,7 @@ airy_err_t airy_mr_l2_create(const airy_mr_l2_config_t *manager,
     l2->hnsw = l2h_new(l2->dimension, l2->m);
     if (!l2->hnsw)
     {
-        LOG_ERROR("airy_mr_l2_create: failed to create HNSW index (dimension=%u, m=%u)", l2->dimension, l2->m);
+        AIRY_LOG_ERROR("airy_mr_l2_create: failed to create HNSW index (dimension=%u, m=%u)", l2->dimension, l2->m);
         AIRY_FREE(l2);
         return AIRY_ENOMEM;
     }
@@ -96,7 +96,7 @@ airy_err_t airy_mr_l2_create(const airy_mr_l2_config_t *manager,
         airy_err_t load_rc = l2h_load(l2->hnsw, l2->index_path);
         if (load_rc != AIRY_SUCCESS && load_rc != AIRY_ENOENT)
         {
-            LOG_WARN("airy_mr_l2_create: index reload failed (rc=%d), starting empty", (int)load_rc);
+            AIRY_LOG_WARN("airy_mr_l2_create: index reload failed (rc=%d), starting empty", (int)load_rc);
             l2h_free(l2->hnsw);
             l2->hnsw = l2h_new(l2->dimension, l2->m);
             if (!l2->hnsw)
@@ -118,7 +118,7 @@ void airy_mr_l2_destroy(airy_mr_l2_t *l2)
     if (l2->hnsw)
     {
         if (l2->index_path[0] != '\0' && l2h_save(l2->hnsw, l2->index_path) != AIRY_SUCCESS)
-            LOG_WARN("airy_mr_l2_destroy: index snapshot save failed for '%s'", l2->index_path);
+            AIRY_LOG_WARN("airy_mr_l2_destroy: index snapshot save failed for '%s'", l2->index_path);
         l2h_free(l2->hnsw);
     }
     AIRY_FREE(l2);
@@ -128,7 +128,7 @@ airy_err_t airy_mr_l2_add(airy_mr_l2_t *l2, const char *id, const char *text)
 {
     if (!l2 || !id || !text)
     {
-        LOG_ERROR("airy_mr_l2_add: NULL parameter (l2=%p, id=%p, text=%p)",
+        AIRY_LOG_ERROR("airy_mr_l2_add: NULL parameter (l2=%p, id=%p, text=%p)",
                   (void*)l2, (void*)id, (void*)text);
         return AIRY_EINVAL;
     }
@@ -136,7 +136,7 @@ airy_err_t airy_mr_l2_add(airy_mr_l2_t *l2, const char *id, const char *text)
     float *vector = generate_text_embedding(text, l2->dimension);
     if (!vector)
     {
-        LOG_ERROR("airy_mr_l2_add: failed to generate embedding (id=%s, dimension=%u)", id, l2->dimension);
+        AIRY_LOG_ERROR("airy_mr_l2_add: failed to generate embedding (id=%s, dimension=%u)", id, l2->dimension);
         return AIRY_ENOMEM;
     }
 
@@ -176,7 +176,7 @@ airy_err_t airy_mr_l2_search(
 {
     if (!l2 || !query || !out_ids || !out_scores || !out_count)
     {
-        LOG_ERROR("airy_mr_l2_search: NULL parameter (l2=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
+        AIRY_LOG_ERROR("airy_mr_l2_search: NULL parameter (l2=%p, query=%p, out_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)l2, (void*)query, (void*)out_ids, (void*)out_scores, (void*)out_count);
         return AIRY_EINVAL;
     }
@@ -184,7 +184,7 @@ airy_err_t airy_mr_l2_search(
     float *vector = generate_text_embedding(query, l2->dimension);
     if (!vector)
     {
-        LOG_ERROR("airy_mr_l2_search: failed to generate query embedding (dimension=%u)", l2->dimension);
+        AIRY_LOG_ERROR("airy_mr_l2_search: failed to generate query embedding (dimension=%u)", l2->dimension);
         return AIRY_ENOMEM;
     }
 

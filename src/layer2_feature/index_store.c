@@ -83,7 +83,7 @@ airy_err_t l2h_save(hnsw_index_t *index, const char *dir)
     f = fopen(tmp, "wb");
     if (!f) {
         airy_mr_mutex_unlock(&index->mutex);
-        LOG_WARN("l2h_save: cannot open '%s'", tmp);
+        AIRY_LOG_WARN("l2h_save: cannot open '%s'", tmp);
         return AIRY_EIO;
     }
     if (fwrite(&hdr, sizeof(hdr), 1, f) != 1) {
@@ -158,7 +158,7 @@ airy_err_t l2h_load(hnsw_index_t *index, const char *dir)
         hdr.m != index->m ||
         hdr.count > L2_STORE_NODES_MAX) {
         fclose(f);
-        LOG_WARN("l2h_load: invalid or mismatched index snapshot '%s'", path);
+        AIRY_LOG_WARN("l2h_load: invalid or mismatched index snapshot '%s'", path);
         return AIRY_EINVAL;
     }
     for (uint32_t i = 0; i < hdr.count; i++) {
@@ -176,7 +176,7 @@ airy_err_t l2h_load(hnsw_index_t *index, const char *dir)
             fread(vec, sizeof(float), index->dimension, f) != index->dimension) {
             AIRY_FREE(vec);
             fclose(f);
-            LOG_WARN("l2h_load: truncated index snapshot '%s'", path);
+            AIRY_LOG_WARN("l2h_load: truncated index snapshot '%s'", path);
             return AIRY_EINVAL;
         }
         id[id_len] = '\0';

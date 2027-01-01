@@ -139,12 +139,12 @@ int airy_mr_bm25_add_doc(airy_mr_bm25_t *idx, const char *doc_id, const char **t
 {
     if (!idx)
     {
-        LOG_ERROR("airy_mr_bm25_add_doc: NULL index parameter");
+        AIRY_LOG_ERROR("airy_mr_bm25_add_doc: NULL index parameter");
         return AIRY_EINVAL;
     }
     if (!doc_id || !terms || term_count == 0)
     {
-        LOG_ERROR("airy_mr_bm25_add_doc: NULL/empty parameter (doc_id=%p, terms=%p, term_count=%zu)",
+        AIRY_LOG_ERROR("airy_mr_bm25_add_doc: NULL/empty parameter (doc_id=%p, terms=%p, term_count=%zu)",
                   (void*)doc_id, (void*)terms, term_count);
         return AIRY_EINVAL;
     }
@@ -155,7 +155,7 @@ int airy_mr_bm25_add_doc(airy_mr_bm25_t *idx, const char *doc_id, const char **t
         bm25_doc_t *new_docs = AIRY_REALLOC(idx->docs, idx->doc_cap * sizeof(bm25_doc_t));
         if (!new_docs)
         {
-            LOG_ERROR("airy_mr_bm25_add_doc: failed to expand docs array (doc_id=%s, new_cap=%zu)",
+            AIRY_LOG_ERROR("airy_mr_bm25_add_doc: failed to expand docs array (doc_id=%s, new_cap=%zu)",
                       doc_id, idx->doc_cap);
             return AIRY_EINVAL;
         }
@@ -167,7 +167,7 @@ int airy_mr_bm25_add_doc(airy_mr_bm25_t *idx, const char *doc_id, const char **t
     doc->doc_id = AIRY_STRDUP(doc_id);
     if (!doc->doc_id)
     {
-        LOG_ERROR("airy_mr_bm25_add_doc: failed to duplicate doc_id (doc_id=%s)", doc_id);
+        AIRY_LOG_ERROR("airy_mr_bm25_add_doc: failed to duplicate doc_id (doc_id=%s)", doc_id);
         return AIRY_EINVAL;
     }
 
@@ -175,7 +175,7 @@ int airy_mr_bm25_add_doc(airy_mr_bm25_t *idx, const char *doc_id, const char **t
     doc->terms    = AIRY_CALLOC(doc->term_cap, sizeof(bm25_term_entry_t));
     if (!doc->terms)
     {
-        LOG_ERROR("airy_mr_bm25_add_doc: failed to allocate terms array (doc_id=%s, term_cap=%zu)",
+        AIRY_LOG_ERROR("airy_mr_bm25_add_doc: failed to allocate terms array (doc_id=%s, term_cap=%zu)",
                   doc_id, doc->term_cap);
         AIRY_FREE(doc->doc_id);
         return AIRY_EINVAL;
@@ -277,7 +277,7 @@ int airy_mr_bm25_search(const airy_mr_bm25_t *idx,
 {
     if (!idx || !query_terms || !out_doc_ids || !out_scores || !out_count)
     {
-        LOG_ERROR("airy_mr_bm25_search: NULL parameter (idx=%p, query_terms=%p, out_doc_ids=%p, out_scores=%p, out_count=%p)",
+        AIRY_LOG_ERROR("airy_mr_bm25_search: NULL parameter (idx=%p, query_terms=%p, out_doc_ids=%p, out_scores=%p, out_count=%p)",
                   (void*)idx, (void*)query_terms, (void*)out_doc_ids, (void*)out_scores, (void*)out_count);
         return AIRY_EINVAL;
     }
@@ -294,7 +294,7 @@ int airy_mr_bm25_search(const airy_mr_bm25_t *idx,
     double *scores = AIRY_CALLOC(n, sizeof(double));
     if (!scores)
     {
-        LOG_ERROR("airy_mr_bm25_search: failed to allocate scores array (n=%zu)", n);
+        AIRY_LOG_ERROR("airy_mr_bm25_search: failed to allocate scores array (n=%zu)", n);
         return AIRY_EINVAL;
     }
 
@@ -314,7 +314,7 @@ int airy_mr_bm25_search(const airy_mr_bm25_t *idx,
     size_t *ranked = AIRY_MALLOC(n * sizeof(size_t));
     if (!ranked)
     {
-        LOG_ERROR("airy_mr_bm25_search: failed to allocate ranked array (n=%zu)", n);
+        AIRY_LOG_ERROR("airy_mr_bm25_search: failed to allocate ranked array (n=%zu)", n);
         AIRY_FREE(scores);
         return AIRY_EINVAL;
     }
@@ -369,7 +369,7 @@ int airy_mr_bm25_search(const airy_mr_bm25_t *idx,
     double *out_s = AIRY_CALLOC(real > 0 ? real : 1, sizeof(double));
     if (!ids || !out_s)
     {
-        LOG_ERROR("airy_mr_bm25_search: failed to allocate result arrays (real=%zu)", real);
+        AIRY_LOG_ERROR("airy_mr_bm25_search: failed to allocate result arrays (real=%zu)", real);
         AIRY_FREE(ids);
         AIRY_FREE(out_s);
         AIRY_FREE(scores);
