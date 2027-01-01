@@ -138,6 +138,7 @@ set(RETRIEVAL_PRO_SOURCES
     retrieval/attractor.c
     retrieval/mount.c
     retrieval/rerank.c
+    retrieval/rerank_prompt.c
 )
 
 # === 核心源文件（OSS + PRO 共享） ===

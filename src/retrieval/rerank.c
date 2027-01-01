@@ -27,6 +27,7 @@
 #include "../include/license.h"
 #include "../include/llm_client.h"
 #include "../include/retrieval.h"
+#include "rerank_internal.h"
 #include "airy_rt.h"
 
 /* Unified base library compatibility layer */
@@ -201,14 +202,14 @@ airy_err_t airy_mr_reranker_rerank(airy_mr_reranker_t         *reranker,
         for (size_t i = 0; i < llm_count; i++)
         {
             char prompt[4096];
-            int  plen = snprintf(prompt,
-                                sizeof(prompt),
-                                "Rate the relevance of this document to the query on a scale of 0 to 1.\n"
-                                 "Query: %s\n"
-                                 "Document ID: %s\n"
-                                 "Respond with ONLY a single number between 0 and 1, nothing else.",
-                                query,
-                                results[i].record_id ? results[i].record_id : "");
+            void *body = NULL;
+            const char *excerpt = "";
+            if (results[i].record_id &&
+                airy_mr_l1_read(reranker->layer1, results[i].record_id, &body, NULL) == AIRY_SUCCESS)
+                excerpt = (const char *)body;
+            int plen = airy_mr_rerank_prompt(prompt, sizeof(prompt), query,
+                                             results[i].record_id, results[i].metadata, excerpt);
+            AIRY_FREE(body);
 
             if (plen > 0 && plen < (int) sizeof(prompt))
             {

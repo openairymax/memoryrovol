@@ -1,5 +1,6 @@
 #include "layer2_feature.h"
 #include "retrieval.h"
+#include "retrieval/rerank_internal.h"
 
 #include <assert.h>
 #include <math.h>
@@ -268,6 +269,30 @@ TEST(retrieval_config_beta)
     ASSERT_EQ(config.enable_attractor, 1);
 }
 
+TEST(rerank_prompt_feeds_body)
+{
+    char prompt[4096];
+    int n = airy_mr_rerank_prompt(prompt, sizeof(prompt), "find memory",
+                                  "rec-42", "Memory Title",
+                                  "Memory body content about architecture");
+    ASSERT_TRUE(n > 0);
+    ASSERT_TRUE(strstr(prompt, "Title: Memory Title") != NULL);
+    ASSERT_TRUE(strstr(prompt, "Excerpt: Memory body content about architecture") != NULL);
+    ASSERT_TRUE(strstr(prompt, "Document ID: rec-42") != NULL);
+    ASSERT_TRUE(strstr(prompt, "\nrec-42\n") == NULL);
+}
+
+TEST(rerank_prompt_truncates_budget)
+{
+    char body[1024];
+    char prompt[4096];
+    memset(body, 'x', sizeof(body) - 1);
+    body[sizeof(body) - 1] = '\0';
+    int n = airy_mr_rerank_prompt(prompt, sizeof(prompt), "q", "id-1", "t", body);
+    ASSERT_TRUE(n > 0);
+    ASSERT_TRUE(strlen(strstr(prompt, "Excerpt:")) < 300);
+}
+
 int main(void)
 {
     printf("=== MemoryRovol Retrieval Tests ===\n\n");
@@ -288,6 +313,8 @@ int main(void)
     RUN_TEST(energy_hopfield_empty_inputs);
     RUN_TEST(energy_hopfield_orthogonal_states);
     RUN_TEST(retrieval_config_beta);
+    RUN_TEST(rerank_prompt_feeds_body);
+    RUN_TEST(rerank_prompt_truncates_budget);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
     return tests_failed > 0 ? 1 : 0;
