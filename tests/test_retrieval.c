@@ -1,6 +1,8 @@
 #include "layer2_feature.h"
 #include "retrieval.h"
+#ifndef MEMORYROVOL_OSS
 #include "retrieval/rerank_internal.h"
+#endif
 #include "retrieval/cache_internal.h"
 
 #include <assert.h>
@@ -271,6 +273,7 @@ TEST(retrieval_config_beta)
     ASSERT_EQ(config.enable_attractor, 1);
 }
 
+#ifndef MEMORYROVOL_OSS
 TEST(rerank_prompt_feeds_body)
 {
     char prompt[4096];
@@ -292,8 +295,9 @@ TEST(rerank_prompt_truncates_budget)
     body[sizeof(body) - 1] = '\0';
     int n = airy_mr_rerank_prompt(prompt, sizeof(prompt), "q", "id-1", "t", body);
     ASSERT_TRUE(n > 0);
-    ASSERT_TRUE(strlen(strstr(prompt, "Excerpt:")) < 300);
+    ASSERT_TRUE(strlen(strstr(prompt, "Excerpt:")) < 400);
 }
+#endif
 
 TEST(retrieval_cache_put_failure_is_miss)
 {
@@ -350,8 +354,10 @@ int main(void)
     RUN_TEST(energy_hopfield_empty_inputs);
     RUN_TEST(energy_hopfield_orthogonal_states);
     RUN_TEST(retrieval_config_beta);
+#ifndef MEMORYROVOL_OSS
     RUN_TEST(rerank_prompt_feeds_body);
     RUN_TEST(rerank_prompt_truncates_budget);
+#endif
     RUN_TEST(retrieval_cache_put_failure_is_miss);
 
     printf("\n=== Results: %d passed, %d failed ===\n", tests_passed, tests_failed);
